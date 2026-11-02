@@ -1,0 +1,79 @@
+/* Settings: one table-driven struct, the source of truth for touch, web page and PC agent.
+ * Every change goes through settings_set(), which validates, notifies and schedules a debounced
+ * write. Pure C; storage goes through hal_kv_t. */
+#ifndef SETTINGS_H
+#define SETTINGS_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "hal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum { TIME_FMT_AUTO = 0, TIME_FMT_24H, TIME_FMT_12H } time_fmt_t;
+typedef enum { TEMP_AUTO = 0, TEMP_C, TEMP_F } temp_unit_t;
+typedef enum { WIND_AUTO = 0, WIND_KMH, WIND_MPH } wind_unit_t;
+typedef enum { HOME_DETAIL = 0, HOME_SIMPLE } home_layout_t;
+
+/* All fields are int32_t so the key table can address them by offset. */
+typedef struct {
+    int32_t brightness;   /* percent, 5..100 */
+    int32_t sleep_s;      /* idle seconds before sleep, 0 = never */
+    int32_t time_fmt;     /* time_fmt_t */
+    int32_t temp_unit;    /* temp_unit_t */
+    int32_t wind_unit;    /* wind_unit_t */
+    int32_t home_layout;  /* home_layout_t */
+} settings_values_t;
+
+typedef enum {
+    SET_OK = 0,
+    SET_UNKNOWN_KEY,
+    SET_BAD_VALUE,   /* outside the allowed range; the stored value is unchanged */
+} set_result_t;
+
+#define SETTINGS_MAX_LISTENERS 4
+#define SETTINGS_SAVE_DELAY_MS 2000u
+
+/* Called after a value changed. `key` is the changed key's name. */
+typedef void (*settings_listener_t)(const char *key, void *user);
+
+typedef struct {
+    settings_values_t v;
+    const hal_kv_t   *kv;
+    struct { settings_listener_t fn; void *user; } listeners[SETTINGS_MAX_LISTENERS];
+    int      listener_count;
+    bool     dirty;
+    uint32_t dirty_since_ms;
+} settings_t;
+
+/* Defaults, then values from storage. Out-of-range stored values fall back to the default for
+ * that key only. `kv` may be NULL (nothing is stored). */
+void settings_init(settings_t *s, const hal_kv_t *kv);
+
+/* Validate and apply one value by key name (e.g. "disp.bright"). */
+set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_t now_ms);
+
+/* Read one value by key name; false for an unknown key. */
+bool settings_get(const settings_t *s, const char *key, int32_t *out);
+
+bool settings_subscribe(settings_t *s, settings_listener_t fn, void *user);
+
+/* Writes changed values once SETTINGS_SAVE_DELAY_MS has passed since the first unsaved change.
+ * Call from the main loop. */
+void settings_tick(settings_t *s, uint32_t now_ms);
+
+/* Write now (shutdown, reboot). */
+bool settings_flush(settings_t *s);
+
+/* Key table access, for the web page and agent to list what exists. */
+int         settings_key_count(void);
+const char *settings_key_name(int index);
+bool        settings_key_range(const char *key, int32_t *min, int32_t *max, int32_t *def);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

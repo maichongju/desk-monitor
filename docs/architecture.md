@@ -1,0 +1,283 @@
+# System architecture (draft 1)
+
+Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. Nothing here is built except the old System Monitor page in the simulator. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
+
+## 1. Parts and how they connect
+
+```
+ Internet                          Wi-Fi (LAN)                          PC (Windows)
+ Open-Meteo, Yahoo/Finnhub,        +-------------------------+          +---------------+
+ geo-IP, SNTP          <---HTTPS-->|   Device (ESP32-P4)     |<--WS---->|   PC agent    |
+                                   |   firmware              |  telemetry|  (C#, tray)  |
+ Browser (any LAN PC)  <---HTTP--->|   web page + REST + WS  |  + control|               |
+                                   +-----------+-------------+          +---------------+
+                                               | SDMMC
+                                          microSD (packs)
+```
+
+- **Device** owns all state: settings, watchlist, layouts, cached data. It fetches weather, stocks, time and location itself, so Home, Weather and Stocks work with the PC off.
+- **PC agent** only adds PC telemetry and gives a second way to edit settings. The device is the server; the agent connects to it. This keeps the device's address and token the only pairing data and lets the web page and agent use the same API.
+- **Web page** is static files stored in flash and served by the device. It talks to the same API as the agent.
+- **Simulator** runs the same `core/` and UI code on a PC with a fake platform layer (section 3), so most of the product is testable before the board is in hand.
+
+## 2. Layers inside the firmware
+
+```
+ ui/            LVGL pages, widgets, edit modes          reads view-models, sends intents
+ ---------------------------------------------------------------------------------------
+ core/          data store, providers, settings, layouts, assets, scheduler (portable C)
+ ---------------------------------------------------------------------------------------
+ platform/      HAL interfaces: http, ws, storage, nvs, time, wifi, display, input, power
+   esp/         ESP-IDF implementation (esp_http_client, esp_websocket, NVS, SDMMC, esp_hosted)
+   sim/         PC implementation (libcurl or WinHTTP, SDL, files)
+```
+
+`core/` holds the portable logic (today: PC telemetry state, records and freshness, settings, clock formatting, logging); the data store, providers and scheduler grow into it. `ui/` holds the LVGL code. Rule: nothing above `platform/` includes an ESP-IDF or SDL header. Everything below the UI is plain C (C23) with no LVGL, so it has unit tests.
+
+### 2.1 Data store
+
+One in-memory **store** holds every data item the UI can show, each as a typed record with a freshness stamp. This is the "data names" idea from design.md section 3.
+
+```c
+typedef struct { bool valid; float v; } opt_f32_t;        /* exists today */
+
+typedef enum { SRC_NONE, SRC_LIVE, SRC_CACHED } src_t;
+
+typedef struct {            /* common header of every record */
+    uint32_t updated_ms;    /* monotonic time of last good update */
+    uint32_t max_age_ms;    /* after this the record is stale */
+    src_t    src;
+    uint16_t version;       /* bumped on every change; UI redraws when it differs */
+} rec_hdr_t;
+```
+
+Records: `time`, `weather_now`, `weather_hourly[6]`, `weather_daily[4]`, `stock[8]` (quote, session, series, returns), `sys` (cpu, gpu, vram, ram, disks[], net), `device` (wifi, sd, battery-free status flags).
+
+Rules:
+- **Single writer per record** (its provider), many readers. Writers fill a private copy and publish it with one pointer swap under a short mutex, so the UI never reads a half-updated record.
+- **Missing is explicit** (`valid=false`), never 0 (design principle 3). Freshness (fresh, stale, offline) is computed from `updated_ms` and `max_age_ms` on read, not stored, so it cannot go out of date.
+- **Cache to flash**: weather and the stock quotes are written to NVS or the data partition at most every 15 minutes (wear), and loaded at boot so a restart shows stale-but-real data, marked stale, instead of a loading state.
+- The UI polls `version` once per refresh tick (about 4 Hz for most widgets, 1 Hz clock, trends on new data). No callbacks into LVGL from other tasks.
+
+### 2.2 Providers
+
+A provider is a small module with `init`, `tick(now)` and a declared **descriptor** (capabilities, markets, key need, rate budget, as already specified for stocks). The scheduler owns timing; providers never sleep.
+
+| Provider | Source | Writes | Cadence |
+| --- | --- | --- | --- |
+| `time` | SNTP, zone rules (IANA name stored) | `time` | display 1 s, sync at boot and daily |
+| `location` | geo-IP lookup (Auto) or search result (Manual) | place, timezone, country | on Wi-Fi change, else once a day |
+| `weather_openmeteo` | Open-Meteo forecast | `weather_*` | 15 to 30 min |
+| `stocks_core` + `yahoo` / `finnhub` | see design.md "Stock providers" | `stock[]` | 1 min open, slower closed |
+| `pc_link` | WebSocket from the agent | `sys` | pushed, 1 s |
+
+Failure policy, the same for all: back off exponentially (30 s to 15 min), keep the last good record, mark stale, set the gear's coral dot only for conditions Settings can explain (no Wi-Fi, no SD, no key). A provider that fails never blocks another; each HTTP call has a hard timeout (10 s starting value).
+
+### 2.3 Scheduler and tasks (ESP-IDF)
+
+| Task | Priority | Stack | Role |
+| --- | --- | --- | --- |
+| `ui` (LVGL timer handler) | high | 8 KB | only task that touches LVGL; takes display lock |
+| `net` | medium | 8 KB | Wi-Fi events, scheduler, runs providers one at a time |
+| `httpd` | medium | 6 KB | web page, REST, WebSocket server |
+| `store` (writer) | low | 4 KB | NVS and SD writes, flushes caches |
+| esp_hosted / lwIP | system | | Wi-Fi to the C5 over SDIO |
+
+Providers run one at a time on the `net` task. HTTPS to three or four hosts at modest cadence does not need parallel requests, and one TLS session at a time keeps RAM predictable (a TLS session is roughly 40 to 50 KB, starting estimate). Sizes and priorities are starting values for the first bring-up.
+
+LVGL is single-threaded. Any code outside the `ui` task asks the UI to do something by posting to a queue (`ui_post(intent)`); the `ui` task also reads the store snapshot. This avoids `lv_lock()` scattered through app code.
+
+### 2.4 Settings
+
+One **settings struct** is the source of truth, kept in NVS (small values) with a schema version.
+
+| Group | Keys (examples) | Notes |
+| --- | --- | --- |
+| `net` | wifi ssid and password, hostname | password never sent over any API |
+| `place` | location mode and name, lat/lon, zone mode and IANA name, time format, clock mode | |
+| `units` | temperature, wind (each Auto or fixed) | thresholds are stored in km/h |
+| `display` | brightness, sleep after, auto turn-off window, bedside window and mode | |
+| `home` | layout, weather background, auto bedside | |
+| `stocks` | watchlist[8], source, extended hours, refresh | Finnhub key lives in its own NVS entry |
+| `layout` | weather blocks, system view and slot contents | short lists; invalid falls back to defaults |
+| `pages` | order, hidden pages | |
+| `auth` | web token hash | |
+
+Mechanics: every change goes through `settings_set(group, patch)`, which validates (clamps and rejects unknown values), applies, notifies interested modules by group, and schedules a debounced NVS write (2 s). Touch, web page and PC agent all call this one function, so the three editors cannot disagree. Secrets are write-only through the API: the device answers "key set: yes/no", never the key. NVS is not encrypted in v1 (open decision 4).
+
+### 2.5 Assets and SD packs
+
+Implemented as specified in design.md "SD card packs". Structure:
+- `assets` module scans the card at boot and on insert/Reload, validates manifests (size, CRC, format, firmware version), and builds a **resolver** table: slot name to built-in or pack asset.
+- The UI never opens files. It asks `asset_font(slot)`, `asset_image(id)`, `asset_theme()`, `asset_layout(page)` and always gets an answer (built-in on any failure).
+- The image cache is a size-bounded LRU in PSRAM (8 MB starting value).
+- The card is read-only in v1 except the optional `wifi.json` first-boot import (read, then the user deletes it).
+
+### 2.6 Display and power
+
+The `display` module owns brightness (PWM, applied immediately while the slider moves, stored 1 s after the last change), idle sleep, the Auto turn-off window and the bedside screen. State machine: `ACTIVE`, `DIM`, `BEDSIDE`, `OFF`; any touch returns to `ACTIVE` (a touch that wakes the screen is swallowed, not delivered as a tap). Backlight is the SY7200 enable/PWM line. How these windows combine is still open (design.md, Home).
+
+### 2.7 Logging
+
+`core/logger` is the one way any module reports what it is doing. Modules call `LOG_E`, `LOG_W`, `LOG_I` or `LOG_D` with a printf-style message; they never call `printf` or `ESP_LOGx`.
+
+- **Component tag.** Each `.c` file that logs declares its component once with `#define LOG_TAG "net"` before using the macros. The tag is the module name, so a typo cannot invent a new component, and a file without `LOG_TAG` does not compile. Sinks receive the tag, and levels can be set per tag.
+- **Call site (optional).** Building with `-DLOGGER_SOURCE_LOCATION=1` prepends `file.c:123` to every message. It is off by default because the file name strings cost flash.
+- **Sinks are the caller's choice.** The logger formats nothing for output itself: it hands each finished line to every registered sink (`hal_log_sink_t` in `hal.h`, up to 4). Startup code decides which sinks exist, so `core/` stays free of platform headers.
+- **Levels.** Error, warn, info, debug. Calls below `LOGGER_MIN_LEVEL` are compiled out. At runtime a global level (default info) applies, and up to 8 tags can override it in either direction, for example debug for one provider only.
+- **Clock.** Timestamps come from a monotonic ms clock the caller registers; without one every line is stamped 0.
+- **No malloc.** Lines are formatted into a 192-byte stack buffer; longer messages are cut and end in "...". Line layout: `[    12.345] I net: joined home ch 6`.
+- **Setup rule.** Register the clock, level and sinks once at startup before other tasks log. The sink table is not locked.
+- **Simulator sinks:** console (stdout) and a file, `dash_sim.log` next to the executable and rewritten each run (`--log-file`, `--debug`).
+- **Board sink:** forwards to `esp_log`; written during bring-up.
+- **Later:** a RAM ring buffer sink so the web page and PC agent can show recent lines, and optionally a file on the SD card for crash history. Neither is in v1 scope yet.
+
+## 3. Platform layer (HAL) and the simulator
+
+Small interfaces, one implementation each for ESP and the simulator:
+
+| Interface | ESP | Simulator |
+| --- | --- | --- |
+| `hal_http_get(url, headers, cb)` | esp_http_client with cert bundle | libcurl, same TLS stack on the PC |
+| `hal_ws_server` | esp_http_server WebSocket | small embedded server |
+| `hal_kv` (settings) | NVS | JSON file |
+| `hal_fs` | FATFS on SD and data partition | host folder |
+| `hal_time` | SNTP and RTC | system clock |
+| `hal_log_sink` | `esp_log` | console and `dash_sim.log` |
+| `hal_wifi` | esp_hosted / esp_wifi_remote | always "connected" with a fake scan list |
+| `hal_display`, `hal_touch` | MIPI-DSI and AXS15260D, I2C touch | SDL window and mouse |
+
+The simulator can also replay recorded JSON replies (Open-Meteo, Yahoo) and inject faults (timeout, 429, bad JSON, missing fields) to drive the loading, stale and offline states without the network. This is how the state matrix in design.md section 5 gets tested.
+
+## 4. Network API
+
+One schema, three clients (browser, PC agent, later USB). JSON text messages. Versioned with a `proto` integer; the device accepts its own version and one older.
+
+### 4.1 Transport and auth
+
+- Device advertises `dashboard.local` (mDNS) and a service `_deskdash._tcp`. HTTP on port 80, WebSocket at `/ws`.
+- **Pairing:** first setup creates a random token shown on the device screen once (Settings, About) and entered in the web page or agent. The device stores only a hash. Every REST call sends `Authorization: Bearer <token>`; the WebSocket sends it in its first message. Wrong token: 401 and a 2 s delay; five failures in a minute lock the API for a minute (starting values).
+- Plain HTTP on a home LAN in v1. The token is therefore sniffable on that LAN; accepted for owner-only use, and noted in About. HTTPS with a self-signed certificate is a later option (open decision 5).
+
+### 4.2 REST (web page)
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/state` | settings (secrets masked), device info, provider status |
+| `PATCH /api/settings/<group>` | partial update, validated by `settings_set` |
+| `GET /api/stocks/search?q=` | provider symbol search, used by Add stock |
+| `PUT /api/keys/<name>` | set an API key (write-only) |
+| `GET /api/assets` | pack list and state |
+| `POST /api/assets/reload` | re-scan the card |
+| `POST /api/reboot` | restart |
+
+### 4.3 WebSocket (agent and live web page)
+
+Every message is `{ "t": "<type>", ... }`.
+
+| Direction | `t` | Content |
+| --- | --- | --- |
+| agent to device | `hello` | `proto`, agent version, PC name, `token` |
+| device to agent | `welcome` | `proto`, device version, wanted telemetry interval, accepted fields |
+| agent to device | `sys` | telemetry sample (below), every 1 s |
+| device to agent | `settings` | full settings (secrets masked) on connect and on change |
+| either | `patch` | same body as `PATCH /api/settings/<group>` |
+| device to client | `status` | provider status changes (so web page shows live state) |
+| either | `ping` / `pong` | 10 s; no traffic for 15 s closes the link |
+
+**Telemetry sample.** Every field is optional; an absent field is a missing value, never 0. Units fixed in the schema.
+
+```json
+{ "t": "sys", "seq": 1042,
+  "cpu":  { "load": 23.5, "temp": 61.0, "clock_ghz": 4.6, "power_w": 48.2, "tdp_w": 125, "cores": [12,30,8,44] },
+  "gpu":  { "load": 12.0, "temp": 48.0, "vram_used_gb": 3.2, "vram_total_gb": 12, "power_w": 70, "name": "RTX ..." },
+  "ram":  { "used_gb": 14.2, "total_gb": 32 },
+  "net":  { "down_mbps": 41.3, "up_mbps": 2.1, "ping_ms": 14 },
+  "disks":[ { "id": "C:", "used_pct": 72, "total_gb": 953 } ],
+  "disk_io": { "read_mbps": 12, "write_mbps": 3 } }
+```
+
+Rules: the device ignores unknown fields (forward compatible), drops values outside sane ranges (negative, load over 100, NaN), and builds the `sys` record from what is present. `seq` lets the device notice dropped samples. If the agent loses a sensor mid-run it just stops sending that field and the block disappears on the device (design: PC data is optional). When the link drops, the whole `sys` record goes stale, then the System page content and the Home PC line are dropped after 15 s (existing `TELEMETRY_OFFLINE_AFTER_MS`).
+
+The JSON schema and sample messages live in `protocol/` and are used by both the firmware parser tests and the agent's tests.
+
+### 4.4 Agent connection logic
+
+Find the device by mDNS (fall back to the last good address, then a typed address), connect, send `hello`, then stream. Reconnect with 1 s to 30 s backoff. Sampling follows the device's wanted interval so the agent can idle when the device screen is off (`welcome.interval_ms` = 0 means "pause").
+
+## 5. Web page
+
+Static single-page app, gzip, stored in the flash data partition (about 100 to 200 KB budget, starting estimate), no external CDN so it works offline. Sections: Overview (live state, provider status), Stocks (watchlist, key, source), Place and units, Display, Pages, Assets, Weather layout editor (drag and resize, later), About. It talks only to section 4. Plain HTML, CSS and small vanilla JS; no framework or build step unless it proves necessary.
+
+## 6. PC agent
+
+C# on .NET (current LTS), Windows only. Sensors via LibreHardwareMonitorLib; CPU temperature, real clock and power need its kernel driver, so the first run asks for administrator rights once, or the agent runs without those fields (design: optional). Components: `SensorReader` (polls to a snapshot), `DeviceLink` (section 4.4), `Config` (device address and token, in the user's profile folder, token protected with DPAPI), `Tray`. Form (tray only or window) is open decision 6. Autostart through a Startup shortcut, off by default.
+
+## 7. Memory and storage plan (assumptions, unconfirmed)
+
+Assumes 16 MB flash and 32 MB PSRAM (confirm from the first boot log).
+
+| Item | Where | Budget |
+| --- | --- | --- |
+| App image | flash, `factory` (or two OTA slots later) | up to 6 MB |
+| Built-in fonts, icons | in app | about 120 KB |
+| Built-in weather glyphs | flash data partition | 1 to 1.5 MB |
+| Web page | flash data partition | 200 KB |
+| Settings, caches | NVS | under 64 KB |
+| LVGL frame buffers | PSRAM | 2 x 1.7 MB (RGB888) plus rotation buffer |
+| Image cache | PSRAM | 8 MB |
+| SD-pack fonts, themes, layouts | PSRAM | 8 MB cap |
+| Heap for TLS and JSON | PSRAM-backed | 1 to 2 MB |
+
+Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8 MB caps stay starting values and shrink first if the budget is tight. JSON from providers is parsed in a streaming or bounded way (Finnhub `stock/metric` is about 240 KB and Yahoo charts 13 to 28 KB): use a bounded reader that extracts the needed keys rather than building a full tree.
+
+## 8. Testing
+
+1. **Unit tests** (host, ctest): store and freshness, settings validation, logger levels and sinks, number formatting rules (stocks prices and percents), session-axis builder, protocol parsing against `protocol/` samples, manifest validation, time zone offset on a date.
+2. **Simulator scenarios**: each page in each state (live, loading, stale, offline, missing value), driven by recorded replies and fault injection. Screenshots compared to the mockups by eye.
+3. **Protocol round trip**: the agent's tests and firmware tests read the same sample files; a fake device and fake agent run against each other in CI-less local scripts.
+4. **On device**: bring-up checklist in [hardware-checklist.md](hardware-checklist.md), then a soak (24 h, memory trend, reconnect after router restart and PC sleep).
+
+## 9. Build order
+
+| Milestone | Result | Needs hardware |
+| --- | --- | --- |
+| M0 Bring-up | Board boots, panel and touch work, SD mounts, Wi-Fi joins, boot log gives flash and PSRAM size | yes |
+| M1 Skeleton | `platform/` HAL, store, settings, scheduler, page container with swipe and top bar, runs in simulator and on the board | partly |
+| M2 Home and Weather | time, location, Open-Meteo provider, glyphs, Home both layouts, Weather page and slot picker | simulator first |
+| M3 PC link (deferred, no PC yet) | System page on fake telemetry first; protocol and agent MVP later | simulator first |
+| M4 Stocks | Yahoo provider, then Finnhub, Stocks page, watchlist editing, Settings category | simulator first |
+| M5 Settings and web page | all Settings categories, Wi-Fi keyboard, web page and token pairing | partly |
+| M6 Assets | SD packs, Assets screens, Reload | yes |
+| M7 Polish | display schedule, bedside screen, soak | yes |
+
+The simulator-first order lets M2 to M4 proceed while the board is on its way. The UI font sizes are first built with the budgeted set (112, 30, 24, 20 plus the Home clock) and the exceptions listed in design.md are added deliberately.
+
+## 10. Risks
+
+| Risk | Effect | Mitigation |
+| --- | --- | --- |
+| Yahoo blocks or changes the chart endpoint | Stocks lose series, extended hours, returns | provider interface and Finnhub fallback; PC agent could fetch and push |
+| TLS RAM and heap fragmentation under long uptime | crashes after days | one HTTPS session at a time, PSRAM heap, soak test, watchdog reboot with reason logged |
+| SDIO shared by Wi-Fi and SD | stalls during card reads | cache what is on screen, never stream from the card |
+| esp_hosted 4-bit SDIO broken on this batch (vendor note) | slower Wi-Fi only | accept 1-bit; verify throughput is enough (it is, for small JSON) |
+| Window combinations (bedside, auto off, sleep) conflict | odd screen behaviour | one display state machine, tested table of combinations |
+| IP geolocation wrong | wrong weather place | visible place line, one-tap switch to Manual |
+| Unsecured LAN API | token sniffed | owner-only, about note, HTTPS later |
+
+## 11. Decisions
+
+Answered 2026-11-02:
+1. **Agent direction:** the agent connects to the device (as assumed). The whole PC link is future work, with no PC to test against yet, so M3 moves to the end and the System page is built against the simulator's fake telemetry first.
+2. **Simulator HTTP:** not decided. Keep it minimal and realizable; `hal_http_get` hides the choice, so it can be made when M2 starts.
+3. **OTA:** not in v1. Updates are by USB flash, so the app keeps the single large slot.
+4. **Secrets:** plain NVS on the board, no encryption in v1.
+5. **API transport:** not decided. The minimal choice is plain HTTP with a token; revisit before M5.
+6. **PC agent form:** deferred until there is a PC to build on.
+7. **Fetching while the screen is off:** yes, keep fetching so data is ready on wake.
+8. **Geo-IP service:** not decided; Location can start as Manual only. To be researched before M2.
+9. **Language:** C (C23, `gnu23`) for `core/`, `platform/` and `ui/`. Providers are structs of function pointers. C++ may be added later for a specific part only if it clearly pays.
+   - The simulator and the firmware use the same dialect (ESP-IDF 6.x defaults to `gnu23`). Checked 2026-11-02: LVGL 9.6.0 and our sources compile cleanly under `gnu23` with `-Wall -Wextra`.
+   - Write new code in C23 style: `bool`/`true`/`false` as keywords (no `<stdbool.h>`), `nullptr` instead of `NULL`, `constexpr` instead of `#define` or `enum` for typed constants, `= {}` to zero-initialize, `[[nodiscard]]`/`[[maybe_unused]]`/`[[fallthrough]]` instead of `__attribute__`, `enum name : type` where the width matters, `#embed` for fonts and icons, `<stdckdint.h>` for checked arithmetic, `0b` literals and `'` digit separators for masks and timeouts.
+   - Skip `auto` and `typeof` unless a macro really needs them.
+   - Do not define your own `bool`, `true`, `false` or `nullptr`. If a third-party header clashes, pin that one component back with `-std=gnu17` and note why here.

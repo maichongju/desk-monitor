@@ -1,0 +1,41 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "clockfmt.h"
+
+static void check(int h, int m, bool use24, const char *want, const char *want_suffix)
+{
+    char buf[16], suf[4];
+    clockfmt_time(buf, sizeof buf, suf, sizeof suf, h, m, use24);
+    if (strcmp(buf, want) || strcmp(suf, want_suffix)) {
+        printf("FAIL %d:%02d use24=%d got '%s' '%s' want '%s' '%s'\n", h, m, use24, buf, suf, want, want_suffix);
+        assert(0);
+    }
+}
+
+int main(void)
+{
+    check(7, 5, true, "07:05", "");
+    check(0, 0, true, "00:00", "");
+    check(23, 59, true, "23:59", "");
+
+    check(7, 5, false, "7:05", "AM");
+    check(0, 0, false, "12:00", "AM");
+    check(12, 0, false, "12:00", "PM");
+    check(13, 30, false, "1:30", "PM");
+    check(23, 59, false, "11:59", "PM");
+
+    /* Invalid input shows dashes, never a wrong time. */
+    check(24, 0, true, "--:--", "");
+    check(-1, 0, false, "--:--", "");
+    check(5, 60, true, "--:--", "");
+
+    /* NULL suffix is allowed. */
+    char buf[16];
+    clockfmt_time(buf, sizeof buf, NULL, 0, 15, 4, false);
+    assert(!strcmp(buf, "3:04"));
+
+    printf("test_clockfmt: ok\n");
+    return 0;
+}

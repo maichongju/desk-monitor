@@ -1,0 +1,22 @@
+# Portable core logic. No LVGL, no platform headers except platform/hal.h.
+add_library(telemetry STATIC telemetry.c)
+target_include_directories(telemetry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_link_libraries(telemetry PUBLIC m)
+endif()
+
+add_library(dash_core STATIC rec.c settings.c clockfmt.c logger.c)
+target_include_directories(dash_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../platform)
+target_link_libraries(dash_core PUBLIC telemetry)
+
+# Unit tests (no LVGL, no SDL). Need enable_testing() in the top-level project and the
+# dash_hal_sim target from platform/sim.
+add_executable(test_telemetry tests/test_telemetry.c)
+target_link_libraries(test_telemetry PRIVATE telemetry)
+add_test(NAME telemetry COMMAND test_telemetry)
+
+foreach(t test_rec test_settings test_clockfmt test_logger)
+  add_executable(${t} tests/${t}.c)
+  target_link_libraries(${t} PRIVATE dash_core dash_hal_sim)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()

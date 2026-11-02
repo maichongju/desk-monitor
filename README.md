@@ -1,0 +1,40 @@
+# smart-dashboard
+
+A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 screen. It shows PC telemetry (CPU, GPU, RAM, network), time and weather, with themes and layouts loaded from a microSD card.
+
+**Status:** planning and hardware bring-up. Nothing here has been built or tested on the board yet.
+
+## Parts
+
+| Folder | Purpose | State |
+| --- | --- | --- |
+| `core/` | Portable logic in plain C: PC telemetry state, records and freshness, settings, formatting. No LVGL; talks to the platform only through `platform/hal.h` | started: tests pass |
+| `platform/` | Platform interfaces (`hal.h`) and the simulator implementation (`sim/`); the ESP-IDF implementation comes with the firmware | started |
+| `ui/` | LVGL UI: shell with top bar, swipe pages, brightness popup and Settings entry (pages are placeholders) | started |
+| `firmware/` | ESP-IDF project: board glue, display, network, storage, settings | empty |
+| `simulator/` | PC simulator (SDL) that runs `core/` and `ui/` | working: fake telemetry demo, see [simulator/README.md](simulator/README.md) |
+| `pc-agent/` | Windows Agent in C# that sends telemetry | empty |
+| `ui-design/` | EEZ Studio project and export notes | empty |
+| `sdcard/` | Asset pack; its contents are copied to the SD card root | empty |
+| `protocol/` | JSON schema and sample messages used by both firmware and agent tests | empty |
+| `docs/` | Versions, hardware notes, test results, recovery steps | started |
+
+## Hardware
+
+- Board: ESP32-P4 AIBox (ESP32-P4 + ESP32-C5 for Wi-Fi), schematic "Esp32p4-Aibox" V1.0
+- Screen: HL062CTIPS-M, AXS15260D driver, MIPI-DSI, 452×1280 native, used rotated to 1280×452
+- Storage: microSD (FAT32, label `DASHBOARD`)
+
+Details and open questions: [docs/hardware-checklist.md](docs/hardware-checklist.md).
+
+## Toolchain
+
+ESP-IDF v6.1, target `esp32p4`. Exact versions and the vendor baseline are recorded in [docs/versions.md](docs/versions.md).
+
+## Vendor baseline
+
+The firmware starts from the vendor's board support (Gitee, no licence file). Bring-up happens in a separate clone of the vendor repo first; code is copied into `firmware/` at a pinned commit afterwards, recorded in [docs/versions.md](docs/versions.md).
+
+## Secrets
+
+Never commit Wi-Fi passwords, tokens or shared keys. Use NVS or local, ignored files.

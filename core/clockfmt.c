@@ -1,0 +1,26 @@
+#include "clockfmt.h"
+
+#include <stdio.h>
+
+void clockfmt_time(char *buf, size_t n, char *suffix, size_t suffix_n, int hour, int minute, bool use24)
+{
+    if (suffix && suffix_n) {
+        suffix[0] = '\0';
+    }
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+        snprintf(buf, n, "--:--");
+        return;
+    }
+    if (use24) {
+        snprintf(buf, n, "%02d:%02d", hour, minute);
+        return;
+    }
+    int h12 = hour % 12;
+    if (h12 == 0) {
+        h12 = 12;
+    }
+    snprintf(buf, n, "%d:%02d", h12, minute);
+    if (suffix && suffix_n) {
+        snprintf(suffix, suffix_n, "%s", hour < 12 ? "AM" : "PM");
+    }
+}

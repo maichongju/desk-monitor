@@ -1,0 +1,66 @@
+# Simulator
+
+A native PC build of the dashboard UI: an SDL2 window of 1280x452 (the mouse acts as the touch screen) running the shared `core/` code on LVGL, fed with fake telemetry.
+
+## Prerequisites
+
+MSYS2 with the UCRT64 toolchain, plus git on the PATH (needed to fetch LVGL):
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake \
+                   mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2
+```
+
+Any other platform with a C11 compiler, CMake >= 3.20, Ninja and SDL2 development files should also work, but only the setup above has been tried.
+
+## Build and run (from an MSYS2 UCRT64 shell, in the repository root)
+
+```sh
+cmake -S simulator -B build/simulator -G Ninja
+cmake --build build/simulator
+ctest --test-dir build/simulator --output-on-failure
+./build/simulator/dash_sim.exe
+```
+
+The first configure downloads the pinned LVGL release (see `docs/versions.md`) into `build/`. No separate LVGL checkout is needed.
+
+To build and run only the unit tests (no SDL, no LVGL, no network):
+
+```sh
+cmake -S simulator -B build/tests -G Ninja -DDASH_BUILD_SIM=OFF
+cmake --build build/tests
+ctest --test-dir build/tests --output-on-failure
+```
+
+### Running the exe from Windows
+
+The build copies `SDL2.dll` next to `dash_sim.exe`, so double-clicking it or running it from PowerShell/cmd works without the MSYS2 shell. If you copy the exe elsewhere, copy `SDL2.dll` with it.
+
+## Using it
+
+Swipe left and right (drag with the mouse) to change page. The sun icon opens the brightness popup, the gear opens Settings (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. The pages are placeholders until their milestones.
+
+## Command-line options
+
+| Option | Meaning |
+| --- | --- |
+| `--page 0..3` | Start on that page (Home, System, Stocks, Weather) |
+| `--popup` | Start with the brightness popup open |
+| `--settings` | Start in Settings |
+| `--settings-file path` | Settings file to use (default `sim_settings.ini`) |
+| `--log-file path` | Log file (default `dash_sim.log` next to the exe, rewritten each run); logs also go to the console |
+| `--debug` | Include debug-level log lines |
+| `--screenshot file.bmp [--shot-after ms]` | Save a 32-bit BMP of the UI after `ms` (default 1500) and exit |
+| `--exit-after ms` | Quit after `ms` |
+
+## Known limits
+
+The simulator does not prove anything about the real device:
+
+- It cannot measure the real frame rate (the PC is far faster than the ESP32-P4).
+- It cannot measure memory use or fragmentation; LVGL here has a large heap and the PC has plenty of RAM.
+- It renders 32-bit colour, not the panel's RGB888 pipeline.
+- It does not reproduce the panel's 90-degree rotation (the panel is 452x1280 native, shown as 1280x452); it simply opens a 1280x452 window.
+- Mouse input is a stand-in for the touch controller: no multi-touch, no touch latency or noise.
+- The "missing value" marker is an em dash only if the font has the glyph. LVGL's built-in Montserrat fonts do not, so `--` is shown. A real em dash needs a custom font.
+- No telemetry, protocol or networking code is exercised yet (`fake_telemetry.c` is built but unused until the System page).

@@ -1,0 +1,59 @@
+cmake_minimum_required(VERSION 3.21)
+project(dash_simulator C)
+
+# C23 (gnu23), same dialect as the ESP-IDF 6.x default, so sim and firmware agree.
+set(CMAKE_C_STANDARD 23)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH REPO_ROOT)
+
+# Pinned LVGL release (same version the firmware will use).
+set(DASH_LVGL_TAG "v9.6.0" CACHE STRING "LVGL release tag")
+
+option(DASH_BUILD_SIM "Build the SDL simulator (OFF = only the unit tests, no SDL/LVGL)" ON)
+
+if(NOT DASH_BUILD_SIM)
+  enable_testing()
+  add_subdirectory(${REPO_ROOT}/core core)
+  add_subdirectory(${REPO_ROOT}/platform/sim platform_sim)
+  return()
+endif()
+
+find_package(SDL2 REQUIRED)
+
+include(FetchContent)
+set(LV_CONF_PATH "${CMAKE_CURRENT_SOURCE_DIR}/lv_conf.h" CACHE STRING "" FORCE)
+set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(lvgl
+  GIT_REPOSITORY https://github.com/lvgl/lvgl.git
+  GIT_TAG        ${DASH_LVGL_TAG}
+  GIT_SHALLOW    TRUE)
+FetchContent_MakeAvailable(lvgl)
+
+# LVGL SDL driver needs SDL2 headers and library.
+target_link_libraries(lvgl PUBLIC SDL2::SDL2)
+
+enable_testing()
+add_subdirectory(${REPO_ROOT}/core core)
+add_subdirectory(${REPO_ROOT}/platform/sim platform_sim)
+
+# Fake telemetry stays built for the System page milestone; the shell does not use it yet.
+add_library(sim_fake STATIC fake_telemetry.c)
+target_link_libraries(sim_fake PUBLIC telemetry)
+
+add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c)
+target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui)
+target_link_libraries(dash_ui PUBLIC dash_core lvgl)
+
+add_executable(dash_sim main.c)
+target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim)
+target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
+
+if(WIN32)
+  # Place SDL2.dll next to the exe so it also starts from Explorer / PowerShell.
+  target_link_options(dash_sim PRIVATE -static-libgcc)
+  add_custom_command(TARGET dash_sim POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:dash_sim> $<TARGET_FILE_DIR:dash_sim>
+    COMMAND_EXPAND_LISTS)
+endif()

@@ -1,0 +1,14 @@
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+*.local.*
+.env
+bin/
+obj/
+.vscode/
+
+# Simulator
+_deps/
+*.bmp
+*.ini

@@ -1,0 +1,33 @@
+/* Simulator implementation of the platform layer. */
+#ifndef HAL_SIM_H
+#define HAL_SIM_H
+
+#include "hal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define HAL_SIM_KV_MAX 64
+
+typedef struct {
+    char    key[HAL_KV_KEY_MAX + 1];
+    int32_t value;
+} hal_sim_entry_t;
+
+typedef struct {
+    hal_sim_entry_t entries[HAL_SIM_KV_MAX];
+    int             count;
+    char            path[260];   /* empty = memory only */
+    bool            dirty;
+    hal_kv_t        kv;          /* hand this to the app */
+} hal_sim_kv_t;
+
+/* Opens a key-value store. `path` is a text file of `key=value` lines read now and written on
+ * commit; NULL keeps everything in memory (used by tests). A missing or damaged file starts empty. */
+void hal_sim_kv_open(hal_sim_kv_t *s, const char *path);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
