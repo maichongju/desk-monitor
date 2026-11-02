@@ -5,6 +5,7 @@
 #define PAGES_H
 
 #include "lvgl.h"
+#include "settings.h"
 #include "store.h"
 
 #ifdef __cplusplus
@@ -23,6 +24,13 @@ typedef enum : uint8_t {
 const char *page_name(page_id_t id);
 const char *page_icon(page_id_t id);       /* LVGL symbol string; real icons come with the icon font */
 store_id_t  page_record(page_id_t id);     /* the store record the page shows */
+
+/* Gives the pages what they need beyond the store; call once before page_build(). Both must outlive
+ * the UI. */
+void pages_init(settings_t *settings);
+
+/* True while any page shows stale or missing data (the top bar puts a coral dot on the gear). */
+[[nodiscard]] bool pages_attention(void);
 
 /* Fills `tile` with the page. `store` must outlive the UI. */
 void page_build(page_id_t id, lv_obj_t *tile);

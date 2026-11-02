@@ -29,7 +29,7 @@ static struct {
     lv_obj_t   *tiles[SHELL_PAGE_COUNT];
     lv_obj_t   *dots[SHELL_PAGE_COUNT];
     lv_obj_t   *dots_box;
-    lv_obj_t   *back_btn, *title, *clock, *sun_btn, *gear_btn;
+    lv_obj_t   *back_btn, *title, *clock, *sun_btn, *gear_btn, *gear_dot;
     lv_obj_t   *popup, *slider, *pct;
     lv_obj_t   *settings_screen, *fmt_value;
     lv_obj_t   *dim;
@@ -264,6 +264,15 @@ static void build_bar(lv_obj_t *parent)
     ui.gear_btn = icon_button(bar, gear_clicked);
     lv_obj_set_pos(ui.gear_btn, SCR_W - 12 - TAP, 0);
     lv_obj_center(label(ui.gear_btn, FONT_TEXT, COL_TEXT, LV_SYMBOL_SETTINGS));
+    /* Small coral dot: something Settings can explain (stale or missing data). */
+    ui.gear_dot = plain(ui.gear_btn);
+    lv_obj_set_size(ui.gear_dot, 9, 9);
+    lv_obj_align(ui.gear_dot, LV_ALIGN_CENTER, 12, -12);
+    lv_obj_set_style_radius(ui.gear_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(ui.gear_dot, COL_HOT, 0);
+    lv_obj_set_style_bg_opa(ui.gear_dot, LV_OPA_COVER, 0);
+    lv_obj_set_clickable(ui.gear_dot, false);
+    lv_obj_set_hidden(ui.gear_dot, true);
 
     ui.sun_btn = icon_button(bar, sun_clicked);
     lv_obj_set_pos(ui.sun_btn, SCR_W - 12 - TAP - TAP - 8, 0);
@@ -283,8 +292,8 @@ static void build_bar(lv_obj_t *parent)
 static void build_pages(lv_obj_t *parent)
 {
     ui.tv = lv_tileview_create(parent);
-    lv_obj_set_size(ui.tv, SCR_W, SCR_H - BAR_H);
-    lv_obj_set_pos(ui.tv, 0, BAR_H);
+    lv_obj_set_size(ui.tv, SCR_W, SCR_H);   /* behind the top bar, so a page background runs up to the top */
+    lv_obj_set_pos(ui.tv, 0, 0);
     lv_obj_set_style_bg_opa(ui.tv, LV_OPA_TRANSP, 0);
     lv_obj_set_scrollbar_mode(ui.tv, LV_SCROLLBAR_MODE_OFF);
 
@@ -354,6 +363,7 @@ void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store)
 {
     ui.settings = settings;
     ui.store = store;
+    pages_init(settings);
     lv_obj_set_style_bg_color(parent, COL_BG, 0);
     lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
     lv_obj_set_scrollable(parent, false);
@@ -401,4 +411,5 @@ void shell_tick(uint32_t now_ms)
     for (int i = 0; i < SHELL_PAGE_COUNT; i++) {
         page_refresh((page_id_t)i, ui.store, now_ms);
     }
+    lv_obj_set_hidden(ui.gear_dot, !pages_attention());
 }

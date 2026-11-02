@@ -19,6 +19,10 @@ static const key_def_t keys[] = {
     KEY("u.temp",      temp_unit,   TEMP_AUTO, TEMP_F, TEMP_AUTO),
     KEY("u.wind",      wind_unit,   WIND_AUTO, WIND_MPH, WIND_AUTO),
     KEY("home.layout", home_layout, HOME_DETAIL, HOME_SIMPLE, HOME_DETAIL),
+    /* Defaults are wl_default(): high and low, sun times / rain, UV, wind / empty. */
+    KEY("wx.row0",     wx_row0,     0, 0xFFFF, 0x0201),
+    KEY("wx.row1",     wx_row1,     0, 0xFFFF, 0x0654),
+    KEY("wx.row2",     wx_row2,     0, 0xFFFF, 0x0000),
 };
 #define KEY_COUNT ((int)(sizeof keys / sizeof keys[0]))
 

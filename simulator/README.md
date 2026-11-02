@@ -8,7 +8,7 @@ MSYS2 with the UCRT64 toolchain, plus git on the PATH (needed to fetch LVGL):
 
 ```sh
 pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake \
-                   mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2
+                   mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-curl
 ```
 
 Any other platform with a C11 compiler, CMake >= 3.20, Ninja and SDL2 development files should also work, but only the setup above has been tried.
@@ -34,11 +34,11 @@ ctest --test-dir build/tests --output-on-failure
 
 ### Running the exe from Windows
 
-The build copies `SDL2.dll` next to `dash_sim.exe`, so double-clicking it or running it from PowerShell/cmd works without the MSYS2 shell. If you copy the exe elsewhere, copy `SDL2.dll` with it.
+After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, libcurl and the libraries libcurl loads) next to `dash_sim.exe`, so double-clicking it or running it from PowerShell/cmd works without the MSYS2 shell. Only DLLs from the MSYS2 folder are copied, never Windows' own. If you copy the exe elsewhere, copy the DLLs with it.
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. The sun icon opens the brightness popup, the gear opens Settings (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. The pages are stubs until their milestones: each shows its icon, its name and the state of its data record (Loading, Live, Stale or Offline). Only Home (clock) and System (fake telemetry) have a provider yet, so Stocks and Weather stay on Loading.
+Swipe left and right (drag with the mouse) to change page. The sun icon opens the brightness popup, the gear opens Settings (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather is the first real page: it fetches live Open-Meteo data for Toronto over HTTPS (libcurl, using the Windows certificate store) every 20 minutes. Long-press the lower left zone to edit its blocks with the slot picker. The other pages are stubs: each shows its icon, its name and the state of its data record. Only Home (clock) and System (fake telemetry) have a provider, so Stocks stays on Loading.
 
 ## Command-line options
 
@@ -53,6 +53,10 @@ Swipe left and right (drag with the mouse) to change page. The sun icon opens th
 | `--debug` | Include debug-level log lines |
 | `--screenshot file.bmp [--shot-after ms]` | Save a 32-bit BMP of the UI after `ms` (default 1500) and exit |
 | `--exit-after ms` | Quit after `ms` |
+| `--offline` | Every HTTP request fails at once (loading, then the offline state) |
+| `--offline-after ms` | Go offline `ms` after start (with a short `--weather-max-age` this shows the stale state) |
+| `--weather-max-age ms` | Override how old weather may get before it counts as stale (default 30 minutes) |
+| `--weather-edit row col` | Start the Weather page in edit mode with that slot selected (row 0..2, column 0..3) |
 
 ## Known limits
 

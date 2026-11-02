@@ -26,6 +26,7 @@ typedef struct {
     int32_t temp_unit;    /* temp_unit_t */
     int32_t wind_unit;    /* wind_unit_t */
     int32_t home_layout;  /* home_layout_t */
+    int32_t wx_row0, wx_row1, wx_row2;   /* weather blocks, one word per row (weather_layout.h) */
 } settings_values_t;
 
 typedef enum {

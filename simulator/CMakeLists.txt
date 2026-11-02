@@ -43,18 +43,21 @@ add_subdirectory(${REPO_ROOT}/platform/sim platform_sim)
 add_library(sim_fake STATIC fake_telemetry.c)
 target_link_libraries(sim_fake PUBLIC telemetry)
 
-add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c)
-target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui)
+file(GLOB DASH_ASSET_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/ui/assets/*.c)
+add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/weather_page.c
+            ${REPO_ROOT}/ui/glyph.c ${DASH_ASSET_SOURCES})
+target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui ${REPO_ROOT}/ui/assets)
 target_link_libraries(dash_ui PUBLIC dash_core lvgl)
 
 add_executable(dash_sim main.c)
-target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim sim_fake)
+target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_fake)
 target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
 
 if(WIN32)
-  # Place SDL2.dll next to the exe so it also starts from Explorer / PowerShell.
+  # Copy the DLLs next to the exe so it also starts from Explorer / PowerShell.
+  get_filename_component(DASH_COMPILER_DIR ${CMAKE_C_COMPILER} DIRECTORY)
   target_link_options(dash_sim PRIVATE -static-libgcc)
   add_custom_command(TARGET dash_sim POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:dash_sim> $<TARGET_FILE_DIR:dash_sim>
-    COMMAND_EXPAND_LISTS)
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:dash_sim> -DDEST=$<TARGET_FILE_DIR:dash_sim>
+            -DSEARCH=${DASH_COMPILER_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/copy_dlls.cmake)
 endif()

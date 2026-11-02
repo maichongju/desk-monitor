@@ -1,6 +1,7 @@
 #include "pages.h"
 
 #include "theme.h"
+#include "weather_page.h"
 
 static const struct {
     const char *name;
@@ -18,6 +19,18 @@ static struct {
     int       shown;      /* 0 until the first refresh */
     uint16_t  version;
 } view[PAGE_COUNT];
+
+static settings_t *page_settings;
+
+void pages_init(settings_t *settings)
+{
+    page_settings = settings;
+}
+
+bool pages_attention(void)
+{
+    return weather_page_attention();
+}
 
 const char *page_name(page_id_t id)
 {
@@ -46,6 +59,10 @@ static lv_obj_t *page_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t 
 void page_build(page_id_t id, lv_obj_t *tile)
 {
     if (id >= PAGE_COUNT) {
+        return;
+    }
+    if (id == PAGE_WEATHER) {
+        weather_page_build(tile, page_settings);
         return;
     }
     lv_obj_t *icon = page_label(tile, FONT_ICON, COL_DIM, PAGES[id].icon);
@@ -83,6 +100,10 @@ static void describe(const store_info_t *info, const char **text, lv_color_t *co
 
 void page_refresh(page_id_t id, const store_t *store, uint32_t now_ms)
 {
+    if (id == PAGE_WEATHER) {
+        weather_page_refresh(store, now_ms);
+        return;
+    }
     if (id >= PAGE_COUNT || view[id].state == nullptr) {
         return;
     }

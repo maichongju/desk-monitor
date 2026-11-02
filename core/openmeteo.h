@@ -1,0 +1,42 @@
+/* Open-Meteo forecast: the request URL for a place and the parser that turns the reply into a
+ * weather record. No network here; the HAL fetches and weather_fetch ties the two together.
+ * Pure C, no LVGL, no platform headers. */
+#ifndef OPENMETEO_H
+#define OPENMETEO_H
+
+#include <stddef.h>
+
+#include "place.h"
+#include "weather.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Longest reply the parser is asked to handle; the reply for one place is about 2 KB. */
+constexpr size_t OPENMETEO_REPLY_MAX = 8192;
+
+/* Buffer size that always holds the request URL. */
+constexpr size_t OPENMETEO_URL_MAX = 640;
+
+/* Writes the forecast URL for `place` into `buf` (current conditions, the next six hours, five days).
+ * Returns the length, or 0 if it does not fit in `cap` bytes. Times come back in the place's own
+ * time zone, and temperatures in Celsius and wind in km/h whatever the unit setting is. */
+size_t openmeteo_url(char *buf, size_t cap, const place_t *place);
+
+typedef enum {
+    OPENMETEO_OK = 0,
+    OPENMETEO_BAD_JSON,    /* not JSON, or cut off */
+    OPENMETEO_API_ERROR,   /* the service answered with {"error":true,...} */
+    OPENMETEO_NO_DATA      /* valid JSON without a "current" section */
+} openmeteo_status_t;
+
+/* Fills `out` from a reply. Anything the reply lacks stays invalid (never 0), so one missing field
+ * costs only its own value. `out->city` is left empty for the caller to fill. On a failure `out` is
+ * zeroed. */
+openmeteo_status_t openmeteo_parse(const char *text, size_t len, weather_rec_t *out);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

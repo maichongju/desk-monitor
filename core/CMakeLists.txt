@@ -5,7 +5,8 @@ if(NOT MSVC)
   target_link_libraries(telemetry PUBLIC m)
 endif()
 
-add_library(dash_core STATIC rec.c store.c scheduler.c settings.c clockfmt.c logger.c)
+add_library(dash_core STATIC rec.c store.c scheduler.c settings.c clockfmt.c logger.c
+            json.c weather.c openmeteo.c weather_layout.c weather_fetch.c)
 target_include_directories(dash_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../platform)
 target_link_libraries(dash_core PUBLIC telemetry)
 
@@ -15,7 +16,8 @@ add_executable(test_telemetry tests/test_telemetry.c)
 target_link_libraries(test_telemetry PRIVATE telemetry)
 add_test(NAME telemetry COMMAND test_telemetry)
 
-foreach(t test_rec test_store test_scheduler test_settings test_clockfmt test_logger)
+foreach(t test_rec test_store test_scheduler test_settings test_clockfmt test_logger
+         test_json test_weather test_openmeteo test_weather_layout test_weather_fetch)
   add_executable(${t} tests/${t}.c)
   target_link_libraries(${t} PRIVATE dash_core dash_hal_sim)
   add_test(NAME ${t} COMMAND ${t})

@@ -10,6 +10,7 @@
 #include "clock_sim.h"
 #include "fake_telemetry.h"
 #include "hal_sim.h"
+#include "http_sim.h"
 #include "log_sim.h"
 #include "logger.h"
 #include "lvgl.h"
@@ -18,6 +19,8 @@
 #include "settings.h"
 #include "shell.h"
 #include "store.h"
+#include "weather_fetch.h"
+#include "weather_page.h"
 
 constexpr int SIM_W = 1280;
 constexpr int SIM_H = 452;
@@ -215,6 +218,9 @@ int main(int argc, char **argv)
     bool log_debug = false;
     uint32_t shot_after_ms = 1500, exit_after_ms = 0;
     int page = 0;
+    bool offline = false;
+    uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
+    int edit_row = -1, edit_col = 0;
     bool show_popup = false, show_settings = false, swipe_test = false;
     swipe_test_t swipe = {.result = -1};
 
@@ -225,6 +231,15 @@ int main(int argc, char **argv)
             show_popup = true;
         } else if (!strcmp(argv[i], "--settings")) {
             show_settings = true;
+        } else if (!strcmp(argv[i], "--offline")) {
+            offline = true;
+        } else if (!strcmp(argv[i], "--offline-after") && i + 1 < argc) {
+            offline_after_ms = (uint32_t)atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--weather-max-age") && i + 1 < argc) {
+            weather_max_age_ms = (uint32_t)atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--weather-edit") && i + 2 < argc) {
+            edit_row = atoi(argv[++i]);
+            edit_col = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--swipe-test")) {
             swipe_test = true;
         } else if (!strcmp(argv[i], "--settings-file") && i + 1 < argc) {
@@ -241,7 +256,8 @@ int main(int argc, char **argv)
             exit_after_ms = (uint32_t)atoi(argv[++i]);
         } else {
             printf("Usage: %s [--page 0..3] [--popup] [--settings] [--settings-file path]\n"
-                   "          [--swipe-test] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
+                   "          [--weather-edit row col] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -275,11 +291,12 @@ int main(int argc, char **argv)
     static store_t store;
     static time_rec_t time_body;
     static telemetry_t sys_body;
-    static uint8_t weather_body[1], stocks_body[1], device_body[1];   /* real bodies arrive with M2, M4 */
+    static weather_rec_t weather_body;
+    static uint8_t stocks_body[1], device_body[1];   /* real bodies arrive with M4 */
     store_init(&store, nullptr);
     bool bound = store_bind(&store, STORE_TIME, &time_body, sizeof time_body, 3'000) &&
                  store_bind(&store, STORE_SYS, &sys_body, sizeof sys_body, TELEMETRY_STALE_AFTER_MS) &&
-                 store_bind(&store, STORE_WEATHER, weather_body, sizeof weather_body, 30 * 60'000) &&
+                 store_bind(&store, STORE_WEATHER, &weather_body, sizeof weather_body, weather_max_age_ms) &&
                  store_bind(&store, STORE_STOCKS, stocks_body, sizeof stocks_body, 60'000) &&
                  store_bind(&store, STORE_DEVICE, device_body, sizeof device_body, 60'000);
     if (!bound) {
@@ -296,7 +313,12 @@ int main(int argc, char **argv)
                                                      .period_ms = 1'000}, sim_now());
     int sys_job = sched_add(&sched, &(sched_spec_t){.name = "sys", .run = sys_provider, .period_ms = 1'000},
                             sim_now());
-    if (time_job < 0 || sys_job < 0) {
+    static weather_fetch_t weather;
+    weather_fetch_init(&weather, hal_sim_http(), hal_sim_clock(), &store, &PLACE_DEFAULT);
+    int weather_job = sched_add(&sched, &(sched_spec_t){.name = "weather", .run = weather_fetch_run,
+                                                        .user = &weather, .period_ms = WEATHER_FETCH_PERIOD_MS},
+                                sim_now());
+    if (time_job < 0 || sys_job < 0 || weather_job < 0) {
         LOG_E("cannot add scheduler jobs");
         return 1;
     }
@@ -304,6 +326,15 @@ int main(int argc, char **argv)
         LOG_I("scheduler: own task");
     } else {
         LOG_I("scheduler: stepped from the main loop");
+    }
+
+    if (!hal_sim_http_init()) {
+        LOG_E("cannot start the HTTP client");
+        return 1;
+    }
+    hal_sim_http_set_offline(offline);
+    if (offline) {
+        LOG_I("offline: every HTTP request fails");
     }
 
     lv_init();
@@ -322,6 +353,9 @@ int main(int argc, char **argv)
     if (show_settings) {
         shell_show_settings(true);
     }
+    if (edit_row >= 0) {
+        weather_page_edit(true, edit_row, edit_col);
+    }
 
     int shot_done = 0;
     uint32_t next_ui_tick = 0;
@@ -329,6 +363,9 @@ int main(int argc, char **argv)
     while (!g_quit) {
         uint32_t now = SDL_GetTicks();
 
+        if (offline_after_ms && now >= offline_after_ms) {
+            hal_sim_http_set_offline(true);
+        }
         sched_step(&sched, sim_now());
         if ((int32_t)(now - next_ui_tick) >= 0) {   /* the UI polls the store about 4 times a second */
             shell_tick(sim_now());
@@ -362,6 +399,7 @@ int main(int argc, char **argv)
     LOG_I("exit");
     SDL_DelEventWatch(event_watch, nullptr);
     lv_deinit();
+    hal_sim_http_deinit();
     logger_clear_sinks();
     hal_sim_log_file_close(&log_file);
     return swipe.result > 0 ? 1 : 0;

@@ -32,4 +32,6 @@
 /* Used for the --screenshot option */
 #define LV_USE_SNAPSHOT 1
 
+#define LV_GRADIENT_MAX_STOPS 3   /* the Weather background has three stops */
+
 #endif

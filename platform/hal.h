@@ -4,6 +4,7 @@
 #define HAL_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -66,6 +67,36 @@ typedef struct hal_runner {
     void *ctx;
     bool (*spawn)(void *ctx, const char *name, hal_task_fn_t entry, void *arg);
 } hal_runner_t;
+
+/* HTTP GET. The body is handed to `sink` in chunks as it arrives, so a caller can keep a bounded
+ * buffer or parse as it goes; the sink returns false to abort. The call blocks until the reply is
+ * complete or `timeout_ms` has passed, so only the net task (or the simulator's main loop) calls it. */
+typedef enum {
+    HAL_HTTP_OK = 0,
+    HAL_HTTP_ERR_NETWORK,   /* no connection, DNS or TLS failure */
+    HAL_HTTP_ERR_TIMEOUT,
+    HAL_HTTP_ERR_STATUS,    /* the server answered, but not with 2xx; see `status` */
+    HAL_HTTP_ERR_ABORTED    /* the sink refused the data (for example the reply was too big) */
+} hal_http_err_t;
+
+typedef struct {
+    hal_http_err_t err;
+    int            status;   /* HTTP status code, 0 when no reply arrived */
+} hal_http_result_t;
+
+typedef struct {
+    const char        *url;
+    /* nullptr-terminated list of "Name: value" lines, or nullptr for none. */
+    const char *const *headers;
+    uint32_t           timeout_ms;
+} hal_http_req_t;
+
+typedef bool (*hal_http_sink_t)(void *user, const void *data, size_t len);
+
+typedef struct hal_http {
+    void *ctx;
+    hal_http_result_t (*get)(void *ctx, const hal_http_req_t *req, hal_http_sink_t sink, void *user);
+} hal_http_t;
 
 #ifdef __cplusplus
 }

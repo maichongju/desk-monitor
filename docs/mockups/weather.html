@@ -244,6 +244,9 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .ge .hero2,.ge .k .cn{opacity:.35}
 .ge .done{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--up);font-size:24px}
 .ge .done .ic{width:24px;height:24px}
+.ge .cancel{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--dim);font-size:24px}
+.ge .cancel .ic{width:24px;height:24px}
+.ge .cancel+.done{margin-left:28px}
 .ge .gb{border:1px dashed rgba(255,255,255,.4)}
 .ge .gb.sel{border:2px solid var(--cool);background:rgba(124,196,255,.10)}
 .pkw{position:relative;height:372px}
@@ -668,7 +671,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 <div id="gP2"></div>
 
 <h3 class="sub-h">Layout edit</h3>
-<p class="cap">On-device editing is a slot picker, with no resize and no dragging. A long press on the lower left zone enters edit mode (no icon on the main page). The top zone is dimmed and locked, and Done (top right) leaves edit mode. Tap a slot on the left and the right side turns into a picker that shows every block as a live preview with its name. A block that does not fit the free space at that slot is greyed out and cannot be chosen. The current block has a blue outline. The full drag-and-resize editor is for the PC web page and is not part of this work.</p>
+<p class="cap">On-device editing is a slot picker, with no resize and no dragging. A long press on the lower left zone enters edit mode (no icon on the main page). The top zone is dimmed and locked, Done (top right) keeps the changes and leaves edit mode, and Cancel (left of Done) puts the layout back as it was when edit mode was entered, then leaves. Tap a slot on the left and the right side turns into a picker that shows every block as a live preview with its name. A block that does not fit the free space at that slot is greyed out and cannot be chosen. The current block has a blue outline. The full drag-and-resize editor is for the PC web page and is not part of this work.</p>
 <p class="cap">Slot B2 (UV) selected. Rain chance and wind sit on either side, so only this one cell is free: the 1-cell blocks stay available and the 2-cell blocks are greyed. Each tile shows its width as a row of four cells, filled for the cells it takes.</p>
 <div id="gE"></div>
 <p class="cap">Slot B2 (empty) selected. Three cells are free to its right, so every block fits.</p>
@@ -874,7 +877,7 @@ var BLK=[
 function gpick(id,sel,free,cur,scroll,data){
  gplace(id,data||RAINY);
  var scr=document.querySelector('#'+id+' .scr');scr.classList.add('ge');
- var k=scr.querySelector('.k');k.insertAdjacentHTML('beforeend','<span class="done"><span class="ic">'+ic('check')+'</span>Done</span>');
+ var k=scr.querySelector('.k');k.insertAdjacentHTML('beforeend','<span class="cancel"><span class="ic">'+ic('close')+'</span>Cancel</span><span class="done"><span class="ic">'+ic('check')+'</span>Done</span>');
  var X=30,Y=248,cw=409/4,rh=58;
  var b=scr.querySelectorAll('.gb');
  if(sel>=0)b[sel].classList.add('sel');
