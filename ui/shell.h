@@ -1,23 +1,29 @@
 /* UI shell: top bar, swipe page container, brightness popup and the Settings entry.
- * Pages are placeholders for now. Only the "ui" task may call these (LVGL is single threaded). */
+ * The pages are stubs for now (pages.h). Only the "ui" task may call these (LVGL is single threaded). */
 #ifndef SHELL_H
 #define SHELL_H
 
 #include "lvgl.h"
+#include "pages.h"
 #include "settings.h"
+#include "store.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define SHELL_PAGE_COUNT 4   /* Home, System, Stocks, Weather */
+#define SHELL_PAGE_COUNT PAGE_COUNT   /* Home, System, Stocks, Weather; see pages.h */
 
-/* Builds the shell under `parent`. `settings` must outlive the UI; the shell reads it, changes it
- * only through settings_set(), and listens for changes made by anyone else. */
-void shell_init(lv_obj_t *parent, settings_t *settings);
+/* Builds the shell under `parent`. `settings` and `store` must outlive the UI; the shell reads
+ * settings, changes them only through settings_set(), and listens for changes made by anyone else.
+ * It only reads the store. */
+void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store);
 
-/* Local time of day for the top bar. Call when the minute changes, or on any change. */
-void shell_set_time(int hour, int minute);
+/* Call about 4 times a second: updates the top bar clock (from STORE_TIME) and each page's state. */
+void shell_tick(uint32_t now_ms);
+
+/* Index of the page on screen (0..SHELL_PAGE_COUNT-1). */
+int shell_page(void);
 
 /* Jump to page 0..SHELL_PAGE_COUNT-1 without animation (used by screenshots and tests). */
 void shell_show_page(int index);

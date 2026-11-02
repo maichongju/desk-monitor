@@ -7,21 +7,152 @@
 #include <string.h>
 #include <time.h>
 
-#include "logger.h"
+#include "clock_sim.h"
+#include "fake_telemetry.h"
 #include "hal_sim.h"
 #include "log_sim.h"
+#include "logger.h"
 #include "lvgl.h"
+#include "records.h"
+#include "scheduler.h"
 #include "settings.h"
 #include "shell.h"
+#include "store.h"
 
-#define SIM_W 1280
-#define SIM_H 452
+constexpr int SIM_W = 1280;
+constexpr int SIM_H = 452;
 
 static volatile int g_quit;
 
 static uint32_t tick_cb(void)
 {
     return SDL_GetTicks();
+}
+
+/* ---- stand-in providers: the real ones arrive with their milestones ---- */
+
+static uint32_t sim_now(void)
+{
+    return hal_sim_clock()->now_ms(hal_sim_clock()->ctx);
+}
+
+static bool time_provider(void *user)
+{
+    time_t tt = time(nullptr);
+    struct tm *lt = localtime(&tt);
+    time_rec_t t = {.hour = (int8_t)lt->tm_hour, .minute = (int8_t)lt->tm_min};
+    return store_publish(user, STORE_TIME, &t, sizeof t, SRC_LIVE, sim_now());
+}
+
+static struct {
+    store_t         *store;
+    fake_telemetry_t fake;
+    telemetry_t      sample;
+} fake_sys;
+
+static bool sys_provider(void *user)
+{
+    (void)user;
+    fake_step(&fake_sys.fake, &fake_sys.sample, sim_now());
+    return store_publish(fake_sys.store, STORE_SYS, &fake_sys.sample, sizeof fake_sys.sample, SRC_LIVE,
+                         sim_now());
+}
+
+/* ---- --swipe-test: drag left, then right, through the real mouse path (SDL events into LVGL's
+ * input device) and check that the page followed. ---- */
+
+typedef struct {
+    int      step;
+    uint32_t t0;
+    int      x;
+    bool     down;
+    int      page_after_left, page_after_right;
+    int      result;   /* -1 running, 0 pass, 1 fail */
+} swipe_test_t;
+
+static void push_mouse(Uint32 type, int x, int y)
+{
+    SDL_Event e = {};
+    e.type = type;
+    if (type == SDL_MOUSEMOTION) {
+        e.motion.windowID = 1;
+        e.motion.x = x;
+        e.motion.y = y;
+        e.motion.state = SDL_BUTTON_LMASK;
+    } else {
+        e.button.windowID = 1;
+        e.button.button = SDL_BUTTON_LEFT;
+        e.button.state = type == SDL_MOUSEBUTTONDOWN ? SDL_PRESSED : SDL_RELEASED;
+        e.button.x = x;
+        e.button.y = y;
+    }
+    SDL_PushEvent(&e);
+}
+
+/* One drag of `dx` pixels in 15 steps of 16 ms, starting at `t0`. Returns true when finished. */
+static bool drag(swipe_test_t *st, uint32_t now, int x0, int dx)
+{
+    constexpr int STEPS = 15;
+    constexpr int Y = 250;
+    int k = (int)((now - st->t0) / 16);
+    if (!st->down) {
+        push_mouse(SDL_MOUSEBUTTONDOWN, x0, Y);
+        st->down = true;
+        st->x = x0;
+        st->t0 = now;
+        return false;
+    }
+    if (k <= STEPS) {
+        int x = x0 + dx * k / STEPS;
+        if (x != st->x) {
+            push_mouse(SDL_MOUSEMOTION, x, Y);
+            st->x = x;
+        }
+        return false;
+    }
+    push_mouse(SDL_MOUSEBUTTONUP, st->x, Y);
+    st->down = false;
+    return true;
+}
+
+static void swipe_test_step(swipe_test_t *st, uint32_t now)
+{
+    switch (st->step) {
+    case 0:   /* let the first frames settle */
+        if (now >= 600) {
+            st->step = 1;
+        }
+        break;
+    case 1:
+        if (drag(st, now, 1000, -600)) {
+            st->step = 2;
+            st->t0 = now;
+        }
+        break;
+    case 2:   /* wait for the scroll animation */
+        if (now - st->t0 > 900) {
+            st->page_after_left = shell_page();
+            st->step = 3;
+        }
+        break;
+    case 3:
+        if (drag(st, now, 300, 600)) {
+            st->step = 4;
+            st->t0 = now;
+        }
+        break;
+    case 4:
+        if (now - st->t0 > 900) {
+            st->page_after_right = shell_page();
+            st->result = (st->page_after_left == 1 && st->page_after_right == 0) ? 0 : 1;
+            printf("swipe test: left -> page %d (want 1), right -> page %d (want 0): %s\n",
+                   st->page_after_left, st->page_after_right, st->result ? "FAIL" : "PASS");
+            st->step = 5;
+        }
+        break;
+    default:
+        break;
+    }
 }
 
 /* Hotkeys, read straight from SDL so they work regardless of LVGL focus/groups. */
@@ -78,13 +209,14 @@ static int save_screenshot(const char *path)
 
 int main(int argc, char **argv)
 {
-    const char *shot_path = NULL;
+    const char *shot_path = nullptr;
     const char *settings_path = "sim_settings.ini";
-    const char *log_path = NULL;   /* default: dash_sim.log next to the executable */
+    const char *log_path = nullptr;   /* default: dash_sim.log next to the executable */
     bool log_debug = false;
     uint32_t shot_after_ms = 1500, exit_after_ms = 0;
     int page = 0;
-    bool show_popup = false, show_settings = false;
+    bool show_popup = false, show_settings = false, swipe_test = false;
+    swipe_test_t swipe = {.result = -1};
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--page") && i + 1 < argc) {
@@ -93,6 +225,8 @@ int main(int argc, char **argv)
             show_popup = true;
         } else if (!strcmp(argv[i], "--settings")) {
             show_settings = true;
+        } else if (!strcmp(argv[i], "--swipe-test")) {
+            swipe_test = true;
         } else if (!strcmp(argv[i], "--settings-file") && i + 1 < argc) {
             settings_path = argv[++i];
         } else if (!strcmp(argv[i], "--log-file") && i + 1 < argc) {
@@ -107,7 +241,7 @@ int main(int argc, char **argv)
             exit_after_ms = (uint32_t)atoi(argv[++i]);
         } else {
             printf("Usage: %s [--page 0..3] [--popup] [--settings] [--settings-file path]\n"
-                   "          [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--swipe-test] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -137,15 +271,50 @@ int main(int argc, char **argv)
     hal_sim_kv_open(&kv, settings_path);
     settings_init(&settings, &kv.kv);
 
+    /* Data store and scheduler. The simulator has no tasks, so the main loop steps the scheduler. */
+    static store_t store;
+    static time_rec_t time_body;
+    static telemetry_t sys_body;
+    static uint8_t weather_body[1], stocks_body[1], device_body[1];   /* real bodies arrive with M2, M4 */
+    store_init(&store, nullptr);
+    bool bound = store_bind(&store, STORE_TIME, &time_body, sizeof time_body, 3'000) &&
+                 store_bind(&store, STORE_SYS, &sys_body, sizeof sys_body, TELEMETRY_STALE_AFTER_MS) &&
+                 store_bind(&store, STORE_WEATHER, weather_body, sizeof weather_body, 30 * 60'000) &&
+                 store_bind(&store, STORE_STOCKS, stocks_body, sizeof stocks_body, 60'000) &&
+                 store_bind(&store, STORE_DEVICE, device_body, sizeof device_body, 60'000);
+    if (!bound) {
+        LOG_E("cannot bind store records");
+        return 1;
+    }
+
+    static sched_t sched;
+    sched_init(&sched, nullptr);
+    fake_init(&fake_sys.fake);
+    telemetry_init(&fake_sys.sample);
+    fake_sys.store = &store;
+    int time_job = sched_add(&sched, &(sched_spec_t){.name = "time", .run = time_provider, .user = &store,
+                                                     .period_ms = 1'000}, sim_now());
+    int sys_job = sched_add(&sched, &(sched_spec_t){.name = "sys", .run = sys_provider, .period_ms = 1'000},
+                            sim_now());
+    if (time_job < 0 || sys_job < 0) {
+        LOG_E("cannot add scheduler jobs");
+        return 1;
+    }
+    if (sched_start(&sched, hal_sim_clock(), hal_sim_runner())) {
+        LOG_I("scheduler: own task");
+    } else {
+        LOG_I("scheduler: stepped from the main loop");
+    }
+
     lv_init();
     lv_tick_set_cb(tick_cb);
 
     lv_display_t *disp = lv_sdl_window_create(SIM_W, SIM_H);
     lv_sdl_window_set_title(disp, "Smart Dashboard Simulator");
     lv_sdl_mouse_create();
-    SDL_AddEventWatch(event_watch, NULL);
+    SDL_AddEventWatch(event_watch, nullptr);
 
-    shell_init(lv_screen_active(), &settings);
+    shell_init(lv_screen_active(), &settings, &store);
     shell_show_page(page);
     if (show_popup) {
         shell_show_brightness(true);
@@ -155,20 +324,29 @@ int main(int argc, char **argv)
     }
 
     int shot_done = 0;
+    uint32_t next_ui_tick = 0;
 
     while (!g_quit) {
         uint32_t now = SDL_GetTicks();
 
-        time_t tt = time(NULL);
-        struct tm *lt = localtime(&tt);
-        shell_set_time(lt->tm_hour, lt->tm_min);
+        sched_step(&sched, sim_now());
+        if ((int32_t)(now - next_ui_tick) >= 0) {   /* the UI polls the store about 4 times a second */
+            shell_tick(sim_now());
+            next_ui_tick = now + 250;
+        }
         settings_tick(&settings, now);
+        if (swipe_test) {
+            swipe_test_step(&swipe, now);
+            if (swipe.result >= 0) {
+                g_quit = 1;
+            }
+        }
 
         uint32_t wait = lv_timer_handler();
         SDL_Delay(wait > 16 ? 16 : (wait < 2 ? 2 : wait));
 
         if (shot_path && !shot_done && now >= shot_after_ms) {
-            lv_refr_now(NULL);
+            lv_refr_now(nullptr);
             save_screenshot(shot_path);
             shot_done = 1;
             if (!exit_after_ms) {
@@ -182,9 +360,9 @@ int main(int argc, char **argv)
 
     settings_flush(&settings);
     LOG_I("exit");
-    SDL_DelEventWatch(event_watch, NULL);
+    SDL_DelEventWatch(event_watch, nullptr);
     lv_deinit();
     logger_clear_sinks();
     hal_sim_log_file_close(&log_file);
-    return 0;
+    return swipe.result > 0 ? 1 : 0;
 }

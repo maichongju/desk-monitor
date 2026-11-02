@@ -144,6 +144,7 @@ Small interfaces, one implementation each for ESP and the simulator:
 | `hal_fs` | FATFS on SD and data partition | host folder |
 | `hal_time` | SNTP and RTC | system clock |
 | `hal_log_sink` | `esp_log` | console and `dash_sim.log` |
+| `hal_clock`, `hal_lock`, `hal_runner` (scheduler and store) | `esp_timer`, FreeRTOS mutex, `xTaskCreate` | host monotonic clock, no lock, no tasks (main loop calls `sched_step`) |
 | `hal_wifi` | esp_hosted / esp_wifi_remote | always "connected" with a fake scan list |
 | `hal_display`, `hal_touch` | MIPI-DSI and AXS15260D, I2C touch | SDL window and mouse |
 

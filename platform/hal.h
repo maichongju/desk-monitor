@@ -39,6 +39,34 @@ typedef struct hal_log_sink {
     void (*write)(void *ctx, hal_log_level_t level, uint32_t ms, const char *tag, const char *msg);
 } hal_log_sink_t;
 
+/* Time, locking and tasks, the three things the scheduler and the store need from the system.
+ * On the board these wrap esp_timer, a FreeRTOS mutex and xTaskCreate; the simulator is single
+ * threaded and cooperative, so its lock is absent and its runner spawns nothing. */
+typedef struct hal_clock {
+    void *ctx;
+    /* Monotonic milliseconds since boot. Wraps after about 49 days; users compare with unsigned
+     * subtraction. */
+    uint32_t (*now_ms)(void *ctx);
+    /* Blocks the calling task for about `ms`. */
+    void (*sleep_ms)(void *ctx, uint32_t ms);
+} hal_clock_t;
+
+/* A short mutex. Code that takes an optional lock treats nullptr as "single threaded". */
+typedef struct hal_lock {
+    void *ctx;
+    void (*lock)(void *ctx);
+    void (*unlock)(void *ctx);
+} hal_lock_t;
+
+typedef void (*hal_task_fn_t)(void *arg);
+
+/* Starts a background task that runs `entry(arg)` until it returns. Returns false when the platform
+ * has no tasks (the caller then drives the work from its own loop) or cannot create one. */
+typedef struct hal_runner {
+    void *ctx;
+    bool (*spawn)(void *ctx, const char *name, hal_task_fn_t entry, void *arg);
+} hal_runner_t;
+
 #ifdef __cplusplus
 }
 #endif

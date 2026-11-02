@@ -4,6 +4,9 @@
 #include <string.h>
 
 #include "clockfmt.h"
+#include "pages.h"
+#include "records.h"
+#include "theme.h"
 
 /* Geometry for the 1280x452 landscape screen (design.md, top bar). */
 #define SCR_W         1280
@@ -17,22 +20,11 @@
 #define POPUP_HIDE_MS 3000
 #define ROW_H         64
 
-/* Palette. */
-#define COL_BG        lv_color_hex(0x0E1116)
-#define COL_TRACK     lv_color_hex(0x2C3440)
-#define COL_TEXT      lv_color_hex(0xE6EAF0)
-#define COL_DIM       lv_color_hex(0x8A94A3)
-#define COL_ACCENT    lv_color_hex(0x4FC3F7)
-#define COL_PANEL     lv_color_hex(0x161B22)
-
-#define FONT_TEXT     (&lv_font_montserrat_24)
-#define FONT_LABEL    (&lv_font_montserrat_20)
-
-static const char *PAGE_NAMES[SHELL_PAGE_COUNT] = {"Home", "System", "Stocks", "Weather"};
 static const char *TIME_FMT_NAMES[] = {"Auto", "24 h", "12 h"};
 
 static struct {
     settings_t *settings;
+    const store_t *store;
     lv_obj_t   *tv;
     lv_obj_t   *tiles[SHELL_PAGE_COUNT];
     lv_obj_t   *dots[SHELL_PAGE_COUNT];
@@ -42,7 +34,7 @@ static struct {
     lv_obj_t   *settings_screen, *fmt_value;
     lv_obj_t   *dim;
     lv_timer_t *popup_timer;
-    int         hour, minute;       /* -1 until the first shell_set_time */
+    int         hour, minute;       /* -1 until the first time record */
     int         page;
 } ui = {.hour = -1, .minute = -1};
 
@@ -299,10 +291,7 @@ static void build_pages(lv_obj_t *parent)
     for (int i = 0; i < SHELL_PAGE_COUNT; i++) {
         lv_dir_t dir = (i > 0 ? LV_DIR_LEFT : 0) | (i < SHELL_PAGE_COUNT - 1 ? LV_DIR_RIGHT : 0);
         ui.tiles[i] = lv_tileview_add_tile(ui.tv, (uint8_t)i, 0, dir);
-        lv_obj_t *name = label(ui.tiles[i], FONT_TEXT, COL_TEXT, PAGE_NAMES[i]);
-        lv_obj_align(name, LV_ALIGN_CENTER, 0, -16);
-        lv_obj_t *hint = label(ui.tiles[i], FONT_LABEL, COL_DIM, "Placeholder page");
-        lv_obj_align(hint, LV_ALIGN_CENTER, 0, 16);
+        page_build((page_id_t)i, ui.tiles[i]);
     }
     lv_obj_add_event_cb(ui.tv, tile_changed, LV_EVENT_VALUE_CHANGED, NULL);
 }
@@ -361,9 +350,10 @@ static void build_popup(lv_obj_t *parent)
     lv_obj_set_hidden(ui.popup, true);
 }
 
-void shell_init(lv_obj_t *parent, settings_t *settings)
+void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store)
 {
     ui.settings = settings;
+    ui.store = store;
     lv_obj_set_style_bg_color(parent, COL_BG, 0);
     lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
     lv_obj_set_scrollable(parent, false);
@@ -386,7 +376,7 @@ void shell_init(lv_obj_t *parent, settings_t *settings)
     update_dots();
 }
 
-void shell_set_time(int hour, int minute)
+static void set_time(int hour, int minute)
 {
     if (hour == ui.hour && minute == ui.minute) {
         return;
@@ -394,4 +384,21 @@ void shell_set_time(int hour, int minute)
     ui.hour = hour;
     ui.minute = minute;
     refresh_clock();
+}
+
+int shell_page(void)
+{
+    return ui.page;
+}
+
+void shell_tick(uint32_t now_ms)
+{
+    /* The time record is the only source of the top bar clock. Without one the bar keeps "--:--". */
+    time_rec_t t;
+    if (store_read(ui.store, STORE_TIME, &t, sizeof t, now_ms, nullptr)) {
+        set_time(t.hour, t.minute);
+    }
+    for (int i = 0; i < SHELL_PAGE_COUNT; i++) {
+        page_refresh((page_id_t)i, ui.store, now_ms);
+    }
 }

@@ -4,6 +4,7 @@ project(dash_simulator C)
 # C23 (gnu23), same dialect as the ESP-IDF 6.x default, so sim and firmware agree.
 set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)  # editor IntelliSense reads build/simulator/compile_commands.json
 
 cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH REPO_ROOT)
 
@@ -38,16 +39,16 @@ enable_testing()
 add_subdirectory(${REPO_ROOT}/core core)
 add_subdirectory(${REPO_ROOT}/platform/sim platform_sim)
 
-# Fake telemetry stays built for the System page milestone; the shell does not use it yet.
+# Fake telemetry feeds the System record until the PC link exists.
 add_library(sim_fake STATIC fake_telemetry.c)
 target_link_libraries(sim_fake PUBLIC telemetry)
 
-add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c)
+add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c)
 target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui)
 target_link_libraries(dash_ui PUBLIC dash_core lvgl)
 
 add_executable(dash_sim main.c)
-target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim)
+target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim sim_fake)
 target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
 
 if(WIN32)

@@ -1,6 +1,6 @@
 # Simulator
 
-A native PC build of the dashboard UI: an SDL2 window of 1280x452 (the mouse acts as the touch screen) running the shared `core/` code on LVGL, fed with fake telemetry.
+A native PC build of the dashboard UI: an SDL2 window of 1280x452 (the mouse acts as the touch screen) running the shared `core/` code on LVGL. Small stand-in providers (the clock, and fake PC telemetry for System) publish into the data store through the scheduler, as the real providers will.
 
 ## Prerequisites
 
@@ -38,7 +38,7 @@ The build copies `SDL2.dll` next to `dash_sim.exe`, so double-clicking it or run
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. The sun icon opens the brightness popup, the gear opens Settings (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. The pages are placeholders until their milestones.
+Swipe left and right (drag with the mouse) to change page. The sun icon opens the brightness popup, the gear opens Settings (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. The pages are stubs until their milestones: each shows its icon, its name and the state of its data record (Loading, Live, Stale or Offline). Only Home (clock) and System (fake telemetry) have a provider yet, so Stocks and Weather stay on Loading.
 
 ## Command-line options
 
@@ -47,6 +47,7 @@ Swipe left and right (drag with the mouse) to change page. The sun icon opens th
 | `--page 0..3` | Start on that page (Home, System, Stocks, Weather) |
 | `--popup` | Start with the brightness popup open |
 | `--settings` | Start in Settings |
+| `--swipe-test` | Drag left and right with synthetic mouse events and check the page followed; prints PASS or FAIL and exits 0 or 1 |
 | `--settings-file path` | Settings file to use (default `sim_settings.ini`) |
 | `--log-file path` | Log file (default `dash_sim.log` next to the exe, rewritten each run); logs also go to the console |
 | `--debug` | Include debug-level log lines |
@@ -63,4 +64,5 @@ The simulator does not prove anything about the real device:
 - It does not reproduce the panel's 90-degree rotation (the panel is 452x1280 native, shown as 1280x452); it simply opens a 1280x452 window.
 - Mouse input is a stand-in for the touch controller: no multi-touch, no touch latency or noise.
 - The "missing value" marker is an em dash only if the font has the glyph. LVGL's built-in Montserrat fonts do not, so `--` is shown. A real em dash needs a custom font.
-- No telemetry, protocol or networking code is exercised yet (`fake_telemetry.c` is built but unused until the System page).
+- No protocol or networking code is exercised yet. The System record is fed by `fake_telemetry.c`.
+- The scheduler runs from the main loop (the simulator has no task support in its HAL), so the board's separate `net` task is not exercised.
