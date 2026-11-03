@@ -4,16 +4,14 @@
 #include <string.h>
 
 #include "clockfmt.h"
+#include "shell.h"
+#include "stock_add_screen.h"
 #include "stocks_fetch.h"
+#include "stocks_style.h"
 #include "theme.h"
 
-/* Every number below is measured from docs/mockups/stocks.html (state E1, 1280 x 452 screen, the 40 px bar
- * included), and the colours are the mockup's own: the page does not use the shared theme colours. */
-#define MIST   lv_color_hex(0xE9ECF5)
-#define DIM    lv_color_hex(0x8E96B0)
-#define UP     lv_color_hex(0x6FD79A)
-#define DOWN   lv_color_hex(0xF0705A)
-#define SELECT lv_color_hex(0x7CC4FF)   /* the selected row: this colour at 9 percent */
+/* Every number below is measured from docs/mockups/stocks.html (states E1 and G1 to G4, 1280 x 452 screen, the
+ * 40 px bar included), and the colours are the mockup's own: the page does not use the shared theme colours. */
 
 constexpr int MARGIN = 36;
 constexpr int LIST_Y = 54;
@@ -33,12 +31,18 @@ constexpr int SLIDER_W = 225;
 constexpr int SLIDER2_X = 793;
 constexpr int RETS_X = 1054;
 constexpr int RETS_W = 190;
+constexpr int EDIT_W = 1208;           /* edit mode: the list takes the whole width */
+constexpr int EDIT_RIGHT = MARGIN + EDIT_W;
+constexpr int EDIT_LIST_H = 316;       /* five rows, the buttons below */
 constexpr int MAX_MARKS = 5;
 constexpr int MAX_BANDS = 4;
 
 typedef struct {
     lv_obj_t *row, *rule, *sym, *price, *arrow, *pct, *chg;
+    lv_obj_t *name, *btn[3], *btn_icon[3];   /* edit mode: the company name, move up, move down, remove */
 } list_row_t;
+
+typedef enum : uint8_t { EDIT_UP, EDIT_DOWN, EDIT_REMOVE } edit_act_t;
 
 typedef struct {
     lv_obj_t *label, *track, *knob, *lo, *hi;
@@ -52,6 +56,11 @@ static struct {
     lv_obj_t          *ref_label, *ref_price, *ref_arrow, *ref_pct;
     lv_obj_t          *trend, *dot, *bands[MAX_BANDS], *lines[MAX_MARKS], *ticks[MAX_MARKS];
     lv_obj_t          *bot_rule;
+    lv_obj_t          *add_row;                   /* the last list row: Add stock */
+    lv_obj_t          *edit, *edit_count, *edit_add, *edit_done;   /* the panel that replaces the detail in edit mode */
+    lv_obj_t          *add_screen;
+    bool               editing;
+    char               want[STOCK_SYMBOL_MAX];    /* a stock just added: select it when it shows up */
     slider_t           day, wk;
     lv_obj_t          *ret_label[3], *ret_arrow[3], *ret_value[3];
     int32_t            points[STOCK_SLOTS];   /* cents per slot across the axis, LV_CHART_POINT_NONE for a gap */
@@ -183,9 +192,75 @@ static int row_y(int i)
 
 /* ---- list ---- */
 
+static void request_redraw(void)
+{
+    sp.have_last = false;
+}
+
 static void row_event(lv_event_t *e)
 {
-    stocks_page_select((int)(intptr_t)lv_event_get_user_data(e));
+    if (!sp.editing) {
+        stocks_page_select((int)(intptr_t)lv_event_get_user_data(e));
+    }
+}
+
+static void enter_edit(lv_event_t *e)
+{
+    (void)e;
+    if (!sp.editing && stock_add_screen_is_open() == false) {
+        sp.editing = true;
+        request_redraw();
+    }
+}
+
+static void leave_edit(void)
+{
+    if (sp.editing) {
+        sp.editing = false;
+        request_redraw();
+    }
+}
+
+/* Moves or removes row `i` of the watchlist; the list in the settings is the one edit mode shows, so it
+ * follows at once. */
+static void edit_event(lv_event_t *e)
+{
+    int packed = (int)(intptr_t)lv_event_get_user_data(e), i = packed / 4, act = packed % 4;
+    const char *list[STOCKS_MAX];
+    int n = settings_watch_count(sp.settings);
+    if (i >= n) {
+        return;
+    }
+    for (int k = 0; k < n; k++) {
+        list[k] = settings_watch_symbol(sp.settings, k);
+    }
+    if (act == EDIT_REMOVE) {
+        for (int k = i; k + 1 < n; k++) {
+            list[k] = list[k + 1];
+        }
+        n--;
+    } else {
+        int j = act == EDIT_UP ? i - 1 : i + 1;
+        if (j < 0 || j >= n) {
+            return;
+        }
+        const char *t = list[i];
+        list[i] = list[j];
+        list[j] = t;
+    }
+    settings_set_watchlist(sp.settings, list, (size_t)n, lv_tick_get());
+}
+
+static void add_clicked(lv_event_t *e)
+{
+    (void)e;
+    stock_add_screen_open();
+}
+
+static void done_clicked(lv_event_t *e)
+{
+    (void)e;
+    leave_edit();
 }
 
 static void build_list(void)
@@ -212,13 +287,93 @@ static void build_list(void)
         r->pct = text(r->row, FONT_TEXT, UP, 0, 7, 26);
         r->chg = text(r->row, FONT_LABEL, UP, 0, 34, 22);
         lv_obj_set_style_text_opa(r->chg, 217, 0);   /* opacity .85 */
+        lv_obj_add_event_cb(r->row, enter_edit, LV_EVENT_LONG_PRESSED, nullptr);
+
+        /* edit mode: the company name, then three 46 px buttons at 267, 321 and 375 */
+        r->name = text(r->row, FONT_LABEL, DIM, 160, 20, 22);
+        lv_obj_set_width(r->name, 95);   /* up to the buttons, then dots */
+        lv_label_set_long_mode(r->name, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(r->name, (int)lv_font_get_line_height(FONT_LABEL));
+        static const icon_t ids[3] = {ICON_CHEV, ICON_CHEV, ICON_CLOSE};
+        for (int k = 0; k < 3; k++) {
+            lv_obj_t *b = box(r->row, 267 + k * 54, 8, 46, 46);
+            r->btn[k] = b;
+            lv_obj_set_style_radius(b, 10, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
+            lv_obj_set_style_border_color(b, k == EDIT_REMOVE ? DOWN : MIST, 0);
+            lv_obj_set_style_border_opa(b, k == EDIT_REMOVE ? 140 : 31, 0);   /* .55 and .12 */
+            lv_obj_set_style_bg_color(b, MIST, LV_STATE_PRESSED);
+            lv_obj_set_style_bg_opa(b, 31, LV_STATE_PRESSED);
+            lv_obj_set_clickable(b, true);
+            lv_obj_add_event_cb(b, edit_event, LV_EVENT_CLICKED, (void *)(intptr_t)(i * 4 + k));
+            lv_obj_t *img = lv_image_create(b);
+            lv_image_set_src(img, icons_24[ids[k]]);
+            lv_obj_set_style_image_recolor(img, k == EDIT_REMOVE ? DOWN : MIST, 0);
+            lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
+            if (k != EDIT_REMOVE) {   /* the chevron points right: up is -90 degrees, down is 90 */
+                lv_image_set_pivot(img, 12, 12);
+                lv_image_set_rotation(img, k == EDIT_UP ? 2700 : 900);
+            }
+            lv_obj_center(img);
+            r->btn_icon[k] = img;
+        }
     }
+
+    /* The last row: Add stock, in the cool blue, after the last stock. */
+    sp.add_row = fill_box(sp.list, 0, 0, LIST_W, 62, SELECT, LV_OPA_TRANSP, 8);
+    lv_obj_set_clickable(sp.add_row, true);
+    lv_obj_add_event_cb(sp.add_row, add_clicked, LV_EVENT_CLICKED, nullptr);
+    (void)fill_box(sp.add_row, 0, 0, LIST_W, 1, MIST, 31, 0);
+    lv_obj_t *plus = icon(sp.add_row, 24);
+    lv_image_set_src(plus, icons_24[ICON_PLUS]);
+    lv_obj_set_style_image_recolor(plus, COL_COOL, 0);
+    lv_obj_set_pos(plus, 16, 20);
+    lv_label_set_text(text(sp.add_row, FONT_TEXT, COL_COOL, 54, 19, 26), "Add stock");
+}
+
+/* The company name of a symbol from the last record, or "" while it has not arrived. */
+static const char *name_of(const char *symbol)
+{
+    for (int i = 0; i < sp.rec.count; i++) {
+        if (strcmp(sp.rec.s[i].symbol, symbol) == 0 && sp.rec.s[i].have) {
+            return sp.rec.s[i].name;
+        }
+    }
+    return "";
+}
+
+/* A row in edit mode: symbol, name and the buttons; the first cannot move up and the last cannot move down. */
+static void render_edit_row(int i, int n)
+{
+    list_row_t *r = &sp.rows[i];
+    lv_obj_t *normal[] = {r->price, r->arrow, r->pct, r->chg};
+    for (size_t k = 0; k < sizeof normal / sizeof normal[0]; k++) {
+        lv_obj_set_hidden(normal[k], true);
+    }
+    lv_obj_set_hidden(r->name, false);
+    for (int k = 0; k < 3; k++) {
+        lv_obj_set_hidden(r->btn[k], false);
+    }
+    lv_obj_set_style_bg_opa(r->row, LV_OPA_TRANSP, 0);
+    lv_obj_set_hidden(r->rule, i == 0);
+    const char *symbol = settings_watch_symbol(sp.settings, i);
+    lv_label_set_text(r->sym, symbol);
+    lv_label_set_text(r->name, name_of(symbol));
+    lv_obj_set_style_opa(r->btn[EDIT_UP], i == 0 ? 77 : LV_OPA_COVER, 0);   /* .3 */
+    lv_obj_set_style_opa(r->btn[EDIT_DOWN], i == n - 1 ? 77 : LV_OPA_COVER, 0);
 }
 
 static void render_row(int i, const stock_t *s, bool selected, bool prev_selected)
 {
     list_row_t *r = &sp.rows[i];
     char b[40];
+    lv_obj_set_hidden(r->price, false);
+    lv_obj_set_hidden(r->pct, false);
+    lv_obj_set_hidden(r->chg, false);
+    lv_obj_set_hidden(r->name, true);
+    for (int k = 0; k < 3; k++) {
+        lv_obj_set_hidden(r->btn[k], true);
+    }
     lv_obj_set_style_bg_opa(r->row, selected ? 23 : LV_OPA_TRANSP, 0);
     lv_obj_set_hidden(r->rule, i == 0 || selected || prev_selected);
     lv_label_set_text(r->sym, s->symbol);
@@ -636,31 +791,116 @@ static void render_detail(const stock_t *s, bool extended, bool h12)
 
 typedef enum : uint8_t { LOADING, LIVE, STALE } state_t;
 
-static void render(const stocks_rec_t *rec, state_t state)
+/* The edit panel (mockup G2): the count, a hint and the two buttons, in place of the detail. */
+static void build_edit_panel(void)
+{
+    lv_obj_t *p = sp.edit = box(sp.root, 0, 0, 1280, 452);
+    /* Edit mode uses the whole width: the list above, and under it the title and hint at the left and the count,
+     * Add stock and Done at the right. */
+    lv_label_set_text(text(p, FONT_TEXT, MIST, MARGIN, 372, 26), "Edit watchlist");
+    lv_label_set_text(text(p, FONT_LABEL, DIM, MARGIN, 402, 22), "Tap the red cross to remove a stock. Use the arrows to change the order.");
+    sp.edit_count = text(p, FONT_LABEL, DIM, 0, 387, 22);
+
+    /* Add stock: outlined, 22 px of padding either side of the plus, 10 px to the word. Done: filled, 104 px. */
+    lv_obj_t *label = text(p, FONT_TEXT, COL_COOL, 0, 0, 0);
+    lv_label_set_text(label, "Add stock");
+    lv_obj_update_layout(label);
+    int add_w = 2 + 44 + 24 + 10 + lv_obj_get_width(label);
+    sp.edit_add = box(p, EDIT_RIGHT - 104 - 16 - add_w, 372, add_w, 52);
+    lv_obj_set_style_border_width(sp.edit_add, 1, 0);
+    lv_obj_set_style_border_color(sp.edit_add, COL_COOL, 0);
+    lv_obj_set_style_radius(sp.edit_add, 10, 0);
+    lv_obj_set_style_bg_color(sp.edit_add, COL_COOL, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(sp.edit_add, 31, LV_STATE_PRESSED);
+    lv_obj_set_clickable(sp.edit_add, true);
+    lv_obj_add_event_cb(sp.edit_add, add_clicked, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t *plus = icon(sp.edit_add, 24);
+    lv_image_set_src(plus, icons_24[ICON_PLUS]);
+    lv_obj_set_style_image_recolor(plus, COL_COOL, 0);
+    lv_obj_set_pos(plus, 22, 13);
+    lv_obj_set_parent(label, sp.edit_add);
+    lv_obj_set_pos(label, 22 + 24 + 10, (50 - (int)lv_font_get_line_height(FONT_TEXT)) / 2);
+
+    sp.edit_done = fill_box(p, EDIT_RIGHT - 104, 372, 104, 52, COL_COOL, LV_OPA_COVER, 10);
+    lv_obj_set_style_bg_opa(sp.edit_done, LV_OPA_80, LV_STATE_PRESSED);
+    lv_obj_set_clickable(sp.edit_done, true);
+    lv_obj_add_event_cb(sp.edit_done, done_clicked, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t *done = text(sp.edit_done, FONT_TEXT, lv_color_hex(0x06101C), 0, 0, 0);
+    lv_label_set_text(done, "Done");
+    lv_obj_center(done);
+}
+
+static void render(const stocks_rec_t *rec, state_t state, bool have)
 {
     sp.rec = *rec;
     sp.sel = sp.sel >= rec->count ? rec->count - 1 : sp.sel;
     sp.sel = sp.sel < 0 ? 0 : sp.sel;
-    bool none = rec->count == 0;
-    lv_obj_set_hidden(sp.empty, !none);
-    lv_obj_set_hidden(sp.list, none);
-    lv_obj_set_hidden(sp.rule, none);
-    lv_obj_set_hidden(sp.detail, none);
-    if (none) {
+    /* a stock just added is selected as soon as the record has it */
+    if (sp.want[0] != '\0') {
+        for (int i = 0; i < rec->count; i++) {
+            if (strcmp(rec->s[i].symbol, sp.want) == 0) {
+                sp.sel = i;
+                sp.want[0] = '\0';
+                lv_obj_update_layout(sp.list);
+                lv_obj_scroll_to_view(sp.rows[i].row, LV_ANIM_OFF);
+            }
+        }
+    }
+    int n = sp.editing ? settings_watch_count(sp.settings) : rec->count;
+    int w = sp.editing ? EDIT_W : LIST_W;
+    lv_obj_set_size(sp.list, w, sp.editing ? EDIT_LIST_H : LIST_H);
+    for (int i = 0; i < STOCKS_MAX; i++) {
+        list_row_t *r = &sp.rows[i];
+        lv_obj_set_width(r->row, w);
+        lv_obj_set_width(r->rule, w);
+        for (int k = 0; k < 3; k++) {
+            lv_obj_set_x(r->btn[k], w - 10 - 46 * (3 - k) - 8 * (2 - k) - (sp.editing ? 0 : 0));
+        }
+        lv_obj_set_width(r->name, sp.editing ? w - 160 - 12 - 3 * 46 - 2 * 8 - 10 : 95);
+    }
+    bool loading = !have;
+    bool detail = !loading && !sp.editing && rec->count > 0;
+    lv_obj_set_hidden(sp.empty, !(loading || (rec->count == 0 && !sp.editing)));
+    lv_obj_set_width(sp.empty, loading ? 1280 : DET_W);
+    lv_obj_set_x(sp.empty, loading ? 0 : DET_X);
+    lv_label_set_text(sp.empty, loading ? "Loading" : "No stocks in the watchlist");
+    lv_obj_set_hidden(sp.list, loading);
+    lv_obj_set_hidden(sp.rule, loading || sp.editing);
+    lv_obj_set_hidden(sp.detail, !detail);
+    lv_obj_set_hidden(sp.edit, loading || !sp.editing);
+    if (loading) {
         return;
     }
     for (int i = 0; i < STOCKS_MAX; i++) {
-        lv_obj_set_hidden(sp.rows[i].row, i >= rec->count);
-        if (i < rec->count) {
+        lv_obj_set_hidden(sp.rows[i].row, i >= n);
+        if (i >= n) {
+            continue;
+        }
+        if (sp.editing) {
+            render_edit_row(i, n);
+        } else {
             render_row(i, &rec->s[i], i == sp.sel, i > 0 && i - 1 == sp.sel);
         }
     }
-    bool ext = sp.settings->v.st_ext != 0;
-    bool h12 = sp.settings->v.time_fmt == TIME_FMT_12H;
-    render_detail(&rec->s[sp.sel], ext, h12);
-    if (sp.select_fn != nullptr && strcmp(sp.notified, rec->s[sp.sel].symbol) != 0) {
-        snprintf(sp.notified, sizeof sp.notified, "%s", rec->s[sp.sel].symbol);
-        sp.select_fn(sp.notified, sp.select_user);
+    bool room = !sp.editing && n < STOCKS_MAX;
+    lv_obj_set_hidden(sp.add_row, !room);
+    lv_obj_set_pos(sp.add_row, 0, row_y(n) - LIST_Y);
+    if (sp.editing) {
+        char b[16];
+        snprintf(b, sizeof b, "%d of %d", n, STOCKS_MAX);
+        put_right(sp.edit_count, lv_obj_get_x(sp.edit_add) - 16, b);
+        bool full = n >= STOCKS_MAX;   /* at the limit Add stock is greyed out and does nothing */
+        lv_obj_set_style_opa(sp.edit_add, full ? LV_OPA_40 : LV_OPA_COVER, 0);
+        lv_obj_set_clickable(sp.edit_add, !full);
+    }
+    if (detail) {
+        bool ext = sp.settings->v.st_ext != 0;
+        bool h12 = sp.settings->v.time_fmt == TIME_FMT_12H;
+        render_detail(&rec->s[sp.sel], ext, h12);
+        if (sp.select_fn != nullptr && strcmp(sp.notified, rec->s[sp.sel].symbol) != 0) {
+            snprintf(sp.notified, sizeof sp.notified, "%s", rec->s[sp.sel].symbol);
+            sp.select_fn(sp.notified, sp.select_user);
+        }
     }
     lv_opa_t opa = state == STALE ? LV_OPA_50 : LV_OPA_COVER;
     lv_obj_set_style_opa(sp.list, opa, 0);
@@ -695,7 +935,12 @@ void stocks_page_refresh(const store_t *store, uint32_t now_ms)
     state_t state = !have ? LOADING : info.freshness == REC_FRESH && info.src == SRC_LIVE ? LIVE : STALE;
     sp.attention = state == STALE;
 
-    uint8_t flags = (uint8_t)((sp.settings->v.st_ext != 0) | (sp.settings->v.time_fmt == TIME_FMT_12H) << 1);
+    if (sp.editing && shell_page() != PAGE_STOCKS) {   /* swiping away leaves edit mode */
+        sp.editing = false;
+        sp.have_last = false;
+    }
+    uint8_t flags = (uint8_t)((sp.settings->v.st_ext != 0) | (sp.settings->v.time_fmt == TIME_FMT_12H) << 1 |
+                              sp.editing << 2);
     uint16_t version = have ? info.version : 0;
     if (sp.have_last && sp.last.version == version && sp.last.state == state && sp.last.sel == sp.sel &&
         sp.last.flags == flags) {
@@ -709,8 +954,48 @@ void stocks_page_refresh(const store_t *store, uint32_t now_ms)
     if (!have) {
         memset(&rec, 0, sizeof rec);
     }
-    render(&rec, state);
-    lv_label_set_text(sp.empty, have ? "No stocks in the watchlist" : "Loading");
+    render(&rec, state, have);
+}
+
+void stocks_page_edit(bool on)
+{
+    sp.editing = on;
+    request_redraw();
+}
+
+void stocks_page_set_search(stock_search_t *search)
+{
+    stock_add_screen_set_search(search);
+}
+
+void stocks_page_open_add(const char *typed)
+{
+    if (typed != nullptr) {
+        stock_add_screen_open_with(typed);
+    } else {
+        stock_add_screen_open();
+    }
+}
+
+static void on_added(const char *symbol)
+{
+    snprintf(sp.want, sizeof sp.want, "%s", symbol);
+    sp.editing = false;
+    request_redraw();
+}
+
+/* The add screen takes the top bar's back arrow and title while it is open. */
+static void add_visibility(bool open)
+{
+    shell_bar_subpage("Add stock", open ? stock_add_screen_back : nullptr);
+}
+
+static void on_setting(const char *key, void *user)
+{
+    (void)user;
+    if (strcmp(key, "st.list") == 0) {
+        request_redraw();
+    }
 }
 
 bool stocks_page_attention(void)
@@ -752,6 +1037,11 @@ void stocks_page_build(lv_obj_t *tile, settings_t *settings)
     lv_obj_set_style_text_align(sp.empty, LV_TEXT_ALIGN_CENTER, 0);
     build_list();
     build_detail();
+    build_edit_panel();
+    lv_obj_set_hidden(sp.edit, true);
+    sp.add_screen = stock_add_screen_build(tile, settings, on_added, add_visibility);
+    tint(sp.add_screen);
+    settings_subscribe(settings, on_setting, nullptr);
     lv_label_set_text(sp.empty, "Loading");
     lv_obj_set_hidden(sp.list, true);
     lv_obj_set_hidden(sp.rule, true);

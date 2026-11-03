@@ -45,7 +45,7 @@ typedef enum {
     SET_BAD_VALUE,   /* outside the allowed range; the stored value is unchanged */
 } set_result_t;
 
-#define SETTINGS_MAX_LISTENERS 4
+#define SETTINGS_MAX_LISTENERS 8
 #define SETTINGS_SAVE_DELAY_MS 2000u
 
 /* Called after a value changed. `key` is the changed key's name. */

@@ -569,6 +569,15 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .edp .et{font-size:20px;color:var(--dim);line-height:1.6}
 .edp .eb{display:flex;gap:16px;justify-content:flex-end}
 .abtn.fill{background:var(--cool);color:#06101c;border-color:var(--cool)}
+.stS.ew{display:block;position:relative}
+.stS.ew .sl{width:1208px;height:316px;overflow:hidden;padding-right:0;border-right:0;box-sizing:border-box}
+.stS.ew .ebar{position:absolute;left:0;right:0;top:318px;height:52px;display:flex;align-items:center;justify-content:space-between}
+.ebar .el{display:flex;flex-direction:column;gap:4px}
+.ebar .el b{font-weight:400;font-size:24px;line-height:26px;color:var(--mist)}
+.ebar .el span{font-size:20px;line-height:22px;color:var(--dim)}
+.ebar .er{display:flex;align-items:center;gap:16px}
+.ebar .er em{font-style:normal;font-size:20px;color:var(--dim)}
+.abtn.off{opacity:.4}
 .fld .cnt{font-size:20px;color:var(--dim)}
 .pop{position:absolute;left:36px;right:36px;top:128px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .pop>div{position:relative;height:82px;border-radius:12px;background:rgba(233,236,245,.06);padding:0 18px;display:flex;flex-direction:column;justify-content:center}
@@ -824,7 +833,7 @@ function splitW(mode,idx,n,full){var rows=S.slice(0,n).map(function(s,k){return 
  return '<div class="stS fD"><div class="sl">'+rows+'</div>'+detailV(idx,S[idx],mode)+'</div>'}
 function erow(s,k,n){return '<div class="sr ed"><span class="sy">'+s[0]+'</span><span class="nm">'+s[1]+'</span><span class="ebt"><span class="up'+(k==0?' off':'')+'">'+ico('chev')+'</span><span class="dn'+(k==n-1?' off':'')+'">'+ico('chev')+'</span><span class="rm">'+ico('close')+'</span></span></div>'}
 function splitE(n){var rows=S.slice(0,n).map(function(s,k){return erow(s,k,n)}).join('');
- return '<div class="stS fD"><div class="sl">'+rows+'</div><div class="sd edp"><div class="eh"><span>Edit watchlist</span><em>'+n+' of 8</em></div><div class="et">Tap the red cross to remove a stock.<br>Use the arrows to change the order.<br>The first three also show on the Home page.</div><div class="eb"><span class="abtn">'+ico('plus')+'Add stock</span><span class="abtn fill">Done</span></div></div></div>'}
+ return '<div class="stS fD ew"><div class="sl">'+rows+'</div><div class="ebar"><div class="el"><b>Edit watchlist</b><span>Tap the red cross to remove a stock. Use the arrows to change the order.</span></div><div class="er"><em>'+n+' of 8</em><span class="abtn'+(n>=8?' off':'')+'">'+ico('plus')+'Add stock</span><span class="abtn fill">Done</span></div></div></div>'}
 function aframe(title,inner,tm){return '<div class="wrap"><div class="scr night"><div class="bar"><span class="st" style="color:var(--mist)">'+ico('back')+'<span class="sb-t">'+title+'</span></span><span class="t">'+(tm||'14:20')+'</span><span class="rt"><span class="st">'+ico('bright')+'</span><span class="st gear">'+ico('gear')+'</span></span></div>'+inner+'</div></div>'}
 var PO=[['AAPL','Apple'],['MSFT','Microsoft'],['NVDA','Nvidia'],['AMZN','Amazon'],['GOOGL','Alphabet'],['META','Meta'],['TSLA','Tesla'],['BRK.B','Berkshire'],['JPM','JPMorgan'],['V','Visa'],['WMT','Walmart'],['XOM','Exxon Mobil']];
 var HAVE={AAPL:1,NVDA:1,MSFT:1,GOOGL:1,TSLA:1};
@@ -840,7 +849,8 @@ function fieldS(txt,on){return '<div class="kf"><div class="fld'+(on?' on':'')+'
 function optA(h,d,f){return '<h3 class="sub-h">'+h+'</h3><p class="cap" style="margin-top:6px">'+d+'</p>'+f}
 var HE='<h3 class="sec-h">Editing the watchlist <span>no extra control on the page</span></h3>';
 var G1=opt('G1. Add row at the end of the list','There is no permanent button. The last row of the list is "Add stock" (cool blue, plus icon). It sits right after the last stock, so with five stocks it is the sixth row, and with eight stocks it is gone (the list is full). Tapping it opens the add screen (G3).',splitW('reg',0,5),'open','14:20',true);
-var G2=opt('G2. Edit mode (long press on any row)','A long press on a row turns the list into an edit list: symbol, company name, move up, move down and remove (red cross, 46 px touch targets). The detail side becomes a calm panel with the count, a short hint, Add stock and Done. Nothing else on the page moves. Done (or the Home swipe) leaves edit mode.',splitE(5),'open','14:20',true);
+var G2=opt('G2. Edit mode (long press on any row)','A long press on a row turns the page into an edit list: symbol, company name, move up, move down and remove (red cross, 46 px touch targets). The list takes the full width, so a long company name always fits, and shows five rows (it scrolls past that). Below it: the title and a hint at the left, and the count, Add stock and Done at the right. Done (or the Home swipe) leaves edit mode.',splitE(5),'open','14:20',true);
+var G2b=opt('G2b. Edit mode at the limit (8 stocks)','At eight stocks Add stock is greyed out and does nothing; the count reads "8 of 8". The list scrolls past the fifth row.',splitE(8),'open','14:20',true);
 var G3=optA('G3. Add stock: popular tickers','Full screen like the Wi-Fi password page: back arrow and title in the top bar, an empty search field, then twelve popular tickers (four across). Stocks already on the list are dimmed with a check. Most people add a stock without opening the keyboard.',aframe('Add stock',fieldS('',0)+popular()));
 var G4=optA('G4. Add stock: typing','Tapping the field opens the keyboard. Matches from the provider search appear in one row between the field and the keyboard (up to four). Tapping a match adds it and goes back to the list with it selected. With no search available the field takes an exact ticker, which the device checks with one quote call.',aframe('Add stock',fieldS('NV',1)+'<div class="mt"><div class="f"><b>NVDA</b><span>Nvidia</span></div><div><b>NVO</b><span>Novo Nordisk</span></div><div><b>NVAX</b><span>Novavax</span></div><div><b>NVR</b><span>NVR Inc</span></div></div>'+kbd()));
 
@@ -856,7 +866,7 @@ var H1=opt('H1. Toronto stock, open (SHOP.TO selected)','The suffix is the only 
 var B1=opt('B1. Six-digit price (BRK.A selected)','A 712450 price needs six characters and no decimals, and the big-price slot is sized for exactly that. The list shows the same without decimals, and the slider values follow the same rule.',splitL(['AAPL','NVDA','MSFT','NVR','BRK.A','TSLA'],'reg',4),'open','14:20',true);
 var B2=opt('B2. Four-digit price (NVR selected)','Prices from 1000 to 9999 show one decimal (7420.5), so the big price stays at six characters.',splitL(['AAPL','NVDA','NVR','BRK.A','MSFT','TSLA'],'reg',2),'open','14:20',true);
 var B3=opt('B3. Percent above 100 (QUBT selected)','A move above 100 percent shows one decimal (111.5%). Returns show one decimal below 1000 and none above, so a year-to-date gain of 1234 percent reads 1234%.',splitL(['AAPL','QUBT','NVDA','MSFT','TSLA','AMZN'],'reg',1),'open','14:20',true);
-document.getElementById('opts').innerHTML=E1+E2+E3+E4+E5+HE+G1+G2+G3+G4+HT+H1+B1+B2+B3;
+document.getElementById('opts').innerHTML=E1+E2+E3+E4+E5+HE+G1+G2+G2b+G3+G4+HT+H1+B1+B2+B3;
 mockInit();
 </script>
 </body>

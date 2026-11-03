@@ -27,6 +27,7 @@ const lv_image_dsc_t *const icons_20[ICON_COUNT] = {
     [ICON_BKSP] = &icon_bksp_20,
     [ICON_SHIFT] = &icon_shift_20,
     [ICON_GEAR] = &icon_gear_20,
+    [ICON_PLUS] = &icon_plus_20,
 };
 
 const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
@@ -55,4 +56,34 @@ const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
     [ICON_BKSP] = &icon_bksp_24,
     [ICON_SHIFT] = &icon_shift_24,
     [ICON_GEAR] = &icon_gear_24,
+    [ICON_PLUS] = &icon_plus_24,
+};
+
+const lv_image_dsc_t *const icons_26[ICON_COUNT] = {
+    [ICON_PIN] = &icon_pin_26,
+    [ICON_TEMP] = &icon_temp_26,
+    [ICON_AUP] = &icon_aup_26,
+    [ICON_ADN] = &icon_adn_26,
+    [ICON_SUNRISE] = &icon_sunrise_26,
+    [ICON_SUNSET] = &icon_sunset_26,
+    [ICON_MOONRISE] = &icon_moonrise_26,
+    [ICON_MOONSET] = &icon_moonset_26,
+    [ICON_DROP] = &icon_drop_26,
+    [ICON_SUNUV] = &icon_sunuv_26,
+    [ICON_WIND] = &icon_wind_26,
+    [ICON_CLOCK] = &icon_clock_26,
+    [ICON_CHECK] = &icon_check_26,
+    [ICON_CLOSE] = &icon_close_26,
+    [ICON_WIFI] = &icon_wifi_26,
+    [ICON_HOME] = &icon_home_26,
+    [ICON_TREND] = &icon_trend_26,
+    [ICON_PAGES] = &icon_pages_26,
+    [ICON_SD] = &icon_sd_26,
+    [ICON_INFO] = &icon_info_26,
+    [ICON_BACK] = &icon_back_26,
+    [ICON_CHEV] = &icon_chev_26,
+    [ICON_BKSP] = &icon_bksp_26,
+    [ICON_SHIFT] = &icon_shift_26,
+    [ICON_GEAR] = &icon_gear_26,
+    [ICON_PLUS] = &icon_plus_26,
 };

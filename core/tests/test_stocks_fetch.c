@@ -60,10 +60,12 @@ static uint32_t clk_now(void *ctx)
     return fake_now;
 }
 
+static int64_t unix_now = 1793640000;   /* Monday 12:20 New York: regular hours */
+
 static int64_t clk_unix(void *ctx)
 {
     (void)ctx;
-    return 1793640000;   /* Monday 12:20 New York: regular hours */
+    return unix_now;
 }
 
 static const hal_clock_t clock_ = {.now_ms = clk_now, .unix_s = clk_unix};
@@ -118,8 +120,10 @@ int main(void)
     stocks_fetch_set_focus(&f, "AAPL");
     assert(stocks_fetch_run(&f) && net.calls == 5);   /* cached: no new call */
 
-    /* Nothing is due before the refresh interval; after it the day calls come again. */
-    fake_now += STOCKS_REFRESH_DEFAULT_MS - 1;
+    /* While the market trades a stock refreshes every minute, whatever the user's interval; nothing is due
+     * before that, and after it the day calls come again. */
+    assert(f.refresh_ms == STOCKS_REFRESH_DEFAULT_MS);
+    fake_now += STOCKS_TRADING_REFRESH_MS - 1;
     assert(stocks_fetch_run(&f) && net.calls == 5);
     fake_now += 1;
     assert(stocks_fetch_run(&f) && net.calls == 6 && strstr(net.urls[5], "/AAPL?interval=5m"));
@@ -161,6 +165,20 @@ int main(void)
     assert(stocks_fetch_run(&f) && net.calls == before + 1);
     stocks_fetch_set_refresh(&f, 60'000);
     assert(f.refresh_ms == 60'000);
+
+    /* A closed market (Saturday) keeps the user's interval: nothing is due after a trading minute. */
+    unix_now += 5 * 86400;
+    stocks_fetch_set_refresh(&f, 300'000);
+    stocks_fetch_set_list(&f, list, 1);
+    for (int k = 0; k < 3; k++) {
+        assert(stocks_fetch_run(&f));
+    }
+    assert(published().s[0].session == STOCK_CLOSED);
+    before = net.calls;
+    fake_now += STOCKS_TRADING_REFRESH_MS;
+    assert(stocks_fetch_run(&f) && net.calls == before);
+    fake_now += 300'000 - STOCKS_TRADING_REFRESH_MS;
+    assert(stocks_fetch_run(&f) && net.calls == before + 1);
 
     /* A list can be emptied. */
     stocks_fetch_set_list(&f, nullptr, 0);

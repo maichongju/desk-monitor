@@ -178,6 +178,8 @@ void shell_show_page(int index)
 
 /* ---- settings screen (settings_page.c) ---- */
 
+static void (*sub_back)(void);   /* the back arrow's action while a page's sub-page is open; nullptr = leave Settings */
+
 static void set_bar_mode(bool in_settings)
 {
     if (in_settings) {
@@ -214,7 +216,23 @@ static void gear_clicked(lv_event_t *e)
 static void back_clicked(lv_event_t *e)
 {
     (void)e;
-    shell_show_settings(false);
+    if (sub_back != nullptr) {
+        sub_back();
+    } else {
+        shell_show_settings(false);
+    }
+}
+
+void shell_bar_subpage(const char *title, shell_back_fn_t back)
+{
+    sub_back = back;
+    lv_label_set_text(ui.title, back != nullptr ? title : "Settings");
+    set_bar_mode(back != nullptr);
+    if (back != nullptr) {
+        lv_obj_set_scrollable(ui.tv, false);
+    } else {
+        lv_obj_set_scrollable(ui.tv, true);
+    }
 }
 
 /* ---- build ---- */

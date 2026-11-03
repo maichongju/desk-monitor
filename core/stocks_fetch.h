@@ -23,6 +23,7 @@ constexpr uint32_t STOCKS_RUN_PERIOD_MS = 2'000;
 constexpr uint32_t STOCKS_YEAR_REFRESH_MS = 24 * 3600'000;   /* returns change once a day */
 constexpr uint32_t STOCKS_HTTP_TIMEOUT_MS = 10'000;
 constexpr uint32_t STOCKS_MAX_AGE_MS = 20 * 60'000;          /* bind STORE_STOCKS with this (refresh is 1, 5 or 15 min) */
+constexpr uint32_t STOCKS_TRADING_REFRESH_MS = 60'000;       /* a stock whose market is not closed refreshes this often */
 constexpr uint32_t STOCKS_REFRESH_DEFAULT_MS = 15 * 60'000;
 
 typedef struct {

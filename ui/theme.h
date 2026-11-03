@@ -27,5 +27,8 @@
 #define FONT_VALUE  (&font_light_30)
 #define FONT_TEXT   (&font_regular_24)
 #define FONT_LABEL  (&font_regular_20)
+/* The on-screen keyboard and its field, as the mockups draw them: 26 for keys and typed text, 22 for "?123". */
+#define FONT_KEY    (&font_regular_26)
+#define FONT_KEY_SM (&font_regular_22)
 
 #endif

@@ -22,6 +22,7 @@
 #include "sim_panel.h"
 #include "store.h"
 #include "ipgeo.h"
+#include "stock_search.h"
 #include "stocks_fetch.h"
 #include "stocks_page.h"
 #include "stocks_presets.h"
@@ -165,10 +166,11 @@ static void swipe_test_step(swipe_test_t *st, uint32_t now)
     }
 }
 
-/* --tap ms x y: a short touch at that time and place, for checking a flow without a mouse. */
+/* --tap ms x y: a short touch at that time and place, for checking a flow without a mouse. --longtap holds it. */
 typedef struct {
     uint32_t ms;
     int      x, y;
+    uint32_t hold_ms;   /* how long the touch lasts; a long press is about 800 */
     uint8_t  phase;   /* 0 waiting, 1 pressed, 2 done */
 } tap_t;
 
@@ -179,7 +181,7 @@ static void tap_step(tap_t *taps, int count, uint32_t now)
         if (t->phase == 0 && now >= t->ms) {
             push_mouse(SDL_MOUSEBUTTONDOWN, t->x, t->y);
             t->phase = 1;
-        } else if (t->phase == 1 && now >= t->ms + 80) {
+        } else if (t->phase == 1 && now >= t->ms + t->hold_ms) {
             push_mouse(SDL_MOUSEBUTTONUP, t->x, t->y);
             t->phase = 2;
         }
@@ -411,6 +413,8 @@ int main(int argc, char **argv)
     sim_ctl_t ctl = {};
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
     int edit_row = -1, edit_col = 0, stocks_mock = -1, stock_select = 0;
+    bool stocks_edit = false, stocks_add = false;
+    const char *stocks_add_text = nullptr;
     bool show_popup = false, show_settings = false, swipe_test = false;
     int settings_cat = -1;
     const char *settings_picker = nullptr, *settings_city = nullptr;
@@ -435,7 +439,10 @@ int main(int argc, char **argv)
             show_settings = true;
             settings_city = argv[++i];
         } else if (!strcmp(argv[i], "--tap") && i + 3 < argc && tap_count < 8) {
-            taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3])};
+            taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 80};
+            i += 3;
+        } else if (!strcmp(argv[i], "--longtap") && i + 3 < argc && tap_count < 8) {
+            taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 900};
             i += 3;
         } else if (!strcmp(argv[i], "--offline")) {
             offline = true;
@@ -455,6 +462,13 @@ int main(int argc, char **argv)
             offline_after_ms = (uint32_t)atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--weather-max-age") && i + 1 < argc) {
             weather_max_age_ms = (uint32_t)atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--stocks-edit")) {
+            stocks_edit = true;
+        } else if (!strcmp(argv[i], "--stocks-add")) {   /* the Add stock screen; an optional text is typed and searched */
+            stocks_add = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') {
+                stocks_add_text = argv[++i];
+            }
         } else if (!strcmp(argv[i], "--weather-edit") && i + 2 < argc) {
             edit_row = atoi(argv[++i]);
             edit_col = atoi(argv[++i]);
@@ -478,7 +492,7 @@ int main(int argc, char **argv)
             printf("Usage: %s [--page 0..3] [--popup] [--settings] [--settings-file path]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--stocks-edit] [--stocks-add [text]] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -608,9 +622,18 @@ int main(int argc, char **argv)
     static city_search_t city;
     city_search_init(&city, hal_sim_http(), hal_sim_worker_runner());   /* a thread, so typing and drawing go on while it waits */
     settings_page_set_search(&city);
+    static stock_search_t stock_find;
+    stock_search_init(&stock_find, hal_sim_http(), hal_sim_worker_runner());
+    stocks_page_set_search(&stock_find);
     stocks_page_on_select(on_stock_selected, &stocks_link);
     shell_show_page(page);
     stocks_page_select(stock_select);
+    if (stocks_edit) {
+        stocks_page_edit(true);
+    }
+    if (stocks_add) {
+        stocks_page_open_add(stocks_add_text);
+    }
     if (show_popup) {
         shell_show_brightness(true);
     }

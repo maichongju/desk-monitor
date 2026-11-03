@@ -40,6 +40,10 @@ FONTS = [
     ("font_light_30", 30, 300, [ord(c) for c in " %-.0123456789"] + [0xB0]),
     ("font_regular_24", 24, 400, ASCII),
     ("font_regular_20", 20, 400, ASCII),
+    # The on-screen keyboard and its field (docs/mockups/stocks.html, as the Wi-Fi password page): 26 for keys and
+    # typed text, 22 for the "?123" and "abc" keys.
+    ("font_regular_26", 26, 400, ASCII),
+    ("font_regular_22", 22, 400, [ord(c) for c in "?123abc"]),
 ]
 
 
@@ -366,9 +370,10 @@ ICONS = {
     "shift": [("stroke", "M12 4l8 9h-5v7H9v-7H4z")],
     "gear": [("ring", (12, 12, 3)),
              ("stroke", "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z")],
+    "plus": [("stroke", "M12 5v14M5 12h14")],
 }
 
-ICON_SIZES = (20, 24)
+ICON_SIZES = (20, 24, 26)   # 26 for the keyboard keys
 
 
 def draw_icon(parts, px):

@@ -28,6 +28,12 @@ int shell_page(void);
 /* Jump to page 0..SHELL_PAGE_COUNT-1 without animation (used by screenshots and tests). */
 void shell_show_page(int index);
 
+/* A full-screen sub-page of a page (the Add stock screen) takes over the bar: the back arrow and `title` replace the
+ * page dots and the gear, and swiping between pages is off. `back` runs when the arrow is tapped. Passing a
+ * nullptr `back` hands the bar back. */
+typedef void (*shell_back_fn_t)(void);
+void shell_bar_subpage(const char *title, shell_back_fn_t back);
+
 /* Open or close the brightness popup and the Settings screen (screenshots and tests). */
 void shell_show_brightness(bool on);
 void shell_show_settings(bool on);

@@ -5,6 +5,7 @@
 
 #include "lvgl.h"
 #include "settings.h"
+#include "stock_search.h"
 #include "store.h"
 
 #ifdef __cplusplus
@@ -24,6 +25,15 @@ void stocks_page_refresh(const store_t *store, uint32_t now_ms);
  * only the shown stock needs, such as its returns. `symbol` is valid during the call only. */
 typedef void (*stocks_select_fn_t)(const char *symbol, void *user);
 void stocks_page_on_select(stocks_select_fn_t fn, void *user);
+
+/* The symbol search behind the Add stock screen (stock_add_screen.h). Without one, only the popular tickers
+ * can be added. It must outlive the UI. */
+void stocks_page_set_search(stock_search_t *search);
+
+/* Screenshots and tests: edit mode on or off; the Add stock screen, with `typed` entered and searched or
+ * nullptr for the popular tickers. */
+void stocks_page_edit(bool on);
+void stocks_page_open_add(const char *typed);
 
 /* Screenshots and tests: select a row of the watchlist. */
 void stocks_page_select(int index);

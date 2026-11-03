@@ -141,6 +141,14 @@ static get_t get(stocks_fetch_t *f, const char *url, const char *symbol)
     return GET_FAILED;
 }
 
+/* How often a stock's day call repeats: every minute while its market is trading in any session (overnight
+ * included), the user's interval (1, 5 or 15 minutes) when it is closed. */
+static uint32_t interval_for(const stocks_fetch_t *f, int i)
+{
+    bool trading = f->rec.s[i].have && f->rec.s[i].session != STOCK_CLOSED;
+    return trading && f->refresh_ms > STOCKS_TRADING_REFRESH_MS ? STOCKS_TRADING_REFRESH_MS : f->refresh_ms;
+}
+
 /* Index of the call to make: a symbol never fetched first, then the day call most overdue, then the year
  * call of the focused stock. -1 when idle. */
 static int pick(const stocks_fetch_t *f, uint32_t now, bool *year)
@@ -151,7 +159,7 @@ static int pick(const stocks_fetch_t *f, uint32_t now, bool *year)
     for (int i = 0; i < f->rec.count; i++) {
         bool is_new = !f->slot[i].day_done;
         uint32_t age = now - f->slot[i].day_ms;
-        if (!is_new && age < f->refresh_ms) {
+        if (!is_new && age < interval_for(f, i)) {
             continue;
         }
         if (best < 0 || (is_new && !best_new) || (!is_new && !best_new && age > best_age)) {

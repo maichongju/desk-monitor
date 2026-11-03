@@ -34,6 +34,7 @@ typedef enum : uint8_t {
     ICON_BKSP,
     ICON_SHIFT,
     ICON_GEAR,
+    ICON_PLUS,
     ICON_COUNT
 } icon_t;
 
@@ -41,57 +42,87 @@ extern const lv_font_t font_light_112;
 extern const lv_font_t font_light_30;
 extern const lv_font_t font_regular_24;
 extern const lv_font_t font_regular_20;
+extern const lv_font_t font_regular_26;
+extern const lv_font_t font_regular_22;
 
 extern const lv_image_dsc_t icon_pin_20;
 extern const lv_image_dsc_t icon_pin_24;
+extern const lv_image_dsc_t icon_pin_26;
 extern const lv_image_dsc_t icon_temp_20;
 extern const lv_image_dsc_t icon_temp_24;
+extern const lv_image_dsc_t icon_temp_26;
 extern const lv_image_dsc_t icon_aup_20;
 extern const lv_image_dsc_t icon_aup_24;
+extern const lv_image_dsc_t icon_aup_26;
 extern const lv_image_dsc_t icon_adn_20;
 extern const lv_image_dsc_t icon_adn_24;
+extern const lv_image_dsc_t icon_adn_26;
 extern const lv_image_dsc_t icon_sunrise_20;
 extern const lv_image_dsc_t icon_sunrise_24;
+extern const lv_image_dsc_t icon_sunrise_26;
 extern const lv_image_dsc_t icon_sunset_20;
 extern const lv_image_dsc_t icon_sunset_24;
+extern const lv_image_dsc_t icon_sunset_26;
 extern const lv_image_dsc_t icon_moonrise_20;
 extern const lv_image_dsc_t icon_moonrise_24;
+extern const lv_image_dsc_t icon_moonrise_26;
 extern const lv_image_dsc_t icon_moonset_20;
 extern const lv_image_dsc_t icon_moonset_24;
+extern const lv_image_dsc_t icon_moonset_26;
 extern const lv_image_dsc_t icon_drop_20;
 extern const lv_image_dsc_t icon_drop_24;
+extern const lv_image_dsc_t icon_drop_26;
 extern const lv_image_dsc_t icon_sunuv_20;
 extern const lv_image_dsc_t icon_sunuv_24;
+extern const lv_image_dsc_t icon_sunuv_26;
 extern const lv_image_dsc_t icon_wind_20;
 extern const lv_image_dsc_t icon_wind_24;
+extern const lv_image_dsc_t icon_wind_26;
 extern const lv_image_dsc_t icon_clock_20;
 extern const lv_image_dsc_t icon_clock_24;
+extern const lv_image_dsc_t icon_clock_26;
 extern const lv_image_dsc_t icon_check_20;
 extern const lv_image_dsc_t icon_check_24;
+extern const lv_image_dsc_t icon_check_26;
 extern const lv_image_dsc_t icon_close_20;
 extern const lv_image_dsc_t icon_close_24;
+extern const lv_image_dsc_t icon_close_26;
 extern const lv_image_dsc_t icon_wifi_20;
 extern const lv_image_dsc_t icon_wifi_24;
+extern const lv_image_dsc_t icon_wifi_26;
 extern const lv_image_dsc_t icon_home_20;
 extern const lv_image_dsc_t icon_home_24;
+extern const lv_image_dsc_t icon_home_26;
 extern const lv_image_dsc_t icon_trend_20;
 extern const lv_image_dsc_t icon_trend_24;
+extern const lv_image_dsc_t icon_trend_26;
 extern const lv_image_dsc_t icon_pages_20;
 extern const lv_image_dsc_t icon_pages_24;
+extern const lv_image_dsc_t icon_pages_26;
 extern const lv_image_dsc_t icon_sd_20;
 extern const lv_image_dsc_t icon_sd_24;
+extern const lv_image_dsc_t icon_sd_26;
 extern const lv_image_dsc_t icon_info_20;
 extern const lv_image_dsc_t icon_info_24;
+extern const lv_image_dsc_t icon_info_26;
 extern const lv_image_dsc_t icon_back_20;
 extern const lv_image_dsc_t icon_back_24;
+extern const lv_image_dsc_t icon_back_26;
 extern const lv_image_dsc_t icon_chev_20;
 extern const lv_image_dsc_t icon_chev_24;
+extern const lv_image_dsc_t icon_chev_26;
 extern const lv_image_dsc_t icon_bksp_20;
 extern const lv_image_dsc_t icon_bksp_24;
+extern const lv_image_dsc_t icon_bksp_26;
 extern const lv_image_dsc_t icon_shift_20;
 extern const lv_image_dsc_t icon_shift_24;
+extern const lv_image_dsc_t icon_shift_26;
 extern const lv_image_dsc_t icon_gear_20;
 extern const lv_image_dsc_t icon_gear_24;
+extern const lv_image_dsc_t icon_gear_26;
+extern const lv_image_dsc_t icon_plus_20;
+extern const lv_image_dsc_t icon_plus_24;
+extern const lv_image_dsc_t icon_plus_26;
 extern const lv_image_dsc_t glyph_clear_day_0;
 extern const lv_image_dsc_t glyph_clear_day_1;
 extern const lv_image_dsc_t glyph_clear_day_hour;
@@ -148,6 +179,7 @@ extern const lv_image_dsc_t glyph_sleet_day;
 
 extern const lv_image_dsc_t *const icons_20[ICON_COUNT];
 extern const lv_image_dsc_t *const icons_24[ICON_COUNT];
+extern const lv_image_dsc_t *const icons_26[ICON_COUNT];
 
 #ifdef __cplusplus
 }
