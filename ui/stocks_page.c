@@ -31,6 +31,7 @@ constexpr int SLIDER_W = 225;
 constexpr int SLIDER2_X = 793;
 constexpr int RETS_X = 1054;
 constexpr int RETS_W = 190;
+constexpr int SCROLL_GAP = 18;         /* the list is this much wider than its rows, so the scroll bar sits beside them */
 constexpr int EDIT_W = 1208;           /* edit mode: the list takes the whole width */
 constexpr int EDIT_RIGHT = MARGIN + EDIT_W;
 constexpr int EDIT_LIST_H = 316;       /* five rows, the buttons below */
@@ -265,7 +266,7 @@ static void done_clicked(lv_event_t *e)
 
 static void build_list(void)
 {
-    sp.list = box(sp.root, MARGIN, LIST_Y, LIST_W, LIST_H);
+    sp.list = box(sp.root, MARGIN, LIST_Y, LIST_W + SCROLL_GAP, LIST_H);
     lv_obj_set_scrollable(sp.list, true);
     lv_obj_set_scroll_dir(sp.list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(sp.list, LV_SCROLLBAR_MODE_AUTO);
@@ -848,7 +849,7 @@ static void render(const stocks_rec_t *rec, state_t state, bool have)
     }
     int n = sp.editing ? settings_watch_count(sp.settings) : rec->count;
     int w = sp.editing ? EDIT_W : LIST_W;
-    lv_obj_set_size(sp.list, w, sp.editing ? EDIT_LIST_H : LIST_H);
+    lv_obj_set_size(sp.list, w + SCROLL_GAP, sp.editing ? EDIT_LIST_H : LIST_H);
     for (int i = 0; i < STOCKS_MAX; i++) {
         list_row_t *r = &sp.rows[i];
         lv_obj_set_width(r->row, w);
