@@ -10,7 +10,8 @@
 
 /* Geometry for the 1280x452 screen, below the 40 px top bar (docs/mockups/settings.html). */
 #define AREA_W      1280
-#define AREA_H      412
+#define SCREEN_H    452
+#define BAR_H       40
 #define LIST_X      24
 #define LIST_Y      10
 #define LIST_W      440
@@ -297,11 +298,18 @@ static void picker_step(lv_event_t *e)
     picker_refresh();
 }
 
+/* The picker has no background of its own (the screen is a gradient), so the pane is hidden behind it. */
+static void picker_show(bool on)
+{
+    lv_obj_set_hidden(sp.picker, !on);
+    lv_obj_set_hidden(sp.pane, on);
+}
+
 static void picker_close(lv_event_t *e)
 {
     (void)e;
     sp.pick_key = NULL;
-    lv_obj_set_hidden(sp.picker, true);
+    picker_show(false);
 }
 
 static void hours_clicked(lv_event_t *e)
@@ -310,7 +318,7 @@ static void hours_clicked(lv_event_t *e)
     sp.pick_key = lv_obj_get_user_data(chip);
     lv_label_set_text(sp.pick_title, (const char *)lv_event_get_user_data(e));
     picker_refresh();
-    lv_obj_set_hidden(sp.picker, false);
+    picker_show(true);
 }
 
 static lv_obj_t *stepper(lv_obj_t *parent, int cx, const char *caption, int up, int down, const lv_font_t *font)
@@ -343,8 +351,6 @@ static void build_picker(void)
 {
     sp.picker = box(sp.root, PANE_W, PANE_H);
     lv_obj_set_pos(sp.picker, PANE_X, LIST_Y);
-    lv_obj_set_style_bg_color(sp.picker, COL_BG, 0);
-    lv_obj_set_style_bg_opa(sp.picker, LV_OPA_COVER, 0);
     lv_obj_set_clickable(sp.picker, true);   /* swallows taps so nothing behind it reacts */
 
     lv_obj_t *back = box(sp.picker, 56, TITLE_H);
@@ -650,9 +656,20 @@ static void build_list(void)
 lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings)
 {
     sp.settings = settings;
-    sp.root = box(parent, AREA_W, AREA_H);
-    lv_obj_set_pos(sp.root, 0, 40);
-    lv_obj_set_style_bg_color(sp.root, COL_BG, 0);
+    /* Full screen, so the background runs up behind the top bar like the other pages; the content
+     * starts below the bar. The mockup's night background: linear-gradient(160deg, a 0%, b 58%, c 100%),
+     * drawn straight down as the weather page does. */
+    sp.root = box(parent, AREA_W, SCREEN_H);
+    lv_obj_set_pos(sp.root, 0, 0);
+    lv_obj_set_style_pad_top(sp.root, BAR_H, 0);
+    static lv_grad_dsc_t grad;
+    static const lv_color_t stops[3] = {LV_COLOR_MAKE(0x0D, 0x10, 0x20), LV_COLOR_MAKE(0x15, 0x19, 0x34),
+                                        LV_COLOR_MAKE(0x1E, 0x1B, 0x3D)};
+    static const lv_opa_t opas[3] = {LV_OPA_COVER, LV_OPA_COVER, LV_OPA_COVER};
+    static const uint8_t fracs[3] = {0, 148, 255};
+    lv_grad_init_stops(&grad, stops, opas, fracs, 3);
+    lv_grad_vertical_init(&grad);
+    lv_obj_set_style_bg_grad(sp.root, &grad, 0);
     lv_obj_set_style_bg_opa(sp.root, LV_OPA_COVER, 0);
     lv_obj_set_clickable(sp.root, true);
 
@@ -675,14 +692,14 @@ void settings_page_open_picker(const char *key)
         sp.pick_key = key;
         lv_label_set_text(sp.pick_title, key);
         picker_refresh();
-        lv_obj_set_hidden(sp.picker, false);
+        picker_show(true);
     }
 }
 
 void settings_page_open(void)
 {
     sp.pick_key = NULL;
-    lv_obj_set_hidden(sp.picker, true);
+    picker_show(false);
     settings_page_select(CAT_DISPLAY);
     lv_obj_scroll_to_y(sp.list, 0, LV_ANIM_OFF);
 }
