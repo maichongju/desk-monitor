@@ -257,13 +257,14 @@ Each provider declares, per market, a table of sessions. For every session it st
 
 | Provider and market | Pre-market | Regular | After hours | Overnight |
 | --- | --- | --- | --- | --- |
-| Yahoo, US | price and series (4:00 to 9:30) | price and series (9:30 to 16:00) | price and series (16:00 to 20:00) | price only (about 20:00 to 4:00) |
+| Yahoo, US | price and series (4:00 to 9:30) | price and series (9:30 to 16:00) | price and series (16:00 to 20:00) | price only (about 20:00 to 4:00), not on the trend |
 | Finnhub free, US | none | price, series sampled by the device | none | none |
 | Yahoo, Toronto | none | price and series (9:30 to 16:00) | none | none |
 
 Rules:
 
-- **Axis:** it spans the sessions that have a price and are switched on. Turning pre-market and after-hours off in Settings removes those sessions from the table before the axis is worked out, so the chart shrinks by itself.
+- **Which sessions the trend draws is the provider's choice (decided 2026-11-02):** the session times (pre-market, regular, after hours, overnight) are the market's own and the same for every provider. Each provider then lists, per market, the sessions it draws on the trend (`yahoo_trend_sessions()`): Yahoo US draws pre-market, regular and after hours (4:00 to 20:00); Yahoo Toronto draws regular only. Overnight is not on the trend because Yahoo gives only a price for it, but the stock still shows its live overnight price and percent as the big number. If a source with overnight history turns up, adding the session to that provider's list extends the axis to 0:00 to 24:00 with no other change. There is no Settings entry and no device sampling for the overnight line.
+- **Axis:** the day window spans the day rows that have a price and are switched on. Turning pre-market and after-hours off in Settings removes those sessions from the table before the axis is worked out, so the chart shrinks by itself.
 - **Line source:** a session with a series is drawn from the provider's points. A session with only a price is drawn from samples the device takes (about one a minute while it is on, so it has gaps when the device was off). A session with neither is not on the chart.
 - **Shading and ticks:** both come from the same table, so they follow it.
 - **Future change:** a longer trading day (for example Nasdaq's planned near 24-hour plan) means a change to the table and nothing else.

@@ -9,6 +9,7 @@
 
 #include "hal.h"
 #include "place.h"
+#include "stocks.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,6 +35,8 @@ typedef struct {
     int32_t bed_on;       /* 0/1: bedside screen between bed_from and bed_to */
     int32_t bed_from, bed_to;       /* minutes after midnight, 0..1439 */
     int32_t loc_auto;     /* 1: the place comes from the network address (ipgeo.h), 0: set by hand */
+    int32_t st_refresh;   /* stock quotes refresh interval in minutes (the Settings screen offers 1, 5, 15) */
+    int32_t st_ext;       /* 0/1: pre-market, after hours and overnight prices */
 } settings_values_t;
 
 typedef enum {
@@ -52,6 +55,8 @@ typedef struct {
     settings_values_t v;
     place_info_t      place;        /* the last place found or picked; valid when have_place */
     bool              have_place;
+    char              watch[STOCKS_MAX][STOCK_SYMBOL_MAX];   /* the stocks watchlist, in order */
+    int               watch_count;
     const hal_kv_t   *kv;
     struct { settings_listener_t fn; void *user; } listeners[SETTINGS_MAX_LISTENERS];
     int      listener_count;
@@ -77,6 +82,15 @@ bool settings_get_place(const settings_t *s, place_info_t *out);
 /* Saves a place (name not empty, coordinates on the globe; anything else is ignored) and notifies
  * listeners with the key "loc.place" when it differs from the saved one. */
 void settings_set_place(settings_t *s, const place_info_t *place, uint32_t now_ms);
+
+/* The stocks watchlist, up to STOCKS_MAX symbols in page order, kept apart from the integer keys because
+ * it has text. Defaults to a short starter list until the user edits it. */
+int         settings_watch_count(const settings_t *s);
+const char *settings_watch_symbol(const settings_t *s, int index);
+
+/* Replaces the list. Symbols are normalized (upper case) and the invalid ones, duplicates and anything
+ * past STOCKS_MAX are dropped. Notifies listeners with the key "st.list" when the result differs. */
+void settings_set_watchlist(settings_t *s, const char *const *symbols, size_t count, uint32_t now_ms);
 
 bool settings_subscribe(settings_t *s, settings_listener_t fn, void *user);
 

@@ -137,6 +137,33 @@ int main(void)
     assert(!p3.kv.set_str(p3.kv.ctx, "x", longtxt) && !p3.kv.set_str(p3.kv.ctx, "x", "a\nb"));
     remove(path);
 
+    /* The stocks watchlist: a starter list, then normalized, de-duplicated, capped and persisted. */
+    {
+        hal_sim_kv_t wkv;
+        settings_t w, w2;
+        hal_sim_kv_open(&wkv, NULL);
+        settings_init(&w, &wkv.kv);
+        assert(settings_watch_count(&w) == 5 && strcmp(settings_watch_symbol(&w, 0), "AAPL") == 0);
+        assert(w.v.st_refresh == 15 && w.v.st_ext == 1);
+        g_notified = 0;
+        settings_subscribe(&w, on_change, nullptr);
+        const char *list[] = {"nvda", "NVDA", "ry.to", "bad symbol", "brk.a", "", "x", "y", "z", "w", "v", "u"};
+        settings_set_watchlist(&w, list, 12, 100);
+        assert(g_notified == 1 && strcmp(g_last_key, "st.list") == 0);
+        assert(settings_watch_count(&w) == 8 && strcmp(settings_watch_symbol(&w, 0), "NVDA") == 0);
+        assert(strcmp(settings_watch_symbol(&w, 1), "RY.TO") == 0 && strcmp(settings_watch_symbol(&w, 2), "BRK.A") == 0);
+        assert(strcmp(settings_watch_symbol(&w, 8), "") == 0);
+        settings_set_watchlist(&w, list, 12, 100);
+        assert(g_notified == 1);   /* same result: no notice */
+        assert(settings_flush(&w));
+        settings_init(&w2, &wkv.kv);
+        assert(settings_watch_count(&w2) == 8 && strcmp(settings_watch_symbol(&w2, 2), "BRK.A") == 0);
+        settings_set_watchlist(&w, nullptr, 0, 200);   /* an empty list is allowed and persists as empty */
+        assert(settings_flush(&w));
+        settings_init(&w2, &wkv.kv);
+        assert(settings_watch_count(&w2) == 0);
+    }
+
     /* No storage at all still works. */
     settings_init(&s, NULL);
     assert(settings_set(&s, "disp.bright", 20, 0) == SET_OK);

@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 typedef struct {
@@ -33,6 +34,8 @@ static const key_def_t keys[] = {
     KEY("home.bed_from", bed_from,  0, 1439, 1380),
     KEY("home.bed_to", bed_to,      0, 1439, 420),
     KEY("loc.auto",    loc_auto,    0, 1, 1),
+    KEY("st.refresh",  st_refresh,  1, 60, 15),
+    KEY("st.ext",      st_ext,      0, 1, 1),
 };
 #define KEY_COUNT ((int)(sizeof keys / sizeof keys[0]))
 
@@ -93,6 +96,89 @@ static bool same_place_info(const place_info_t *a, const place_info_t *b)
            a->place.latitude == b->place.latitude && a->place.longitude == b->place.longitude;
 }
 
+/* The watchlist: "st.n" symbols in text keys "st.s0" .. "st.s7". */
+static const char *const WATCH_DEFAULT[] = {"AAPL", "NVDA", "MSFT", "TSLA", "RY.TO"};
+
+static void load_watch(settings_t *s)
+{
+    const hal_kv_t *kv = s->kv;
+    int32_t n;
+    s->watch_count = 0;
+    if (kv && kv->get_i32 && kv->get_str && kv->get_i32(kv->ctx, "st.n", &n) && n >= 0 && n <= STOCKS_MAX) {
+        for (int i = 0; i < n; i++) {
+            char key[HAL_KV_KEY_MAX + 1], sym[STOCK_SYMBOL_MAX];
+            snprintf(key, sizeof key, "st.s%d", i);
+            if (kv->get_str(kv->ctx, key, sym, sizeof sym) && stocks_symbol_normalize(sym)) {
+                snprintf(s->watch[s->watch_count++], STOCK_SYMBOL_MAX, "%s", sym);
+            }
+        }
+        return;
+    }
+    for (size_t i = 0; i < sizeof WATCH_DEFAULT / sizeof WATCH_DEFAULT[0]; i++) {
+        snprintf(s->watch[s->watch_count++], STOCK_SYMBOL_MAX, "%s", WATCH_DEFAULT[i]);
+    }
+}
+
+static bool store_watch(const hal_kv_t *kv, const settings_t *s)
+{
+    bool ok = kv->set_i32(kv->ctx, "st.n", s->watch_count);
+    for (int i = 0; i < STOCKS_MAX; i++) {
+        char key[HAL_KV_KEY_MAX + 1];
+        snprintf(key, sizeof key, "st.s%d", i);
+        ok = kv->set_str(kv->ctx, key, i < s->watch_count ? s->watch[i] : "") && ok;
+    }
+    return ok;
+}
+
+int settings_watch_count(const settings_t *s)
+{
+    return s->watch_count;
+}
+
+const char *settings_watch_symbol(const settings_t *s, int index)
+{
+    return index >= 0 && index < s->watch_count ? s->watch[index] : "";
+}
+
+void settings_set_watchlist(settings_t *s, const char *const *symbols, size_t count, uint32_t now_ms)
+{
+    char next[STOCKS_MAX][STOCK_SYMBOL_MAX];
+    int n = 0;
+    for (size_t i = 0; i < count && n < STOCKS_MAX; i++) {
+        char sym[STOCK_SYMBOL_MAX];
+        if (strlen(symbols[i]) >= sizeof sym) {
+            continue;
+        }
+        strcpy(sym, symbols[i]);
+        if (!stocks_symbol_normalize(sym)) {
+            continue;
+        }
+        bool dup = false;
+        for (int k = 0; k < n; k++) {
+            dup = dup || strcmp(next[k], sym) == 0;
+        }
+        if (!dup) {
+            strcpy(next[n++], sym);
+        }
+    }
+    bool same = n == s->watch_count;
+    for (int i = 0; same && i < n; i++) {
+        same = strcmp(next[i], s->watch[i]) == 0;
+    }
+    if (same) {
+        return;
+    }
+    memcpy(s->watch, next, sizeof next);
+    s->watch_count = n;
+    if (!s->dirty) {
+        s->dirty = true;
+        s->dirty_since_ms = now_ms;
+    }
+    for (int i = 0; i < s->listener_count; i++) {
+        s->listeners[i].fn("st.list", s->listeners[i].user);
+    }
+}
+
 bool settings_get_place(const settings_t *s, place_info_t *out)
 {
     if (!s->have_place) {
@@ -132,6 +218,7 @@ void settings_init(settings_t *s, const hal_kv_t *kv)
     if (!s->have_place) {
         memset(&s->place, 0, sizeof s->place);
     }
+    load_watch(s);
     for (int i = 0; i < KEY_COUNT; i++) {
         const key_def_t *k = &keys[i];
         int32_t v = k->def;
@@ -205,6 +292,9 @@ bool settings_flush(settings_t *s)
     }
     if (s->have_place && s->kv->set_str) {
         ok = store_place(s->kv, &s->place) && ok;
+    }
+    if (s->kv->set_str) {
+        ok = store_watch(s->kv, s) && ok;
     }
     ok = s->kv->commit(s->kv->ctx) && ok;
     if (ok) {

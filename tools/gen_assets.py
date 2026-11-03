@@ -31,10 +31,13 @@ DEFAULT_FONT = str(ROOT / "tools" / "fonts" / "Archivo[wdth,wght].ttf")
 
 ASCII = list(range(32, 127)) + [0xB0]
 
+# Tabular figures, as the mockups use (font-variant-numeric: tabular-nums): every digit has the same advance.
+TNUM = ["tnum"]
+
 # name, pixel size, weight, characters. This table IS the font budget of docs/design.md.
 FONTS = [
-    ("font_light_112", 112, 300, [ord(c) for c in "-0123456789"] + [0xB0]),
-    ("font_light_30", 30, 300, [ord(c) for c in " %-0123456789"] + [0xB0]),
+    ("font_light_112", 112, 200, [ord(c) for c in "-.0123456789"] + [0xB0]),
+    ("font_light_30", 30, 300, [ord(c) for c in " %-.0123456789"] + [0xB0]),
     ("font_regular_24", 24, 400, ASCII),
     ("font_regular_20", 20, 400, ASCII),
 ]
@@ -59,15 +62,15 @@ def build_font(path, name, size, weight, chars):
     bitmap = bytearray()
     for cp in chars:
         ch = chr(cp)
-        adv = round(font.getlength(ch) * 16)
-        l, t, r, b = font.getbbox(ch, anchor="ls")
+        adv = round(font.getlength(ch, features=TNUM) * 16)
+        l, t, r, b = font.getbbox(ch, anchor="ls", features=TNUM)
         w, h = r - l, b - t
         top, bottom = max(top, -t), max(bottom, b)
         if w <= 0 or h <= 0:
             glyphs.append(dict(bitmap_index=len(bitmap), adv_w=adv, box_w=0, box_h=0, ofs_x=0, ofs_y=0))
             continue
         img = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(img).text((-l, -t), ch, font=font, fill=255, anchor="ls")
+        ImageDraw.Draw(img).text((-l, -t), ch, font=font, fill=255, anchor="ls", features=TNUM)
         px = [v >> 4 for v in img.tobytes()]
         if len(px) % 2:
             px.append(0)

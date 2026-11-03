@@ -22,6 +22,9 @@
 #include "sim_panel.h"
 #include "store.h"
 #include "ipgeo.h"
+#include "stocks_fetch.h"
+#include "stocks_page.h"
+#include "stocks_presets.h"
 #include "weather_fetch.h"
 #include "weather_page.h"
 #include "weather_presets.h"
@@ -284,6 +287,39 @@ static void on_geo_place(void *user, const ipgeo_result_t *found)
     LOG_I("live weather for %s (from the network address)", found->place.name);
 }
 
+/* The stocks job follows the watchlist, the refresh interval and the extended-hours switch in the settings. */
+typedef struct {
+    settings_t     *settings;
+    stocks_fetch_t *stocks;
+} stocks_link_t;
+
+static void apply_stocks(const stocks_link_t *link, bool list)
+{
+    const settings_t *s = link->settings;
+    if (list) {
+        const char *symbols[STOCKS_MAX];
+        int n = settings_watch_count(s);
+        for (int i = 0; i < n; i++) {
+            symbols[i] = settings_watch_symbol(s, i);
+        }
+        stocks_fetch_set_list(link->stocks, symbols, (size_t)n);
+    }
+    stocks_fetch_set_extended(link->stocks, s->v.st_ext != 0);
+    stocks_fetch_set_refresh(link->stocks, (uint32_t)s->v.st_refresh * 60'000u);
+}
+
+static void on_stock_selected(const char *symbol, void *user)
+{
+    stocks_fetch_set_focus(((stocks_link_t *)user)->stocks, symbol);
+}
+
+static void on_stocks_setting(const char *key, void *user)
+{
+    if (!strcmp(key, "st.list") || !strcmp(key, "st.refresh") || !strcmp(key, "st.ext")) {
+        apply_stocks(user, !strcmp(key, "st.list"));
+    }
+}
+
 /* Location switched between Auto and Manual, or the saved place changed (found, or picked in the city
  * search): the main loop applies it like a control panel change, which points the weather at it. */
 static void on_location_setting(const char *key, void *user)
@@ -374,7 +410,7 @@ int main(int argc, char **argv)
     bool offline = false, panel = true, place_forced = false;
     sim_ctl_t ctl = {};
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
-    int edit_row = -1, edit_col = 0;
+    int edit_row = -1, edit_col = 0, stocks_mock = -1, stock_select = 0;
     bool show_popup = false, show_settings = false, swipe_test = false;
     int settings_cat = -1;
     const char *settings_picker = nullptr, *settings_city = nullptr;
@@ -405,6 +441,10 @@ int main(int argc, char **argv)
             offline = true;
         } else if (!strcmp(argv[i], "--no-panel")) {
             panel = false;
+        } else if (!strcmp(argv[i], "--stocks-mock") && i + 1 < argc) {
+            stocks_mock = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--stock-select") && i + 1 < argc) {
+            stock_select = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--weather-mock") && i + 1 < argc) {
             ctl.mock = true;
             ctl.preset = atoi(argv[++i]);
@@ -438,7 +478,7 @@ int main(int argc, char **argv)
             printf("Usage: %s [--page 0..3] [--popup] [--settings] [--settings-file path]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -473,12 +513,13 @@ int main(int argc, char **argv)
     static time_rec_t time_body;
     static telemetry_t sys_body;
     static weather_rec_t weather_body;
-    static uint8_t stocks_body[1], device_body[1];   /* real bodies arrive with M4 */
+    static stocks_rec_t stocks_body;
+    static uint8_t device_body[1];   /* its real body arrives with the device status work */
     store_init(&store, nullptr);
     bool bound = store_bind(&store, STORE_TIME, &time_body, sizeof time_body, 3'000) &&
                  store_bind(&store, STORE_SYS, &sys_body, sizeof sys_body, TELEMETRY_STALE_AFTER_MS) &&
                  store_bind(&store, STORE_WEATHER, &weather_body, sizeof weather_body, weather_max_age_ms) &&
-                 store_bind(&store, STORE_STOCKS, stocks_body, sizeof stocks_body, 60'000) &&
+                 store_bind(&store, STORE_STOCKS, &stocks_body, sizeof stocks_body, STOCKS_MAX_AGE_MS) &&
                  store_bind(&store, STORE_DEVICE, device_body, sizeof device_body, 60'000);
     if (!bound) {
         LOG_E("cannot bind store records");
@@ -499,6 +540,13 @@ int main(int argc, char **argv)
     int weather_job = sched_add(&sched, &(sched_spec_t){.name = "weather", .run = weather_fetch_run,
                                                         .user = &weather, .period_ms = WEATHER_FETCH_PERIOD_MS},
                                 sim_now());
+    static stocks_fetch_t stocks;
+    static stocks_link_t stocks_link;
+    stocks_fetch_init(&stocks, hal_sim_http(), hal_sim_clock(), &store);
+    stocks_link = (stocks_link_t){.settings = &settings, .stocks = &stocks};
+    apply_stocks(&stocks_link, true);
+    int stocks_job = sched_add(&sched, &(sched_spec_t){.name = "stocks", .run = stocks_fetch_run, .user = &stocks,
+                                                       .period_ms = STOCKS_RUN_PERIOD_MS}, sim_now());
     static geo_link_t geo;
     static ipgeo_t ipgeo;
     geo = (geo_link_t){.settings = &settings, .place_forced = place_forced, .sched = &sched,
@@ -506,7 +554,7 @@ int main(int argc, char **argv)
     ipgeo_init(&ipgeo, hal_sim_http(), on_geo_place, &geo);
     geo.geo_job = sched_add(&sched, &(sched_spec_t){.name = "ipgeo", .run = ipgeo_run, .user = &ipgeo,
                                                     .period_ms = IPGEO_FETCH_PERIOD_MS}, sim_now());
-    if (time_job < 0 || sys_job < 0 || weather_job < 0 || geo.geo_job < 0) {
+    if (time_job < 0 || sys_job < 0 || weather_job < 0 || stocks_job < 0 || geo.geo_job < 0) {
         LOG_E("cannot add scheduler jobs");
         return 1;
     }
@@ -516,6 +564,16 @@ int main(int argc, char **argv)
         LOG_I("scheduler: stepped from the main loop");
     }
 
+    if (stocks_mock >= 0) {   /* a canned market state instead of the live feed */
+        static stocks_rec_t demo;
+        if (!stocks_preset_fill(stocks_mock, &demo)) {
+            fprintf(stderr, "--stocks-mock wants 0..%d\n", STOCKS_PRESET_COUNT - 1);
+            return 1;
+        }
+        sched_enable(&sched, stocks_job, false, sim_now());
+        (void)store_publish(&store, STORE_STOCKS, &demo, sizeof demo, SRC_LIVE, sim_now());
+        LOG_I("mock stocks: %s", stocks_preset_name(stocks_mock));
+    }
     if (!hal_sim_http_init()) {
         LOG_E("cannot start the HTTP client");
         return 1;
@@ -546,10 +604,13 @@ int main(int argc, char **argv)
 
     shell_init(lv_screen_active(), &settings, &store);
     settings_subscribe(&settings, on_location_setting, &ctl);
+    settings_subscribe(&settings, on_stocks_setting, &stocks_link);
     static city_search_t city;
     city_search_init(&city, hal_sim_http(), hal_sim_worker_runner());   /* a thread, so typing and drawing go on while it waits */
     settings_page_set_search(&city);
+    stocks_page_on_select(on_stock_selected, &stocks_link);
     shell_show_page(page);
+    stocks_page_select(stock_select);
     if (show_popup) {
         shell_show_brightness(true);
     }

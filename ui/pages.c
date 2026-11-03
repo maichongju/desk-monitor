@@ -1,5 +1,6 @@
 #include "pages.h"
 
+#include "stocks_page.h"
 #include "theme.h"
 #include "weather_page.h"
 
@@ -29,7 +30,7 @@ void pages_init(settings_t *settings)
 
 bool pages_attention(void)
 {
-    return weather_page_attention();
+    return weather_page_attention() || stocks_page_attention();
 }
 
 const char *page_name(page_id_t id)
@@ -63,6 +64,10 @@ void page_build(page_id_t id, lv_obj_t *tile)
     }
     if (id == PAGE_WEATHER) {
         weather_page_build(tile, page_settings);
+        return;
+    }
+    if (id == PAGE_STOCKS) {
+        stocks_page_build(tile, page_settings);
         return;
     }
     lv_obj_t *icon = page_label(tile, FONT_ICON, COL_DIM, PAGES[id].icon);
@@ -102,6 +107,10 @@ void page_refresh(page_id_t id, const store_t *store, uint32_t now_ms)
 {
     if (id == PAGE_WEATHER) {
         weather_page_refresh(store, now_ms);
+        return;
+    }
+    if (id == PAGE_STOCKS) {
+        stocks_page_refresh(store, now_ms);
         return;
     }
     if (id >= PAGE_COUNT || view[id].state == nullptr) {

@@ -250,6 +250,9 @@ Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8
 | M2 Home and Weather | time, location, Open-Meteo provider, glyphs, Home both layouts, Weather page and slot picker | simulator first |
 | M3 PC link (deferred, no PC yet) | System page on fake telemetry first; protocol and agent MVP later | simulator first |
 | M4 Stocks | Yahoo provider, then Finnhub, Stocks page, watchlist editing, Settings category | simulator first |
+
+M4 status (2026-11-02): Yahoo provider, refresh job, watchlist and refresh settings in the store, and the Stocks page (list and detail, five market states) are built and run in the simulator. Still open: Finnhub, adding and removing stocks on the page, the Settings Stocks category, loading and stale states, device samples for the overnight line.
+
 | M5 Settings and web page | all Settings categories, Wi-Fi keyboard, web page and token pairing | partly |
 | M6 Assets | SD packs, Assets screens, Reload | yes |
 | M7 Polish | display schedule, bedside screen, soak | yes |

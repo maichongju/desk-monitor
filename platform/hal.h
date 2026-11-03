@@ -57,6 +57,9 @@ typedef struct hal_clock {
     uint32_t (*now_ms)(void *ctx);
     /* Blocks the calling task for about `ms`. */
     void (*sleep_ms)(void *ctx, uint32_t ms);
+    /* Wall-clock seconds since 1970-01-01 UTC, or 0 while the time is not known (not synced yet). May be
+     * nullptr on a platform without a wall clock; callers treat that like 0. */
+    int64_t (*unix_s)(void *ctx);
 } hal_clock_t;
 
 /* A short mutex. Code that takes an optional lock treats nullptr as "single threaded". */

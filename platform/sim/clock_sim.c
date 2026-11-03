@@ -4,11 +4,12 @@
  * exe, and a different copy of that DLL earlier on PATH stops it from starting. */
 #include <stdlib.h>
 
+#include <time.h>
+
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include <pthread.h>
-#include <time.h>
 #endif
 
 static uint32_t now_ms(void *ctx)
@@ -43,6 +44,12 @@ static void sleep_ms(void *ctx, uint32_t ms)
     struct timespec d = {.tv_sec = ms / 1000, .tv_nsec = (long)(ms % 1000) * 1'000'000L};
     nanosleep(&d, nullptr);
 #endif
+}
+
+static int64_t unix_s(void *ctx)
+{
+    (void)ctx;
+    return (int64_t)time(nullptr);
 }
 
 static bool spawn(void *ctx, const char *name, hal_task_fn_t entry, void *arg)
@@ -114,7 +121,7 @@ const hal_runner_t *hal_sim_worker_runner(void)
 
 const hal_clock_t *hal_sim_clock(void)
 {
-    static const hal_clock_t clock = {.now_ms = now_ms, .sleep_ms = sleep_ms};
+    static const hal_clock_t clock = {.now_ms = now_ms, .sleep_ms = sleep_ms, .unix_s = unix_s};
     return &clock;
 }
 
