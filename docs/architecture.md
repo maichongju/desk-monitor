@@ -68,6 +68,7 @@ A provider is a small module with `init`, `tick(now)` and a declared **descripto
 | `time` | SNTP, zone rules (IANA name stored) | `time` | display 1 s, sync at boot and daily |
 | `location` | geo-IP lookup (Auto) or search result (Manual) | place, timezone, country | on Wi-Fi change, else once a day |
 | `weather_openmeteo` | Open-Meteo forecast | `weather_*` | 15 to 30 min |
+| `ipgeo` | ipwho.is lookup of the network address (Location, Auto) | place for `weather_fetch` | daily, and on every Wi-Fi join |
 | `stocks_core` + `yahoo` / `finnhub` | see design.md "Stock providers" | `stock[]` | 1 min open, slower closed |
 | `pc_link` | WebSocket from the agent | `sys` | pushed, 1 s |
 

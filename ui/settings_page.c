@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "clockfmt.h"
+#include "place.h"
 #include "theme.h"
 
 /* Geometry for the 1280x452 screen, below the 40 px top bar (docs/mockups/settings.html). */
@@ -71,6 +72,7 @@ static struct {
     const char *pick_key;
     cat_t       cat;
     bool        rebuild_pending;
+    char        found[PLACE_NAME_MAX * 2];   /* "City, Country" from the network address, "" until found */
 } sp;
 
 static uint32_t now_ms(void)
@@ -461,9 +463,22 @@ static void page_time(lv_obj_t *pane)
     static const char *const names[] = {"Auto", "24 h", "12 h"};
     static const int32_t values[] = {TIME_FMT_AUTO, TIME_FMT_24H, TIME_FMT_12H};
 
+    static const char *const loc_names[] = {"Auto", "Manual"};
+    static const int32_t loc_values[] = {1, 0};
+
     title(pane, "Time & place");
+    seg_row(pane, "Location", "loc.auto", loc_names, loc_values, 2, true);
+    if (!sp.settings->v.loc_auto) {
+        note(pane, "Choosing a city by hand is not set up yet.");
+    } else if (sp.found[0] != '\0') {
+        char buf[PLACE_NAME_MAX * 2 + 40];
+        snprintf(buf, sizeof buf, "%s. Found from the network address.", sp.found);
+        note(pane, buf);
+    } else {
+        note(pane, "Looking up the network address.");
+    }
     seg_row(pane, "Time format", "time.fmt", names, values, 3, true);
-    note(pane, "Auto follows the country of the location. Location and timezone are not set up yet.");
+    note(pane, "Auto follows the country of the location. The timezone is not set up yet.");
 }
 
 static void page_units(lv_obj_t *pane)
@@ -545,6 +560,14 @@ static void request_rebuild(void)
     if (!sp.rebuild_pending) {
         sp.rebuild_pending = true;
         lv_async_call(rebuild_cb, NULL);
+    }
+}
+
+void settings_page_set_found(const char *place)
+{
+    snprintf(sp.found, sizeof sp.found, "%s", place != nullptr ? place : "");
+    if (sp.cat == CAT_TIME && sp.pane != nullptr) {
+        request_rebuild();
     }
 }
 

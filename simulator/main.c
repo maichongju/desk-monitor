@@ -21,6 +21,7 @@
 #include "shell.h"
 #include "sim_panel.h"
 #include "store.h"
+#include "ipgeo.h"
 #include "weather_fetch.h"
 #include "weather_page.h"
 #include "weather_presets.h"
@@ -209,13 +210,57 @@ static void publish_mock(store_t *store, int preset)
     }
 }
 
+/* Location, Auto: the place comes from the IP lookup instead of the preset list. The weather job stays
+ * off until the first place is found, so the page shows loading rather than a guess. A forced
+ * --weather-place or a mock preset takes the place over, and the setting is then left alone. */
+typedef struct {
+    const settings_t *settings;
+    bool              place_forced;   /* --weather-place was given */
+    bool              found;
+    int               geo_job;
+    int               weather_job;
+    sched_t          *sched;
+    weather_fetch_t  *weather;
+} geo_link_t;
+
+static bool geo_active(const geo_link_t *geo, const sim_ctl_t *ctl)
+{
+    return geo->settings->v.loc_auto != 0 && !ctl->mock && !geo->place_forced;
+}
+
+static void on_geo_place(void *user, const ipgeo_result_t *found)
+{
+    geo_link_t *link = user;
+    weather_fetch_set_place(link->weather, &found->place);
+    link->found = true;
+    sched_enable(link->sched, link->weather_job, true, sim_now());
+    char label[PLACE_NAME_MAX * 2];
+    snprintf(label, sizeof label, "%s%s%s", found->place.name, found->country[0] ? ", " : "", found->country);
+    settings_page_set_found(label);
+    LOG_I("live weather for %s (from the network address)", found->place.name);
+}
+
+/* Location switched between Auto and Manual: the main loop applies it like a control panel change. */
+static void on_location_setting(const char *key, void *user)
+{
+    if (!strcmp(key, "loc.auto")) {
+        ((sim_ctl_t *)user)->changed = true;
+    }
+}
+
 static void apply_ctl(const sim_ctl_t *ctl, sched_t *sched, int weather_job, weather_fetch_t *weather,
-                      store_t *store)
+                      store_t *store, geo_link_t *geo)
 {
     hal_sim_http_set_offline(ctl->offline);
+    bool auto_place = geo_active(geo, ctl);
+    sched_enable(sched, geo->geo_job, auto_place, sim_now());   /* enabling looks again, like a Wi-Fi join */
     if (ctl->mock) {
         sched_enable(sched, weather_job, false, sim_now());
         publish_mock(store, ctl->preset);
+        return;
+    }
+    if (auto_place) {
+        sched_enable(sched, weather_job, geo->found, sim_now());
         return;
     }
     const place_t *place = sim_place(ctl->place);
@@ -272,7 +317,7 @@ int main(int argc, char **argv)
     bool log_debug = true;   /* the simulator is a debugging tool; --quiet drops the debug lines */
     uint32_t shot_after_ms = 1500, exit_after_ms = 0;
     int page = 0;
-    bool offline = false, panel = true;
+    bool offline = false, panel = true, place_forced = false;
     sim_ctl_t ctl = {};
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
     int edit_row = -1, edit_col = 0;
@@ -303,6 +348,7 @@ int main(int argc, char **argv)
             ctl.preset = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--weather-place") && i + 1 < argc) {
             ctl.place = atoi(argv[++i]);
+            place_forced = true;
         } else if (!strcmp(argv[i], "--offline-after") && i + 1 < argc) {
             offline_after_ms = (uint32_t)atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--weather-max-age") && i + 1 < argc) {
@@ -391,7 +437,14 @@ int main(int argc, char **argv)
     int weather_job = sched_add(&sched, &(sched_spec_t){.name = "weather", .run = weather_fetch_run,
                                                         .user = &weather, .period_ms = WEATHER_FETCH_PERIOD_MS},
                                 sim_now());
-    if (time_job < 0 || sys_job < 0 || weather_job < 0) {
+    static geo_link_t geo;
+    static ipgeo_t ipgeo;
+    geo = (geo_link_t){.settings = &settings, .place_forced = place_forced, .sched = &sched,
+                       .weather_job = weather_job, .weather = &weather};
+    ipgeo_init(&ipgeo, hal_sim_http(), on_geo_place, &geo);
+    geo.geo_job = sched_add(&sched, &(sched_spec_t){.name = "ipgeo", .run = ipgeo_run, .user = &ipgeo,
+                                                    .period_ms = IPGEO_FETCH_PERIOD_MS}, sim_now());
+    if (time_job < 0 || sys_job < 0 || weather_job < 0 || geo.geo_job < 0) {
         LOG_E("cannot add scheduler jobs");
         return 1;
     }
@@ -412,7 +465,7 @@ int main(int argc, char **argv)
                 sim_place_count() - 1, weather_preset_count() - 1);
         return 1;
     }
-    apply_ctl(&ctl, &sched, weather_job, &weather, &store);
+    apply_ctl(&ctl, &sched, weather_job, &weather, &store, &geo);
     if (offline) {
         LOG_I("offline: every HTTP request fails");
     }
@@ -430,6 +483,7 @@ int main(int argc, char **argv)
     }
 
     shell_init(lv_screen_active(), &settings, &store);
+    settings_subscribe(&settings, on_location_setting, &ctl);
     shell_show_page(page);
     if (show_popup) {
         shell_show_brightness(true);
@@ -461,7 +515,7 @@ int main(int argc, char **argv)
         }
         if (ctl.changed) {
             ctl.changed = false;
-            apply_ctl(&ctl, &sched, weather_job, &weather, &store);
+            apply_ctl(&ctl, &sched, weather_job, &weather, &store, &geo);
             next_mock = now + weather_max_age_ms / 2;
         } else if (ctl.mock && (int32_t)(now - next_mock) >= 0) {
             publish_mock(&store, ctl.preset);   /* keep the mock record fresh like a fetch would */

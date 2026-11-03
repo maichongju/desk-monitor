@@ -31,6 +31,7 @@ static const key_def_t keys[] = {
     KEY("home.bed",    bed_on,      0, 1, 1),
     KEY("home.bed_from", bed_from,  0, 1439, 1380),
     KEY("home.bed_to", bed_to,      0, 1439, 420),
+    KEY("loc.auto",    loc_auto,    0, 1, 1),
 };
 #define KEY_COUNT ((int)(sizeof keys / sizeof keys[0]))
 

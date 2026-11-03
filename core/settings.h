@@ -32,6 +32,7 @@ typedef struct {
     int32_t wx_bg;        /* 0/1: Home background follows the weather */
     int32_t bed_on;       /* 0/1: bedside screen between bed_from and bed_to */
     int32_t bed_from, bed_to;       /* minutes after midnight, 0..1439 */
+    int32_t loc_auto;     /* 1: the place comes from the network address (ipgeo.h), 0: set by hand */
 } settings_values_t;
 
 typedef enum {

@@ -65,7 +65,7 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 | `--quiet` | Leave out debug-level log lines |
 | `--no-panel` | Do not open the controls window |
 | `--weather-mock n` | Start with mock preset `n` (0 = first in the dropdown) |
-| `--weather-place n` | Start with live place `n` (0 = Toronto) |
+| `--weather-place n` | Start with live place `n` (0 = Toronto) and skip the network-address lookup. Without it, Settings > Time & place > Location (Auto by default) finds the place from the network address (ipwho.is) and the weather waits for the result; any controls-window change looks again, like a Wi-Fi join |
 | `--screenshot file.bmp [--shot-after ms]` | Save a 32-bit BMP of the UI after `ms` (default 1500) and exit; the controls window goes to `file.bmp.panel.bmp` |
 | `--exit-after ms` | Quit after `ms` |
 | `--offline` | Every HTTP request fails at once (loading, then the offline state) |
