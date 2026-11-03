@@ -552,6 +552,19 @@ static void page_home(lv_obj_t *pane)
               sp.settings->v.bed_on != 0);
 }
 
+/* Yahoo is the only provider built so far, so the Data source switch of the mock is left out and its
+ * capability line sits under the title. */
+static void page_stocks(lv_obj_t *pane)
+{
+    static const char *const names[] = {"1 min", "5 min", "15 min"};
+    static const int32_t values[] = {1, 5, 15};
+
+    title(pane, "Stocks");
+    note(pane, "US and Canadian stocks. Pre-market and after-hours for US only. No key needed.");
+    toggle_row(pane, "Pre-market and after-hours", "st.ext", true);
+    seg_row(pane, "Refresh", "st.refresh", names, values, 3, false);
+}
+
 static void page_about(lv_obj_t *pane)
 {
     title(pane, "About");
@@ -562,7 +575,7 @@ static void page_about(lv_obj_t *pane)
     value_row(pane, "Weather data", "Open-Meteo.com, CC BY 4.0");
 }
 
-/* Categories whose controls need parts that do not exist yet (Wi-Fi, stocks, pages, assets). */
+/* Categories whose controls need parts that do not exist yet (Wi-Fi, pages, assets). */
 static void page_empty(lv_obj_t *pane, cat_t c)
 {
     title(pane, CATS[c].name);
@@ -579,6 +592,7 @@ static void build_pane(void)
     case CAT_TIME:    page_time(sp.pane); break;
     case CAT_UNITS:   page_units(sp.pane); break;
     case CAT_HOME:    page_home(sp.pane); break;
+    case CAT_STOCKS:  page_stocks(sp.pane); break;
     case CAT_ABOUT:   page_about(sp.pane); break;
     default:          page_empty(sp.pane, sp.cat); break;
     }

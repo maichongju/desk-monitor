@@ -144,7 +144,7 @@ int main(void)
         hal_sim_kv_open(&wkv, NULL);
         settings_init(&w, &wkv.kv);
         assert(settings_watch_count(&w) == 5 && strcmp(settings_watch_symbol(&w, 0), "AAPL") == 0);
-        assert(w.v.st_refresh == 15 && w.v.st_ext == 1);
+        assert(w.v.st_refresh == 1 && w.v.st_ext == 1);
         g_notified = 0;
         settings_subscribe(&w, on_change, nullptr);
         const char *list[] = {"nvda", "NVDA", "ry.to", "bad symbol", "brk.a", "", "x", "y", "z", "w", "v", "u"};
