@@ -49,7 +49,7 @@ add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REP
 target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui ${REPO_ROOT}/ui/assets)
 target_link_libraries(dash_ui PUBLIC dash_core lvgl)
 
-add_executable(dash_sim main.c)
+add_executable(dash_sim main.c sim_panel.c weather_presets.c)
 target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_fake)
 target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
 

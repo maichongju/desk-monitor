@@ -18,9 +18,11 @@
 #include "scheduler.h"
 #include "settings.h"
 #include "shell.h"
+#include "sim_panel.h"
 #include "store.h"
 #include "weather_fetch.h"
 #include "weather_page.h"
+#include "weather_presets.h"
 
 constexpr int SIM_W = 1280;
 constexpr int SIM_H = 452;
@@ -162,8 +164,25 @@ static void swipe_test_step(swipe_test_t *st, uint32_t now)
 static int SDLCALL event_watch(void *userdata, SDL_Event *e)
 {
     (void)userdata;
+    if (e->type == SDL_MOUSEMOTION || e->type == SDL_MOUSEBUTTONUP) {
+        /* While a button is held SDL keeps reporting the mouse outside the window, which LVGL warns
+         * about on every event. A finger cannot leave the panel, so pin the point to its edge. */
+        SDL_Window *win = SDL_GetWindowFromID(e->type == SDL_MOUSEMOTION ? e->motion.windowID
+                                                                         : e->button.windowID);
+        if (win) {
+            int w, h;
+            SDL_GetWindowSize(win, &w, &h);
+            int32_t *x = e->type == SDL_MOUSEMOTION ? &e->motion.x : &e->button.x;
+            int32_t *y = e->type == SDL_MOUSEMOTION ? &e->motion.y : &e->button.y;
+            *x = *x < 0 ? 0 : (*x >= w ? w - 1 : *x);
+            *y = *y < 0 ? 0 : (*y >= h ? h - 1 : *y);
+        }
+    }
     if (e->type == SDL_QUIT) {
         g_quit = 1;
+    } else if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_CLOSE &&
+               e->window.windowID == 1) {
+        g_quit = 1;   /* closing the dashboard window ends the run; the controls window may close alone */
     } else if (e->type == SDL_KEYDOWN && !e->key.repeat) {
         if (e->key.keysym.sym == SDLK_q || e->key.keysym.sym == SDLK_ESCAPE) {
             g_quit = 1;
@@ -172,10 +191,44 @@ static int SDLCALL event_watch(void *userdata, SDL_Event *e)
     return 0;
 }
 
-/* Save an LVGL snapshot as a 32-bit BMP (converted to PNG outside the repo). */
-static int save_screenshot(const char *path)
+/* ---- test controls: apply what the control panel (or the command line) selected ---- */
+
+/* Live: the weather job fetches for the chosen place. Mock: the job is off and the chosen preset is
+ * published as if it were a fresh fetch. */
+static void publish_mock(store_t *store, int preset)
 {
-    lv_draw_buf_t *snap = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
+    const weather_preset_t *p = weather_preset(preset);
+    weather_rec_t rec;
+    if (!p) {
+        return;
+    }
+    p->fill(&rec);
+    if (store_publish(store, STORE_WEATHER, &rec, sizeof rec, SRC_LIVE, sim_now())) {
+        LOG_I("mock weather: %s", p->name);
+    }
+}
+
+static void apply_ctl(const sim_ctl_t *ctl, sched_t *sched, int weather_job, weather_fetch_t *weather,
+                      store_t *store)
+{
+    hal_sim_http_set_offline(ctl->offline);
+    if (ctl->mock) {
+        sched_enable(sched, weather_job, false, sim_now());
+        publish_mock(store, ctl->preset);
+        return;
+    }
+    const place_t *place = sim_place(ctl->place);
+    if (place) {
+        weather_fetch_set_place(weather, place);
+        LOG_I("live weather for %s%s", place->name, ctl->offline ? " (network offline)" : "");
+    }
+    sched_enable(sched, weather_job, true, sim_now());
+}
+
+/* Save an LVGL snapshot as a 32-bit BMP (converted to PNG outside the repo). */
+static int save_screenshot(lv_obj_t *screen, const char *path)
+{
+    lv_draw_buf_t *snap = lv_snapshot_take(screen, LV_COLOR_FORMAT_ARGB8888);
     if (!snap) {
         fprintf(stderr, "snapshot failed\n");
         return -1;
@@ -215,10 +268,11 @@ int main(int argc, char **argv)
     const char *shot_path = nullptr;
     const char *settings_path = "sim_settings.ini";
     const char *log_path = nullptr;   /* default: dash_sim.log next to the executable */
-    bool log_debug = false;
+    bool log_debug = true;   /* the simulator is a debugging tool; --quiet drops the debug lines */
     uint32_t shot_after_ms = 1500, exit_after_ms = 0;
     int page = 0;
-    bool offline = false;
+    bool offline = false, panel = true;
+    sim_ctl_t ctl = {};
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
     int edit_row = -1, edit_col = 0;
     bool show_popup = false, show_settings = false, swipe_test = false;
@@ -233,6 +287,13 @@ int main(int argc, char **argv)
             show_settings = true;
         } else if (!strcmp(argv[i], "--offline")) {
             offline = true;
+        } else if (!strcmp(argv[i], "--no-panel")) {
+            panel = false;
+        } else if (!strcmp(argv[i], "--weather-mock") && i + 1 < argc) {
+            ctl.mock = true;
+            ctl.preset = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--weather-place") && i + 1 < argc) {
+            ctl.place = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--offline-after") && i + 1 < argc) {
             offline_after_ms = (uint32_t)atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--weather-max-age") && i + 1 < argc) {
@@ -248,6 +309,8 @@ int main(int argc, char **argv)
             log_path = argv[++i];
         } else if (!strcmp(argv[i], "--debug")) {
             log_debug = true;
+        } else if (!strcmp(argv[i], "--quiet")) {
+            log_debug = false;
         } else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) {
             shot_path = argv[++i];
         } else if (!strcmp(argv[i], "--shot-after") && i + 1 < argc) {
@@ -257,6 +320,7 @@ int main(int argc, char **argv)
         } else {
             printf("Usage: %s [--page 0..3] [--popup] [--settings] [--settings-file path]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
+                   "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
                    "          [--weather-edit row col] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
@@ -333,6 +397,13 @@ int main(int argc, char **argv)
         return 1;
     }
     hal_sim_http_set_offline(offline);
+    ctl.offline = offline;
+    if (!sim_place(ctl.place) || (ctl.mock && !weather_preset(ctl.preset))) {
+        fprintf(stderr, "--weather-place wants 0..%d, --weather-mock 0..%d\n",
+                sim_place_count() - 1, weather_preset_count() - 1);
+        return 1;
+    }
+    apply_ctl(&ctl, &sched, weather_job, &weather, &store);
     if (offline) {
         LOG_I("offline: every HTTP request fails");
     }
@@ -344,6 +415,10 @@ int main(int argc, char **argv)
     lv_sdl_window_set_title(disp, "Smart Dashboard Simulator");
     lv_sdl_mouse_create();
     SDL_AddEventWatch(event_watch, nullptr);
+    lv_display_t *panel_disp = panel ? sim_panel_create(&ctl) : nullptr;
+    if (panel && !panel_disp) {
+        LOG_W("cannot open the controls window");
+    }
 
     shell_init(lv_screen_active(), &settings, &store);
     shell_show_page(page);
@@ -358,13 +433,24 @@ int main(int argc, char **argv)
     }
 
     int shot_done = 0;
-    uint32_t next_ui_tick = 0;
+    uint32_t next_ui_tick = 0, next_mock = weather_max_age_ms / 2;
 
     while (!g_quit) {
         uint32_t now = SDL_GetTicks();
 
         if (offline_after_ms && now >= offline_after_ms) {
-            hal_sim_http_set_offline(true);
+            ctl.offline = true;
+            offline_after_ms = 0;
+            ctl.changed = true;
+            sim_panel_sync();
+        }
+        if (ctl.changed) {
+            ctl.changed = false;
+            apply_ctl(&ctl, &sched, weather_job, &weather, &store);
+            next_mock = now + weather_max_age_ms / 2;
+        } else if (ctl.mock && (int32_t)(now - next_mock) >= 0) {
+            publish_mock(&store, ctl.preset);   /* keep the mock record fresh like a fetch would */
+            next_mock = now + weather_max_age_ms / 2;
         }
         sched_step(&sched, sim_now());
         if ((int32_t)(now - next_ui_tick) >= 0) {   /* the UI polls the store about 4 times a second */
@@ -384,7 +470,13 @@ int main(int argc, char **argv)
 
         if (shot_path && !shot_done && now >= shot_after_ms) {
             lv_refr_now(nullptr);
-            save_screenshot(shot_path);
+            save_screenshot(lv_screen_active(), shot_path);
+            if (panel_disp) {   /* the controls window goes next to it as <file>.panel.bmp */
+                char panel_path[600];
+                snprintf(panel_path, sizeof panel_path, "%s.panel.bmp", shot_path);
+                lv_refr_now(panel_disp);
+                save_screenshot(lv_display_get_screen_active(panel_disp), panel_path);
+            }
             shot_done = 1;
             if (!exit_after_ms) {
                 g_quit = 1;

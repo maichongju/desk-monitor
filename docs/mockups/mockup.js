@@ -64,7 +64,7 @@ function org(cx,cy){return 'style="transform-origin:'+cx+'px '+cy+'px"'}
 
 var A={
  cloud:function(t,cls,dx,dy,s){var c={l:['#E1E7F5','#A4AFCB'],m:['#B5BFD8','#7F8AA8'],d:['#8D98B6','#657090']}[t];
-  return '<g class="'+cls+'"><g transform="'+T(dx,dy,s)+'"><path transform="translate(14 -6) scale(.7)" fill="'+c[1]+'" d="'+CP+'"/><path fill="'+c[0]+'" d="'+CP+'"/></g></g>'},
+  return '<g><g transform="'+T(dx,dy,s)+'"><path transform="translate(14 -6) scale(.7)" fill="'+c[1]+'" d="'+CP+'"/><path fill="'+c[0]+'" d="'+CP+'"/></g></g>'},
  sun:function(cx,cy,r,rl){return rays(cx,cy,r,rl,3.2,'#F2B84B')+'<g class="pulse" '+org(cx,cy)+'><circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="#F2B84B"/><circle cx="'+cx+'" cy="'+cy+'" r="'+(r*.6)+'" fill="#F8CF7A"/></g>'},
  moon:function(tx,ty,s){return '<g transform="'+T(tx,ty,s)+'"><path fill="#DCE2F5" d="'+MOON+'"/><circle cx="36" cy="26" r="2.6" fill="#C3CBE6"/><circle cx="42" cy="36" r="1.8" fill="#C3CBE6"/></g>'},
  star:function(x,y,r,c){return '<circle class="twk '+c+'" cx="'+x+'" cy="'+y+'" r="'+r+'" fill="#E9ECF5"/>'},

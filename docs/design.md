@@ -345,15 +345,15 @@ Open-Meteo free tier: 600 calls per minute, 10,000 per day; non-commercial, no u
 
 ### Weather glyphs
 
-Open-Meteo reports a WMO weather code plus an is-day flag. The firmware maps them to 11 glyphs. Only the large glyph on a page animates; hourly and daily glyphs are static. Animations use a few moving parts (rotate, move, fade), not frames.
+Open-Meteo reports a WMO weather code plus an is-day flag. The firmware maps them to 11 glyphs. Only the large glyph on a page animates; hourly and daily glyphs are static. Animations use a few moving parts (rotate, move, fade), not frames. Clouds never move; only the sun, stars, fog lines, drops, flakes and lightning do.
 
 | Glyph | WMO codes | Animation |
 | --- | --- | --- |
 | Clear day | 0, 1 (day) | slow ray rotation, core breathes |
 | Clear night | 0, 1 (night) | stars twinkle |
-| Partly cloudy day | 2 (day) | sun rays, cloud drifts |
-| Partly cloudy night | 2 (night) | star twinkle, cloud drifts |
-| Overcast | 3 | cloud drifts |
+| Partly cloudy day | 2 (day) | sun rays turn, core breathes (cloud still) |
+| Partly cloudy night | 2 (night) | star twinkle (cloud still) |
+| Overcast | 3 | none, static |
 | Fog | 45, 48 | fog lines drift |
 | Drizzle | 51, 53, 55 | small drops fall |
 | Rain, showers | 61, 63, 65, 80, 81, 82 | drops fall |

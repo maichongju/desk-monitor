@@ -195,6 +195,8 @@ void glyph_set(lv_obj_t *box, weather_glyph_t id, bool animate)
         }
         s->part = &art->parts[i];
         lv_image_set_src(s->obj, s->part->img);
+        lv_obj_set_style_image_recolor(s->obj, lv_color_hex(s->part->tint), 0);
+        lv_obj_set_style_image_recolor_opa(s->obj, s->part->tint ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_pos(s->obj, s->part->x, s->part->y);
         lv_image_set_pivot(s->obj, s->part->pivot_x, s->part->pivot_y);
         lv_obj_set_hidden(s->obj, false);

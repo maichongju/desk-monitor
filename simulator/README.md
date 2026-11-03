@@ -38,7 +38,18 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. The sun icon opens the brightness popup, the gear opens Settings (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather is the first real page: it fetches live Open-Meteo data for Toronto over HTTPS (libcurl, using the Windows certificate store) every 20 minutes. Long-press the lower left zone to edit its blocks with the slot picker. The other pages are stubs: each shows its icon, its name and the state of its data record. Only Home (clock) and System (fake telemetry) have a provider, so Stocks stays on Loading.
+Swipe left and right (drag with the mouse) to change page. The sun icon opens the brightness popup, the gear opens Settings (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather is the first real page: it fetches live Open-Meteo data for Toronto over HTTPS (libcurl, using the Windows certificate store) every 20 minutes. Long-press the lower left zone to edit its blocks with the slot picker. The other pages are stubs: each shows its icon, its name and the state of its data record. The controls window is described below. Only Home (clock) and System (fake telemetry) have a provider, so Stocks stays on Loading.
+
+### Controls window
+
+A second window, "Simulator controls", opens next to the dashboard and is for testing only; the dashboard window stays exactly what the device would show. Closing the controls window leaves the dashboard running; closing the dashboard window quits. The weather section has:
+
+- **Data source**: Live fetches Open-Meteo for the chosen place. Mock publishes a canned record and turns the fetch off.
+- **Live place**: Toronto (default), Taipei, Tokyo, London, Sydney, Reykjavik, Tromso, Singapore, Dubai, Honolulu. Changing it fetches at once.
+- **Mock preset**: one per glyph, extras at and just below their thresholds, all extras, missing values, an unknown weather code, a very long city name, and extreme temperatures. The record is republished at half the freshness limit so it stays fresh.
+- **Network offline**: every HTTP request fails (live source only).
+
+New controls for other data (System, Stocks, time) go in the same window as their providers appear. The presets live in `weather_presets.c`; add a function and a table row for a new one.
 
 ## Command-line options
 
@@ -50,8 +61,12 @@ Swipe left and right (drag with the mouse) to change page. The sun icon opens th
 | `--swipe-test` | Drag left and right with synthetic mouse events and check the page followed; prints PASS or FAIL and exits 0 or 1 |
 | `--settings-file path` | Settings file to use (default `sim_settings.ini`) |
 | `--log-file path` | Log file (default `dash_sim.log` next to the exe, rewritten each run); logs also go to the console |
-| `--debug` | Include debug-level log lines |
-| `--screenshot file.bmp [--shot-after ms]` | Save a 32-bit BMP of the UI after `ms` (default 1500) and exit |
+| `--debug` | Include debug-level log lines (the default) |
+| `--quiet` | Leave out debug-level log lines |
+| `--no-panel` | Do not open the controls window |
+| `--weather-mock n` | Start with mock preset `n` (0 = first in the dropdown) |
+| `--weather-place n` | Start with live place `n` (0 = Toronto) |
+| `--screenshot file.bmp [--shot-after ms]` | Save a 32-bit BMP of the UI after `ms` (default 1500) and exit; the controls window goes to `file.bmp.panel.bmp` |
 | `--exit-after ms` | Quit after `ms` |
 | `--offline` | Every HTTP request fails at once (loading, then the offline state) |
 | `--offline-after ms` | Go offline `ms` after start (with a short `--weather-max-age` this shows the stale state) |

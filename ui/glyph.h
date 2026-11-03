@@ -1,5 +1,5 @@
-/* Weather glyph widgets. The large one is built from layers that move (clouds drift, drops fall, rays
- * turn); the small ones are single static images. Only the "ui" task may call these. */
+/* Weather glyph widgets. The large one is built from layers that move (drops fall, rays turn, fog
+ * lines drift; clouds stay still); the small ones are single static images. Only the "ui" task may call these. */
 #ifndef GLYPH_H
 #define GLYPH_H
 

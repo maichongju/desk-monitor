@@ -30,6 +30,7 @@ typedef struct {
     uint16_t              delay_ms;
     int16_t               pivot_x, pivot_y;    /* inside the image, for spin and pulse */
     int16_t               amplitude;           /* px, for drift, fall and snow */
+    uint32_t              tint;                /* 0xRRGGBB for an A8 mask, 0 for a coloured image */
 } glyph_part_t;
 
 typedef struct {
