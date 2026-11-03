@@ -6,6 +6,7 @@
 #include "city_search.h"
 #include "lvgl.h"
 #include "settings.h"
+#include "wifi.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,6 +27,14 @@ void settings_page_set_search(city_search_t *search);
 /* Opens the city search with `typed` entered and its search started (screenshots and tests). Needs a search
  * from settings_page_set_search(). */
 void settings_page_open_city(const char *typed);
+
+/* Gives the Wi-Fi category its connection (core/wifi.h). Without it (nullptr, the default) the category stays empty.
+ * The host calls wifi_poll() itself. `wifi` must outlive the UI. */
+void settings_page_set_wifi(wifi_t *wifi);
+
+/* Opens the Wi-Fi password screen for the listed network `ssid`, or the hidden-network screen when `ssid` is nullptr
+ * or empty (screenshots and tests). Needs a connection from settings_page_set_wifi(). */
+void settings_page_open_wifi(const char *ssid);
 
 /* Select a category by index (screenshots and tests); out of range is ignored. */
 void settings_page_select(int category);

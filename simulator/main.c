@@ -29,6 +29,8 @@
 #include "weather_fetch.h"
 #include "weather_page.h"
 #include "weather_presets.h"
+#include "wifi.h"
+#include "wifi_sim.h"
 
 constexpr int SIM_W = 1280;
 constexpr int SIM_H = 452;
@@ -417,9 +419,10 @@ int main(int argc, char **argv)
     const char *stocks_add_text = nullptr;
     bool show_popup = false, show_settings = false, swipe_test = false;
     int settings_cat = -1;
-    const char *settings_picker = nullptr, *settings_city = nullptr;
+    const char *settings_picker = nullptr, *settings_city = nullptr, *settings_wifi = nullptr;
+    bool wifi_off = false, wifi_other = false;
     swipe_test_t swipe = {.result = -1};
-    tap_t taps[8];
+    tap_t taps[16];
     int tap_count = 0;
 
     for (int i = 1; i < argc; i++) {
@@ -438,10 +441,18 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--settings-city") && i + 1 < argc) {
             show_settings = true;
             settings_city = argv[++i];
-        } else if (!strcmp(argv[i], "--tap") && i + 3 < argc && tap_count < 8) {
+        } else if (!strcmp(argv[i], "--settings-wifi-join") && i + 1 < argc) {   /* the password screen of a listed network */
+            show_settings = true;
+            settings_wifi = argv[++i];
+        } else if (!strcmp(argv[i], "--settings-wifi-other")) {   /* the hidden-network screen */
+            show_settings = true;
+            wifi_other = true;
+        } else if (!strcmp(argv[i], "--wifi-off")) {   /* the fake radio starts without a connection */
+            wifi_off = true;
+        } else if (!strcmp(argv[i], "--tap") && i + 3 < argc && tap_count < 16) {
             taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 80};
             i += 3;
-        } else if (!strcmp(argv[i], "--longtap") && i + 3 < argc && tap_count < 8) {
+        } else if (!strcmp(argv[i], "--longtap") && i + 3 < argc && tap_count < 16) {
             taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 900};
             i += 3;
         } else if (!strcmp(argv[i], "--offline")) {
@@ -490,6 +501,7 @@ int main(int argc, char **argv)
             exit_after_ms = (uint32_t)atoi(argv[++i]);
         } else {
             printf("Usage: %s [--page 0..3] [--popup] [--settings] [--settings-file path]\n"
+                   "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
                    "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--stocks-edit] [--stocks-add [text]] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
@@ -622,6 +634,10 @@ int main(int argc, char **argv)
     static city_search_t city;
     city_search_init(&city, hal_sim_http(), hal_sim_worker_runner());   /* a thread, so typing and drawing go on while it waits */
     settings_page_set_search(&city);
+    static wifi_t wifi;
+    wifi_init(&wifi, hal_sim_wifi(hal_sim_clock(), !wifi_off), &kv.kv);
+    (void)wifi_restore(&wifi);
+    settings_page_set_wifi(&wifi);
     static stock_search_t stock_find;
     stock_search_init(&stock_find, hal_sim_http(), hal_sim_worker_runner());
     stocks_page_set_search(&stock_find);
@@ -648,13 +664,16 @@ int main(int argc, char **argv)
         if (settings_city) {
             settings_page_open_city(settings_city);
         }
+        if (settings_wifi || wifi_other) {
+            settings_page_open_wifi(settings_wifi);
+        }
     }
     if (edit_row >= 0) {
         weather_page_edit(true, edit_row, edit_col);
     }
 
     int shot_done = 0;
-    uint32_t next_ui_tick = 0, next_mock = weather_max_age_ms / 2;
+    uint32_t next_ui_tick = 0, next_wifi_poll = 0, next_mock = weather_max_age_ms / 2;
 
     while (!g_quit) {
         uint32_t now = SDL_GetTicks();
@@ -679,6 +698,10 @@ int main(int argc, char **argv)
             next_ui_tick = now + 250;
         }
         settings_tick(&settings, now);
+        if ((int32_t)(now - next_wifi_poll) >= 0) {
+            wifi_poll(&wifi);
+            next_wifi_poll = now + 100;
+        }
         tap_step(taps, tap_count, now);
         if (swipe_test) {
             swipe_test_step(&swipe, now);

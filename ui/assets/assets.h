@@ -35,6 +35,10 @@ typedef enum : uint8_t {
     ICON_SHIFT,
     ICON_GEAR,
     ICON_PLUS,
+    ICON_RELOAD,
+    ICON_LOCK,
+    ICON_EYE,
+    ICON_EYEX,
     ICON_COUNT
 } icon_t;
 
@@ -123,6 +127,18 @@ extern const lv_image_dsc_t icon_gear_26;
 extern const lv_image_dsc_t icon_plus_20;
 extern const lv_image_dsc_t icon_plus_24;
 extern const lv_image_dsc_t icon_plus_26;
+extern const lv_image_dsc_t icon_reload_20;
+extern const lv_image_dsc_t icon_reload_24;
+extern const lv_image_dsc_t icon_reload_26;
+extern const lv_image_dsc_t icon_lock_20;
+extern const lv_image_dsc_t icon_lock_24;
+extern const lv_image_dsc_t icon_lock_26;
+extern const lv_image_dsc_t icon_eye_20;
+extern const lv_image_dsc_t icon_eye_24;
+extern const lv_image_dsc_t icon_eye_26;
+extern const lv_image_dsc_t icon_eyex_20;
+extern const lv_image_dsc_t icon_eyex_24;
+extern const lv_image_dsc_t icon_eyex_26;
 extern const lv_image_dsc_t glyph_clear_day_0;
 extern const lv_image_dsc_t glyph_clear_day_1;
 extern const lv_image_dsc_t glyph_clear_day_hour;

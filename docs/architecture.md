@@ -147,7 +147,7 @@ Small interfaces, one implementation each for ESP and the simulator:
 | `hal_time` | SNTP and RTC | system clock |
 | `hal_log_sink` | `esp_log` | console and `dash_sim.log` |
 | `hal_clock`, `hal_lock`, `hal_runner` (scheduler and store) | `esp_timer`, FreeRTOS mutex, `xTaskCreate` | host monotonic clock, no lock, no tasks (main loop calls `sched_step`) |
-| `hal_wifi` | esp_hosted / esp_wifi_remote | always "connected" with a fake scan list |
+| `hal_wifi` (`hal.h`: scan, connect, disconnect, status, all polled) | esp_hosted / esp_wifi_remote | fake radio: six networks, connected to Home-WiFi at start; a secured network takes any password of 8 to 63 characters |
 | `hal_display`, `hal_touch` | MIPI-DSI and AXS15260D, I2C touch | SDL window and mouse |
 
 The simulator can also replay recorded JSON replies (Open-Meteo, Yahoo) and inject faults (timeout, 429, bad JSON, missing fields) to drive the loading, stale and offline states without the network. This is how the state matrix in design.md section 5 gets tested.

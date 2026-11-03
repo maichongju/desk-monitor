@@ -8,6 +8,8 @@
 #include "clockfmt.h"
 #include "place.h"
 #include "theme.h"
+#include "wifi_page.h"
+#include "wifi_screen.h"
 
 /* Geometry for the 1280x452 screen, below the 40 px top bar (docs/mockups/settings.html). */
 #define AREA_W      1280
@@ -575,7 +577,7 @@ static void page_about(lv_obj_t *pane)
     value_row(pane, "Weather data", "Open-Meteo.com, CC BY 4.0");
 }
 
-/* Categories whose controls need parts that do not exist yet (Wi-Fi, pages, assets). */
+/* Categories whose controls need parts that do not exist yet (pages, assets, and Wi-Fi without a radio). */
 static void page_empty(lv_obj_t *pane, cat_t c)
 {
     title(pane, CATS[c].name);
@@ -587,7 +589,17 @@ static void build_pane(void)
 {
     sp.bright_slider = sp.bright_pct = NULL;
     lv_obj_clean(sp.pane);
+    if (sp.cat != CAT_WIFI) {
+        wifi_page_leave();
+    }
     switch (sp.cat) {
+    case CAT_WIFI:
+        if (wifi_page_ready()) {
+            wifi_page_build(sp.pane);
+        } else {
+            page_empty(sp.pane, sp.cat);
+        }
+        break;
     case CAT_DISPLAY: page_display(sp.pane); break;
     case CAT_TIME:    page_time(sp.pane); break;
     case CAT_UNITS:   page_units(sp.pane); break;
@@ -688,7 +700,8 @@ static void build_list(void)
     }
 }
 
-/* The city search covers the whole area, so the list and the pane step aside while it is open. */
+/* The city search and the Wi-Fi password screen cover the whole area, so the list and the pane step aside while
+ * one is open. */
 static void city_visibility(bool open)
 {
     lv_obj_set_hidden(sp.list, open);
@@ -725,6 +738,7 @@ lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings)
 
     build_picker();
     city_screen_build(sp.root, settings, city_visibility);
+    wifi_screen_build(sp.root, nullptr, city_visibility);
     settings_subscribe(settings, on_setting, NULL);
     settings_page_select(CAT_DISPLAY);
     return sp.root;
@@ -757,9 +771,30 @@ void settings_page_open_city(const char *typed)
     }
 }
 
+void settings_page_set_wifi(wifi_t *wifi)
+{
+    wifi_page_set_wifi(wifi);
+    if (sp.cat == CAT_WIFI && sp.pane != nullptr) {
+        request_rebuild();
+    }
+}
+
+void settings_page_open_wifi(const char *ssid)
+{
+    if (wifi_page_ready()) {
+        settings_page_select(CAT_WIFI);
+        if (ssid != nullptr && ssid[0] != '\0') {
+            wifi_screen_open(ssid);
+        } else {
+            wifi_screen_open_other();
+        }
+    }
+}
+
 void settings_page_open(void)
 {
     city_screen_close();
+    wifi_screen_close();
     sp.pick_key = NULL;
     picker_show(false);
     settings_page_select(CAT_DISPLAY);

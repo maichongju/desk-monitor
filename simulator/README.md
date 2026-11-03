@@ -58,6 +58,9 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 | `--page 0..3` | Start on that page (Home, System, Stocks, Weather) |
 | `--popup` | Start with the brightness popup open |
 | `--settings` | Start in Settings |
+| `--settings-wifi-join ssid` | Open the Wi-Fi password screen for a listed network (screenshots) |
+| `--settings-wifi-other` | Open the Wi-Fi "Join other" screen for a hidden network (screenshots; the fake radio accepts the name `MyHiddenNet`) |
+| `--wifi-off` | The fake radio starts without a connection (it starts connected to Home-WiFi otherwise) |
 | `--settings-city text` | Open Settings > Time & place > City search with `text` typed and its live search started (screenshots) |
 | `--tap ms x y` | A short touch at that time and window position, up to 8 times, to check a flow without a mouse (for example open the City row, type on the keyboard, pick a chip) |
 | `--longtap ms x y` | Like `--tap`, held for 0.9 s: a long press (for example a Stocks row, to enter edit mode) |

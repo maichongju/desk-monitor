@@ -28,6 +28,10 @@ const lv_image_dsc_t *const icons_20[ICON_COUNT] = {
     [ICON_SHIFT] = &icon_shift_20,
     [ICON_GEAR] = &icon_gear_20,
     [ICON_PLUS] = &icon_plus_20,
+    [ICON_RELOAD] = &icon_reload_20,
+    [ICON_LOCK] = &icon_lock_20,
+    [ICON_EYE] = &icon_eye_20,
+    [ICON_EYEX] = &icon_eyex_20,
 };
 
 const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
@@ -57,6 +61,10 @@ const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
     [ICON_SHIFT] = &icon_shift_24,
     [ICON_GEAR] = &icon_gear_24,
     [ICON_PLUS] = &icon_plus_24,
+    [ICON_RELOAD] = &icon_reload_24,
+    [ICON_LOCK] = &icon_lock_24,
+    [ICON_EYE] = &icon_eye_24,
+    [ICON_EYEX] = &icon_eyex_24,
 };
 
 const lv_image_dsc_t *const icons_26[ICON_COUNT] = {
@@ -86,4 +94,8 @@ const lv_image_dsc_t *const icons_26[ICON_COUNT] = {
     [ICON_SHIFT] = &icon_shift_26,
     [ICON_GEAR] = &icon_gear_26,
     [ICON_PLUS] = &icon_plus_26,
+    [ICON_RELOAD] = &icon_reload_26,
+    [ICON_LOCK] = &icon_lock_26,
+    [ICON_EYE] = &icon_eye_26,
+    [ICON_EYEX] = &icon_eyex_26,
 };

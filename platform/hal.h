@@ -108,6 +108,51 @@ typedef struct hal_http {
     hal_http_result_t (*get)(void *ctx, const hal_http_req_t *req, hal_http_sink_t sink, void *user);
 } hal_http_t;
 
+/* Wi-Fi station. Nothing blocks: a scan and a join are started, then the caller polls. On the board this
+ * wraps esp_wifi_remote (the radio is the C5 behind esp_hosted); the simulator has a fake radio. The
+ * password is handed over for the join only; the caller decides what to keep. */
+#define HAL_WIFI_SSID_MAX 32
+#define HAL_WIFI_PASS_MAX 63
+#define HAL_WIFI_SCAN_MAX 24
+#define HAL_WIFI_IP_MAX   16   /* "255.255.255.255" and the terminator */
+
+typedef struct {
+    char    ssid[HAL_WIFI_SSID_MAX + 1];   /* UTF-8, never empty in a scan result */
+    int8_t  rssi;                          /* dBm, about -30 (strong) to -90 (weak) */
+    uint8_t channel;                       /* 1..14 is the 2.4 GHz band, 32 and up is 5 GHz */
+    bool    secured;                       /* needs a password */
+} hal_wifi_ap_t;
+
+typedef enum {
+    HAL_WIFI_DISCONNECTED = 0,
+    HAL_WIFI_CONNECTING,
+    HAL_WIFI_CONNECTED,
+    HAL_WIFI_FAILED_AUTH,        /* the last join was refused: wrong password */
+    HAL_WIFI_FAILED_NOT_FOUND    /* the last join found no such network */
+} hal_wifi_state_t;
+
+typedef struct {
+    hal_wifi_state_t state;
+    char             ssid[HAL_WIFI_SSID_MAX + 1];   /* the network joined or being joined */
+    int8_t           rssi;                          /* only while connected */
+    uint8_t          channel;
+    char             ip[HAL_WIFI_IP_MAX];           /* only while connected */
+} hal_wifi_status_t;
+
+typedef struct hal_wifi {
+    void *ctx;
+    /* Starts a scan. False when one is already running. */
+    bool (*scan_start)(void *ctx);
+    /* When a scan has finished: copies up to `max` access points out (one per network name and band, in no
+     * particular order), sets `*count`, and returns true once; false while it still runs or none was started. */
+    bool (*scan_take)(void *ctx, hal_wifi_ap_t *out, size_t max, size_t *count);
+    /* Starts joining `ssid` (a hidden network too). `password` is nullptr or "" for an open network. Any
+     * connection in progress or up is dropped first. False when the arguments are unusable. */
+    bool (*connect)(void *ctx, const char *ssid, const char *password);
+    void (*disconnect)(void *ctx);
+    void (*status)(void *ctx, hal_wifi_status_t *out);
+} hal_wifi_t;
+
 #ifdef __cplusplus
 }
 #endif

@@ -703,6 +703,114 @@ const lv_image_dsc_t icon_plus_26 = {
     .data = icon_plus_26_map,
 };
 
+alignas(4) static const uint8_t icon_reload_20_map[] = {
+#embed "icon_reload_20.bin"
+};
+const lv_image_dsc_t icon_reload_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_reload_20_map,
+};
+
+alignas(4) static const uint8_t icon_reload_24_map[] = {
+#embed "icon_reload_24.bin"
+};
+const lv_image_dsc_t icon_reload_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_reload_24_map,
+};
+
+alignas(4) static const uint8_t icon_reload_26_map[] = {
+#embed "icon_reload_26.bin"
+};
+const lv_image_dsc_t icon_reload_26 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
+    .data_size = 676,
+    .data = icon_reload_26_map,
+};
+
+alignas(4) static const uint8_t icon_lock_20_map[] = {
+#embed "icon_lock_20.bin"
+};
+const lv_image_dsc_t icon_lock_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_lock_20_map,
+};
+
+alignas(4) static const uint8_t icon_lock_24_map[] = {
+#embed "icon_lock_24.bin"
+};
+const lv_image_dsc_t icon_lock_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_lock_24_map,
+};
+
+alignas(4) static const uint8_t icon_lock_26_map[] = {
+#embed "icon_lock_26.bin"
+};
+const lv_image_dsc_t icon_lock_26 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
+    .data_size = 676,
+    .data = icon_lock_26_map,
+};
+
+alignas(4) static const uint8_t icon_eye_20_map[] = {
+#embed "icon_eye_20.bin"
+};
+const lv_image_dsc_t icon_eye_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_eye_20_map,
+};
+
+alignas(4) static const uint8_t icon_eye_24_map[] = {
+#embed "icon_eye_24.bin"
+};
+const lv_image_dsc_t icon_eye_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_eye_24_map,
+};
+
+alignas(4) static const uint8_t icon_eye_26_map[] = {
+#embed "icon_eye_26.bin"
+};
+const lv_image_dsc_t icon_eye_26 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
+    .data_size = 676,
+    .data = icon_eye_26_map,
+};
+
+alignas(4) static const uint8_t icon_eyex_20_map[] = {
+#embed "icon_eyex_20.bin"
+};
+const lv_image_dsc_t icon_eyex_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_eyex_20_map,
+};
+
+alignas(4) static const uint8_t icon_eyex_24_map[] = {
+#embed "icon_eyex_24.bin"
+};
+const lv_image_dsc_t icon_eyex_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_eyex_24_map,
+};
+
+alignas(4) static const uint8_t icon_eyex_26_map[] = {
+#embed "icon_eyex_26.bin"
+};
+const lv_image_dsc_t icon_eyex_26 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
+    .data_size = 676,
+    .data = icon_eyex_26_map,
+};
+
 alignas(4) static const uint8_t glyph_clear_day_0_map[] = {
 #embed "glyph_clear_day_0.bin"
 };
