@@ -23,6 +23,14 @@ static const key_def_t keys[] = {
     KEY("wx.row0",     wx_row0,     0, 0xFFFF, 0x0201),
     KEY("wx.row1",     wx_row1,     0, 0xFFFF, 0x0654),
     KEY("wx.row2",     wx_row2,     0, 0xFFFF, 0x0000),
+    /* Stored only for now: the display schedule and bedside screen arrive with M7. */
+    KEY("disp.autooff", auto_off,   0, 1, 1),
+    KEY("disp.off_from", off_from,  0, 1439, 0),
+    KEY("disp.off_to", off_to,      0, 1439, 360),
+    KEY("home.wxbg",   wx_bg,       0, 1, 1),
+    KEY("home.bed",    bed_on,      0, 1, 1),
+    KEY("home.bed_from", bed_from,  0, 1439, 1380),
+    KEY("home.bed_to", bed_to,      0, 1439, 420),
 };
 #define KEY_COUNT ((int)(sizeof keys / sizeof keys[0]))
 

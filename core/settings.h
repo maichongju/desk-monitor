@@ -27,6 +27,11 @@ typedef struct {
     int32_t wind_unit;    /* wind_unit_t */
     int32_t home_layout;  /* home_layout_t */
     int32_t wx_row0, wx_row1, wx_row2;   /* weather blocks, one word per row (weather_layout.h) */
+    int32_t auto_off;     /* 0/1: screen off between off_from and off_to every day */
+    int32_t off_from, off_to;       /* minutes after midnight, 0..1439 */
+    int32_t wx_bg;        /* 0/1: Home background follows the weather */
+    int32_t bed_on;       /* 0/1: bedside screen between bed_from and bed_to */
+    int32_t bed_from, bed_to;       /* minutes after midnight, 0..1439 */
 } settings_values_t;
 
 typedef enum {

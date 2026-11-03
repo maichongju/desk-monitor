@@ -6,6 +6,7 @@
 #include "clockfmt.h"
 #include "pages.h"
 #include "records.h"
+#include "settings_page.h"
 #include "theme.h"
 
 /* Geometry for the 1280x452 landscape screen (design.md, top bar). */
@@ -13,14 +14,13 @@
 #define SCR_H         452
 #define BAR_H         40
 #define TAP           48          /* icon tap area, at least 48 px */
-#define DOT_D         12
-#define DOT_GAP       14
+#define DOT_D         7           /* mockup.css .dots */
+#define DOT_GAP       8
+#define DOT_ACTIVE_W  22          /* the current page is a wider pill */
+#define BAR_PAD       36
 #define POPUP_W       440
 #define POPUP_H       64
 #define POPUP_HIDE_MS 3000
-#define ROW_H         64
-
-static const char *TIME_FMT_NAMES[] = {"Auto", "24 h", "12 h"};
 
 static struct {
     settings_t *settings;
@@ -31,7 +31,7 @@ static struct {
     lv_obj_t   *dots_box;
     lv_obj_t   *back_btn, *title, *clock, *sun_btn, *gear_btn, *gear_dot;
     lv_obj_t   *popup, *slider, *pct;
-    lv_obj_t   *settings_screen, *fmt_value;
+    lv_obj_t   *settings_screen;
     lv_obj_t   *dim;
     lv_timer_t *popup_timer;
     int         hour, minute;       /* -1 until the first time record */
@@ -137,7 +137,6 @@ static void on_setting(const char *key, void *user)
         lv_label_set_text_fmt(ui.pct, "%d%%", (int)ui.settings->v.brightness);
     } else if (!strcmp(key, "time.fmt")) {
         refresh_clock();
-        lv_label_set_text(ui.fmt_value, TIME_FMT_NAMES[ui.settings->v.time_fmt]);
     }
 }
 
@@ -145,8 +144,13 @@ static void on_setting(const char *key, void *user)
 
 static void update_dots(void)
 {
+    int x = 0;
     for (int i = 0; i < SHELL_PAGE_COUNT; i++) {
-        lv_obj_set_style_bg_color(ui.dots[i], i == ui.page ? COL_TEXT : COL_TRACK, 0);
+        int w = i == ui.page ? DOT_ACTIVE_W : DOT_D;
+        lv_obj_set_size(ui.dots[i], w, DOT_D);
+        lv_obj_set_x(ui.dots[i], x);
+        lv_obj_set_style_bg_color(ui.dots[i], i == ui.page ? COL_TEXT : COL_FAINT, 0);
+        x += w + DOT_GAP;
     }
 }
 
@@ -172,7 +176,7 @@ void shell_show_page(int index)
     update_dots();
 }
 
-/* ---- settings screen (placeholder with one real row: time format) ---- */
+/* ---- settings screen (settings_page.c) ---- */
 
 static void set_bar_mode(bool in_settings)
 {
@@ -192,6 +196,7 @@ static void set_bar_mode(bool in_settings)
 void shell_show_settings(bool on)
 {
     if (on) {
+        settings_page_open();
         lv_obj_set_hidden(ui.settings_screen, false);
     } else {
         lv_obj_set_hidden(ui.settings_screen, true);
@@ -212,13 +217,6 @@ static void back_clicked(lv_event_t *e)
     shell_show_settings(false);
 }
 
-static void fmt_clicked(lv_event_t *e)
-{
-    (void)e;
-    int next = (ui.settings->v.time_fmt + 1) % 3;
-    settings_set(ui.settings, "time.fmt", next, now_ms());
-}
-
 /* ---- build ---- */
 
 static lv_obj_t *icon_button(lv_obj_t *parent, lv_event_cb_t cb)
@@ -230,6 +228,17 @@ static lv_obj_t *icon_button(lv_obj_t *parent, lv_event_cb_t cb)
     return b;
 }
 
+/* A dim line icon centred in a tap area. */
+static void bar_icon(lv_obj_t *btn, icon_t id, int px)
+{
+    lv_obj_t *img = lv_image_create(btn);
+    lv_image_set_src(img, px == 24 ? icons_24[id] : icons_20[id]);
+    lv_obj_set_style_image_recolor(img, COL_DIM, 0);
+    lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
+    lv_obj_center(img);
+    lv_obj_set_clickable(img, false);
+}
+
 static void build_bar(lv_obj_t *parent)
 {
     lv_obj_t *bar = plain(parent);
@@ -237,15 +246,14 @@ static void build_bar(lv_obj_t *parent)
     lv_obj_set_pos(bar, 0, 0);
 
     /* Page dots, left. */
-    int dots_w = SHELL_PAGE_COUNT * DOT_D + (SHELL_PAGE_COUNT - 1) * DOT_GAP;
+    int dots_w = DOT_ACTIVE_W + (SHELL_PAGE_COUNT - 1) * (DOT_D + DOT_GAP);
     ui.dots_box = plain(bar);
     lv_obj_set_size(ui.dots_box, dots_w, BAR_H);
-    lv_obj_set_pos(ui.dots_box, 24, 0);
+    lv_obj_set_pos(ui.dots_box, BAR_PAD, 0);
     for (int i = 0; i < SHELL_PAGE_COUNT; i++) {
         ui.dots[i] = plain(ui.dots_box);
-        lv_obj_set_size(ui.dots[i], DOT_D, DOT_D);
-        lv_obj_set_pos(ui.dots[i], i * (DOT_D + DOT_GAP), (BAR_H - DOT_D) / 2);
-        lv_obj_set_style_radius(ui.dots[i], LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_y(ui.dots[i], (BAR_H - DOT_D) / 2);
+        lv_obj_set_style_radius(ui.dots[i], 4, 0);
         lv_obj_set_style_bg_opa(ui.dots[i], LV_OPA_COVER, 0);
     }
 
@@ -262,8 +270,8 @@ static void build_bar(lv_obj_t *parent)
 
     /* Right: gear, then sun. */
     ui.gear_btn = icon_button(bar, gear_clicked);
-    lv_obj_set_pos(ui.gear_btn, SCR_W - 12 - TAP, 0);
-    lv_obj_center(label(ui.gear_btn, FONT_TEXT, COL_TEXT, LV_SYMBOL_SETTINGS));
+    lv_obj_set_pos(ui.gear_btn, SCR_W - BAR_PAD - 20 / 2 - TAP / 2, 0);   /* 20 px icon, right edge on the margin */
+    bar_icon(ui.gear_btn, ICON_GEAR, 20);
     /* Small coral dot: something Settings can explain (stale or missing data). */
     ui.gear_dot = plain(ui.gear_btn);
     lv_obj_set_size(ui.gear_dot, 9, 9);
@@ -275,16 +283,8 @@ static void build_bar(lv_obj_t *parent)
     lv_obj_set_hidden(ui.gear_dot, true);
 
     ui.sun_btn = icon_button(bar, sun_clicked);
-    lv_obj_set_pos(ui.sun_btn, SCR_W - 12 - TAP - TAP - 8, 0);
-    /* Placeholder sun: a ring. The real icon comes with the icon font. */
-    lv_obj_t *sun = plain(ui.sun_btn);
-    lv_obj_set_size(sun, 20, 20);
-    lv_obj_center(sun);
-    lv_obj_set_style_radius(sun, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_border_width(sun, 3, 0);
-    lv_obj_set_style_border_color(sun, COL_TEXT, 0);
-    lv_obj_set_style_border_opa(sun, LV_OPA_COVER, 0);
-    lv_obj_set_clickable(sun, false);
+    lv_obj_set_pos(ui.sun_btn, SCR_W - BAR_PAD - 20 - 30 - 24 / 2 - TAP / 2, 0);   /* 30 px between the icons */
+    bar_icon(ui.sun_btn, ICON_SUNUV, 24);
 
     set_bar_mode(false);
 }
@@ -307,29 +307,7 @@ static void build_pages(lv_obj_t *parent)
 
 static void build_settings(lv_obj_t *parent)
 {
-    ui.settings_screen = plain(parent);
-    lv_obj_set_size(ui.settings_screen, SCR_W, SCR_H - BAR_H);
-    lv_obj_set_pos(ui.settings_screen, 0, BAR_H);
-    lv_obj_set_style_bg_color(ui.settings_screen, COL_BG, 0);
-    lv_obj_set_style_bg_opa(ui.settings_screen, LV_OPA_COVER, 0);
-
-    /* One row: Time format. Tap to cycle Auto, 24 h, 12 h. */
-    lv_obj_t *row = plain(ui.settings_screen);
-    lv_obj_set_size(row, 760, ROW_H);
-    lv_obj_set_pos(row, 40, 16);
-    lv_obj_set_style_bg_color(row, COL_PANEL, 0);
-    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(row, 12, 0);
-    lv_obj_set_clickable(row, true);
-    lv_obj_add_event_cb(row, fmt_clicked, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *name = label(row, FONT_TEXT, COL_TEXT, "Time format");
-    lv_obj_align(name, LV_ALIGN_LEFT_MID, 24, 0);
-    ui.fmt_value = label(row, FONT_LABEL, COL_DIM, TIME_FMT_NAMES[ui.settings->v.time_fmt]);
-    lv_obj_align(ui.fmt_value, LV_ALIGN_RIGHT_MID, -24, 0);
-
-    lv_obj_t *note = label(ui.settings_screen, FONT_LABEL, COL_DIM,
-                           "Placeholder. The real categories come with the settings milestone.");
-    lv_obj_set_pos(note, 40, 16 + ROW_H + 16);
+    ui.settings_screen = settings_page_build(parent, ui.settings);
     lv_obj_set_hidden(ui.settings_screen, true);
 }
 

@@ -35,9 +35,14 @@ int main(void)
     settings_init(&s, &kv.kv);
     assert(s.v.brightness == 80 && s.v.time_fmt == TIME_FMT_AUTO && s.v.home_layout == HOME_DETAIL);
 
+    assert(s.v.auto_off == 1 && s.v.off_from == 0 && s.v.off_to == 360);
+    assert(s.v.wx_bg == 1 && s.v.bed_on == 1 && s.v.bed_from == 23 * 60 && s.v.bed_to == 7 * 60);
+
     /* Validation: bad values and unknown keys change nothing. */
     assert(settings_set(&s, "disp.bright", 101, 0) == SET_BAD_VALUE);
     assert(settings_set(&s, "disp.bright", 4, 0) == SET_BAD_VALUE);
+    assert(settings_set(&s, "disp.off_from", 1440, 0) == SET_BAD_VALUE);
+    assert(settings_set(&s, "home.bed", 2, 0) == SET_BAD_VALUE);
     assert(settings_set(&s, "nope", 1, 0) == SET_UNKNOWN_KEY);
     assert(settings_set(&s, NULL, 1, 0) == SET_UNKNOWN_KEY);
     assert(s.v.brightness == 80 && !s.dirty);

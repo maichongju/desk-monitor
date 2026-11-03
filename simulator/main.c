@@ -17,6 +17,7 @@
 #include "records.h"
 #include "scheduler.h"
 #include "settings.h"
+#include "settings_page.h"
 #include "shell.h"
 #include "sim_panel.h"
 #include "store.h"
@@ -276,6 +277,8 @@ int main(int argc, char **argv)
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
     int edit_row = -1, edit_col = 0;
     bool show_popup = false, show_settings = false, swipe_test = false;
+    int settings_cat = -1;
+    const char *settings_picker = nullptr;
     swipe_test_t swipe = {.result = -1};
 
     for (int i = 1; i < argc; i++) {
@@ -285,6 +288,12 @@ int main(int argc, char **argv)
             show_popup = true;
         } else if (!strcmp(argv[i], "--settings")) {
             show_settings = true;
+        } else if (!strcmp(argv[i], "--settings-cat") && i + 1 < argc) {
+            show_settings = true;
+            settings_cat = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--settings-picker") && i + 1 < argc) {
+            show_settings = true;
+            settings_picker = argv[++i];
         } else if (!strcmp(argv[i], "--offline")) {
             offline = true;
         } else if (!strcmp(argv[i], "--no-panel")) {
@@ -427,6 +436,12 @@ int main(int argc, char **argv)
     }
     if (show_settings) {
         shell_show_settings(true);
+        if (settings_cat >= 0) {
+            settings_page_select(settings_cat);
+        }
+        if (settings_picker) {
+            settings_page_open_picker(settings_picker);
+        }
     }
     if (edit_row >= 0) {
         weather_page_edit(true, edit_row, edit_col);

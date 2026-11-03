@@ -44,7 +44,7 @@ add_library(sim_fake STATIC fake_telemetry.c)
 target_link_libraries(sim_fake PUBLIC telemetry)
 
 file(GLOB DASH_ASSET_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/ui/assets/*.c)
-add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/weather_page.c
+add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/weather_page.c ${REPO_ROOT}/ui/settings_page.c
             ${REPO_ROOT}/ui/glyph.c ${DASH_ASSET_SOURCES})
 target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui ${REPO_ROOT}/ui/assets)
 target_link_libraries(dash_ui PUBLIC dash_core lvgl)

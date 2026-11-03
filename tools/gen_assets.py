@@ -25,9 +25,9 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "ui" / "assets"
 
 # Latin text face for the built-in fonts: a variable font so Light and Regular come from one file.
-# Noto Sans SC is SIL OFL 1.1 and is installed with Windows 11; pass --font-file to use another
-# face (the mockups use Archivo). Only its Latin glyphs are used.
-DEFAULT_FONT = str(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "NotoSansSC-VF.ttf")
+# Archivo (SIL OFL 1.1, licence next to the file) is the face the mockups use; pass --font-file to
+# use another variable font.
+DEFAULT_FONT = str(ROOT / "tools" / "fonts" / "Archivo[wdth,wght].ttf")
 
 ASCII = list(range(32, 127)) + [0xB0]
 
@@ -44,7 +44,9 @@ FONTS = [
 
 def make_font(path, size, weight):
     f = ImageFont.truetype(path, size)
-    f.set_variation_by_axes([weight])
+    # Set the weight axis by name and leave any other axis (Archivo also has width) at normal.
+    f.set_variation_by_axes([weight if a["name"] == b"Weight" else a["default"] if a["name"] != b"Width" else 100
+                             for a in f.get_variation_axes()])
     return f
 
 
@@ -53,12 +55,14 @@ def build_font(path, name, size, weight, chars):
     ascent, descent = font.getmetrics()
     chars = sorted(set(chars))
     glyphs = [dict(bitmap_index=0, adv_w=0, box_w=0, box_h=0, ofs_x=0, ofs_y=0)]   # id 0 is reserved
+    top, bottom = ascent, descent   # grown to the real glyph extents below, or LVGL clips descenders
     bitmap = bytearray()
     for cp in chars:
         ch = chr(cp)
         adv = round(font.getlength(ch) * 16)
         l, t, r, b = font.getbbox(ch, anchor="ls")
         w, h = r - l, b - t
+        top, bottom = max(top, -t), max(bottom, b)
         if w <= 0 or h <= 0:
             glyphs.append(dict(bitmap_index=len(bitmap), adv_w=adv, box_w=0, box_h=0, ofs_x=0, ofs_y=0))
             continue
@@ -126,8 +130,8 @@ static const lv_font_fmt_txt_dsc_t dsc = {{
 const lv_font_t {name} = {{
     .get_glyph_dsc = lv_font_get_glyph_dsc_fmt_txt,
     .get_glyph_bitmap = lv_font_get_bitmap_fmt_txt,
-    .line_height = {ascent + descent},
-    .base_line = {descent},
+    .line_height = {top + bottom},
+    .base_line = {bottom},
     .cap_height = {cap},
     .x_height = {xh},
     .subpx = LV_FONT_SUBPX_NONE,
@@ -347,6 +351,16 @@ ICONS = {
     "check": [("stroke", "M5 12l5 5 9-10")],
     "close": [("stroke", "M6 6l12 12M18 6L6 18")],
     "wifi": [("stroke", "M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"), ("dot", (12, 19.2, 1))],
+    "home": [("stroke", "M4 11l8-7 8 7M6 9.5V20h12V9.5")],
+    "trend": [("stroke", "M3 17l6-6 4 4 8-8M15 7h6v6")],
+    "pages": [("stroke", "M5 6h5a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 10 18H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 6z"
+                         "M14 6h5a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 18h-5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 14 6z")],
+    "sd": [("stroke", "M7 3h8l4 4v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 7v3M12 7v3M15 8v2")],
+    "info": [("ring", (12, 12, 9)), ("stroke", "M12 11v6M12 7.5v.5")],
+    "back": [("stroke", "M15 5l-7 7 7 7")],
+    "chev": [("stroke", "M9 5l7 7-7 7")],
+    "gear": [("ring", (12, 12, 3)),
+             ("stroke", "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z")],
 }
 
 ICON_SIZES = (20, 24)

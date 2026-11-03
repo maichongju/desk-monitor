@@ -17,6 +17,14 @@ const lv_image_dsc_t *const icons_20[ICON_COUNT] = {
     [ICON_CHECK] = &icon_check_20,
     [ICON_CLOSE] = &icon_close_20,
     [ICON_WIFI] = &icon_wifi_20,
+    [ICON_HOME] = &icon_home_20,
+    [ICON_TREND] = &icon_trend_20,
+    [ICON_PAGES] = &icon_pages_20,
+    [ICON_SD] = &icon_sd_20,
+    [ICON_INFO] = &icon_info_20,
+    [ICON_BACK] = &icon_back_20,
+    [ICON_CHEV] = &icon_chev_20,
+    [ICON_GEAR] = &icon_gear_20,
 };
 
 const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
@@ -35,4 +43,12 @@ const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
     [ICON_CHECK] = &icon_check_24,
     [ICON_CLOSE] = &icon_close_24,
     [ICON_WIFI] = &icon_wifi_24,
+    [ICON_HOME] = &icon_home_24,
+    [ICON_TREND] = &icon_trend_24,
+    [ICON_PAGES] = &icon_pages_24,
+    [ICON_SD] = &icon_sd_24,
+    [ICON_INFO] = &icon_info_24,
+    [ICON_BACK] = &icon_back_24,
+    [ICON_CHEV] = &icon_chev_24,
+    [ICON_GEAR] = &icon_gear_24,
 };

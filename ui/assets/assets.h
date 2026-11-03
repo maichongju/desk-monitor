@@ -24,6 +24,14 @@ typedef enum : uint8_t {
     ICON_CHECK,
     ICON_CLOSE,
     ICON_WIFI,
+    ICON_HOME,
+    ICON_TREND,
+    ICON_PAGES,
+    ICON_SD,
+    ICON_INFO,
+    ICON_BACK,
+    ICON_CHEV,
+    ICON_GEAR,
     ICON_COUNT
 } icon_t;
 
@@ -62,6 +70,22 @@ extern const lv_image_dsc_t icon_close_20;
 extern const lv_image_dsc_t icon_close_24;
 extern const lv_image_dsc_t icon_wifi_20;
 extern const lv_image_dsc_t icon_wifi_24;
+extern const lv_image_dsc_t icon_home_20;
+extern const lv_image_dsc_t icon_home_24;
+extern const lv_image_dsc_t icon_trend_20;
+extern const lv_image_dsc_t icon_trend_24;
+extern const lv_image_dsc_t icon_pages_20;
+extern const lv_image_dsc_t icon_pages_24;
+extern const lv_image_dsc_t icon_sd_20;
+extern const lv_image_dsc_t icon_sd_24;
+extern const lv_image_dsc_t icon_info_20;
+extern const lv_image_dsc_t icon_info_24;
+extern const lv_image_dsc_t icon_back_20;
+extern const lv_image_dsc_t icon_back_24;
+extern const lv_image_dsc_t icon_chev_20;
+extern const lv_image_dsc_t icon_chev_24;
+extern const lv_image_dsc_t icon_gear_20;
+extern const lv_image_dsc_t icon_gear_24;
 extern const lv_image_dsc_t glyph_clear_day_0;
 extern const lv_image_dsc_t glyph_clear_day_1;
 extern const lv_image_dsc_t glyph_clear_day_hour;
