@@ -210,17 +210,17 @@ static void publish_mock(store_t *store, int preset)
     }
 }
 
-/* Location, Auto: the place comes from the IP lookup instead of the preset list. The weather job stays
- * off until the first place is found, so the page shows loading rather than a guess. A forced
- * --weather-place or a mock preset takes the place over, and the setting is then left alone. */
+/* Location: the place is the saved one (settings_get_place). Auto looks it up from the network address
+ * and saves what it finds; Manual keeps what is saved. With nothing saved yet the weather job stays
+ * off, so the page shows loading rather than a guess (Manual falls back to the preset list). A forced
+ * --weather-place or a mock preset takes the place over, and the saved place is then left alone. */
 typedef struct {
-    const settings_t *settings;
-    bool              place_forced;   /* --weather-place was given */
-    bool              found;
-    int               geo_job;
-    int               weather_job;
-    sched_t          *sched;
-    weather_fetch_t  *weather;
+    settings_t      *settings;
+    bool             place_forced;   /* --weather-place was given */
+    int              geo_job;
+    int              weather_job;
+    sched_t         *sched;
+    weather_fetch_t *weather;
 } geo_link_t;
 
 static bool geo_active(const geo_link_t *geo, const sim_ctl_t *ctl)
@@ -228,15 +228,23 @@ static bool geo_active(const geo_link_t *geo, const sim_ctl_t *ctl)
     return geo->settings->v.loc_auto != 0 && !ctl->mock && !geo->place_forced;
 }
 
+/* Points the weather job at the saved place; false when there is none. */
+static bool use_saved_place(const geo_link_t *geo)
+{
+    place_info_t saved;
+    if (!settings_get_place(geo->settings, &saved)) {
+        return false;
+    }
+    weather_fetch_set_place(geo->weather, &saved.place);
+    return true;
+}
+
 static void on_geo_place(void *user, const ipgeo_result_t *found)
 {
     geo_link_t *link = user;
+    settings_set_place(link->settings, found, sim_now());
     weather_fetch_set_place(link->weather, &found->place);
-    link->found = true;
     sched_enable(link->sched, link->weather_job, true, sim_now());
-    char label[PLACE_NAME_MAX * 2];
-    snprintf(label, sizeof label, "%s%s%s", found->place.name, found->country[0] ? ", " : "", found->country);
-    settings_page_set_found(label);
     LOG_I("live weather for %s (from the network address)", found->place.name);
 }
 
@@ -260,7 +268,12 @@ static void apply_ctl(const sim_ctl_t *ctl, sched_t *sched, int weather_job, wea
         return;
     }
     if (auto_place) {
-        sched_enable(sched, weather_job, geo->found, sim_now());
+        sched_enable(sched, weather_job, use_saved_place(geo), sim_now());
+        return;
+    }
+    if (!geo->place_forced && use_saved_place(geo)) {
+        LOG_I("live weather for the saved place%s", ctl->offline ? " (network offline)" : "");
+        sched_enable(sched, weather_job, true, sim_now());
         return;
     }
     const place_t *place = sim_place(ctl->place);

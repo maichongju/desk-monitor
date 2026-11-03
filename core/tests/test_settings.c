@@ -90,6 +90,53 @@ int main(void)
     assert(s2.v.home_layout == HOME_SIMPLE);
     remove(path);
 
+    /* The saved place: text and coordinates survive a restart through a file; bad places are refused. */
+    remove(path);
+    hal_sim_kv_t p1;
+    hal_sim_kv_open(&p1, path);
+    settings_init(&s, &p1.kv);
+    place_info_t pi;
+    assert(!s.have_place && !settings_get_place(&s, &pi));
+    g_notified = 0;
+    assert(settings_subscribe(&s, on_change, NULL));
+    place_info_t oslo = {.place = {.name = "Oslo", .latitude = 59.9139, .longitude = 10.7522}, .region = "Oslo",
+                         .country = "Norway", .country_code = "NO"};
+    settings_set_place(&s, &oslo, 100);
+    assert(g_notified == 1 && !strcmp(g_last_key, "loc.place") && s.dirty);
+    settings_set_place(&s, &oslo, 200);   /* the same place again changes nothing */
+    assert(g_notified == 1);
+    place_info_t bad = oslo;
+    bad.place.name[0] = '\0';
+    settings_set_place(&s, &bad, 300);
+    bad = oslo;
+    bad.place.latitude = 91;
+    settings_set_place(&s, &bad, 300);
+    assert(g_notified == 1 && settings_get_place(&s, &pi) && !strcmp(pi.place.name, "Oslo"));
+    assert(settings_flush(&s));
+    hal_sim_kv_t p2;
+    hal_sim_kv_open(&p2, path);
+    settings_init(&s2, &p2.kv);
+    assert(settings_get_place(&s2, &pi) && !strcmp(pi.place.name, "Oslo") && !strcmp(pi.region, "Oslo"));
+    assert(!strcmp(pi.country, "Norway") && !strcmp(pi.country_code, "NO"));
+    assert(pi.place.latitude > 59.913 && pi.place.latitude < 59.915 && pi.place.longitude > 10.75);
+    settings_set_place(&s2, &oslo, 400);   /* equal to what was stored, so no change */
+    assert(!s2.dirty);
+    /* a half-written place (no coordinates) is ignored, and so is the old integer-only file */
+    hal_sim_kv_t p3;
+    hal_sim_kv_open(&p3, NULL);
+    assert(p3.kv.set_str(p3.kv.ctx, "loc.name", "Ghost"));
+    settings_init(&s2, &p3.kv);
+    assert(!s2.have_place);
+    /* text and number keys do not mix */
+    int32_t iv;
+    assert(!p3.kv.get_i32(p3.kv.ctx, "loc.name", &iv));
+    assert(p3.kv.set_i32(p3.kv.ctx, "loc.name", 5) && !p3.kv.get_str(p3.kv.ctx, "loc.name", pi.region, sizeof pi.region));
+    char longtxt[HAL_KV_STR_MAX + 5];
+    memset(longtxt, 'a', sizeof longtxt - 1);
+    longtxt[sizeof longtxt - 1] = '\0';
+    assert(!p3.kv.set_str(p3.kv.ctx, "x", longtxt) && !p3.kv.set_str(p3.kv.ctx, "x", "a\nb"));
+    remove(path);
+
     /* No storage at all still works. */
     settings_init(&s, NULL);
     assert(settings_set(&s, "disp.bright", 20, 0) == SET_OK);

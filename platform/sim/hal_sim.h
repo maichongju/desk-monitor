@@ -13,6 +13,8 @@ extern "C" {
 typedef struct {
     char    key[HAL_KV_KEY_MAX + 1];
     int32_t value;
+    bool    is_str;
+    char    str[HAL_KV_STR_MAX];
 } hal_sim_entry_t;
 
 typedef struct {
@@ -23,8 +25,8 @@ typedef struct {
     hal_kv_t        kv;          /* hand this to the app */
 } hal_sim_kv_t;
 
-/* Opens a key-value store. `path` is a text file of `key=value` lines read now and written on
- * commit; NULL keeps everything in memory (used by tests). A missing or damaged file starts empty. */
+/* Opens a key-value store. `path` is a text file of `key=value` lines (text values as `key=s:text`)
+ * read now and written on commit; NULL keeps everything in memory (used by tests). A missing or damaged file starts empty. */
 void hal_sim_kv_open(hal_sim_kv_t *s, const char *path);
 
 #ifdef __cplusplus

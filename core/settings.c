@@ -1,5 +1,6 @@
 #include "settings.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -53,10 +54,84 @@ static int32_t *slot(settings_t *s, const key_def_t *k)
     return (int32_t *)((char *)&s->v + k->offset);
 }
 
+/* The saved place: text keys plus the coordinates in millionths of a degree (the store has integers). */
+#define LOC_SCALE 1'000'000.0
+
+static bool place_valid(const place_info_t *p)
+{
+    return p->place.name[0] != '\0' && fabs(p->place.latitude) <= 90.0 && fabs(p->place.longitude) <= 180.0;
+}
+
+static bool load_place(const hal_kv_t *kv, place_info_t *out)
+{
+    int32_t lat, lon;
+    if (!kv || !kv->get_str || !kv->get_i32 || !kv->get_i32(kv->ctx, "loc.lat", &lat) ||
+        !kv->get_i32(kv->ctx, "loc.lon", &lon) ||
+        !kv->get_str(kv->ctx, "loc.name", out->place.name, sizeof out->place.name)) {
+        return false;
+    }
+    out->place.latitude = lat / LOC_SCALE;
+    out->place.longitude = lon / LOC_SCALE;
+    (void)kv->get_str(kv->ctx, "loc.region", out->region, sizeof out->region);
+    (void)kv->get_str(kv->ctx, "loc.country", out->country, sizeof out->country);
+    (void)kv->get_str(kv->ctx, "loc.cc", out->country_code, sizeof out->country_code);
+    return place_valid(out);
+}
+
+static bool store_place(const hal_kv_t *kv, const place_info_t *p)
+{
+    return kv->set_str(kv->ctx, "loc.name", p->place.name) && kv->set_str(kv->ctx, "loc.region", p->region) &&
+           kv->set_str(kv->ctx, "loc.country", p->country) && kv->set_str(kv->ctx, "loc.cc", p->country_code) &&
+           kv->set_i32(kv->ctx, "loc.lat", (int32_t)lround(p->place.latitude * LOC_SCALE)) &&
+           kv->set_i32(kv->ctx, "loc.lon", (int32_t)lround(p->place.longitude * LOC_SCALE));
+}
+
+static bool same_place_info(const place_info_t *a, const place_info_t *b)
+{
+    return strcmp(a->place.name, b->place.name) == 0 && strcmp(a->region, b->region) == 0 &&
+           strcmp(a->country, b->country) == 0 && strcmp(a->country_code, b->country_code) == 0 &&
+           a->place.latitude == b->place.latitude && a->place.longitude == b->place.longitude;
+}
+
+bool settings_get_place(const settings_t *s, place_info_t *out)
+{
+    if (!s->have_place) {
+        return false;
+    }
+    *out = s->place;
+    return true;
+}
+
+void settings_set_place(settings_t *s, const place_info_t *place, uint32_t now_ms)
+{
+    if (!place_valid(place)) {
+        return;
+    }
+    place_info_t clean = *place;   /* what storage would give back: the name and strings cut, the coordinates rounded */
+    clean.place.latitude = lround(place->place.latitude * LOC_SCALE) / LOC_SCALE;
+    clean.place.longitude = lround(place->place.longitude * LOC_SCALE) / LOC_SCALE;
+    if (s->have_place && same_place_info(&s->place, &clean)) {
+        return;
+    }
+    s->place = clean;
+    s->have_place = true;
+    if (!s->dirty) {
+        s->dirty = true;
+        s->dirty_since_ms = now_ms;
+    }
+    for (int i = 0; i < s->listener_count; i++) {
+        s->listeners[i].fn("loc.place", s->listeners[i].user);
+    }
+}
+
 void settings_init(settings_t *s, const hal_kv_t *kv)
 {
     memset(s, 0, sizeof *s);
     s->kv = kv;
+    s->have_place = load_place(kv, &s->place);
+    if (!s->have_place) {
+        memset(&s->place, 0, sizeof s->place);
+    }
     for (int i = 0; i < KEY_COUNT; i++) {
         const key_def_t *k = &keys[i];
         int32_t v = k->def;
@@ -127,6 +202,9 @@ bool settings_flush(settings_t *s)
     bool ok = true;
     for (int i = 0; i < KEY_COUNT; i++) {
         ok = s->kv->set_i32(s->kv->ctx, keys[i].key, *slot(s, &keys[i])) && ok;
+    }
+    if (s->have_place && s->kv->set_str) {
+        ok = store_place(s->kv, &s->place) && ok;
     }
     ok = s->kv->commit(s->kv->ctx) && ok;
     if (ok) {

@@ -72,7 +72,6 @@ static struct {
     const char *pick_key;
     cat_t       cat;
     bool        rebuild_pending;
-    char        found[PLACE_NAME_MAX * 2];   /* "City, Country" from the network address, "" until found */
 } sp;
 
 static uint32_t now_ms(void)
@@ -468,11 +467,21 @@ static void page_time(lv_obj_t *pane)
 
     title(pane, "Time & place");
     seg_row(pane, "Location", "loc.auto", loc_names, loc_values, 2, true);
+    place_info_t saved;
+    char label[PLACE_NAME_MAX * 3], buf[PLACE_NAME_MAX * 3 + 48];
+    bool have = settings_get_place(sp.settings, &saved);
+    if (have) {
+        (void)place_label(&saved, label, sizeof label);
+    }
     if (!sp.settings->v.loc_auto) {
-        note(pane, "Choosing a city by hand is not set up yet.");
-    } else if (sp.found[0] != '\0') {
-        char buf[PLACE_NAME_MAX * 2 + 40];
-        snprintf(buf, sizeof buf, "%s. Found from the network address.", sp.found);
+        if (have) {
+            snprintf(buf, sizeof buf, "%s. Stays here; the network address is not used.", label);
+            note(pane, buf);
+        } else {
+            note(pane, "Choosing a city by hand is not set up yet.");
+        }
+    } else if (have) {
+        snprintf(buf, sizeof buf, "%s. Found from the network address.", label);
         note(pane, buf);
     } else {
         note(pane, "Looking up the network address.");
@@ -560,14 +569,6 @@ static void request_rebuild(void)
     if (!sp.rebuild_pending) {
         sp.rebuild_pending = true;
         lv_async_call(rebuild_cb, NULL);
-    }
-}
-
-void settings_page_set_found(const char *place)
-{
-    snprintf(sp.found, sizeof sp.found, "%s", place != nullptr ? place : "");
-    if (sp.cat == CAT_TIME && sp.pane != nullptr) {
-        request_rebuild();
     }
 }
 

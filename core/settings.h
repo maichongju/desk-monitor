@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "hal.h"
+#include "place.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -49,6 +50,8 @@ typedef void (*settings_listener_t)(const char *key, void *user);
 
 typedef struct {
     settings_values_t v;
+    place_info_t      place;        /* the last place found or picked; valid when have_place */
+    bool              have_place;
     const hal_kv_t   *kv;
     struct { settings_listener_t fn; void *user; } listeners[SETTINGS_MAX_LISTENERS];
     int      listener_count;
@@ -65,6 +68,15 @@ set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_
 
 /* Read one value by key name; false for an unknown key. */
 bool settings_get(const settings_t *s, const char *key, int32_t *out);
+
+/* The place the weather is for, kept apart from the integer keys because it has text. It is the last place
+ * found from the network address or picked in the city search, and it survives a restart, so the device
+ * shows weather at once and an offline start keeps it. False when none was saved. */
+bool settings_get_place(const settings_t *s, place_info_t *out);
+
+/* Saves a place (name not empty, coordinates on the globe; anything else is ignored) and notifies
+ * listeners with the key "loc.place" when it differs from the saved one. */
+void settings_set_place(settings_t *s, const place_info_t *place, uint32_t now_ms);
 
 bool settings_subscribe(settings_t *s, settings_listener_t fn, void *user);
 

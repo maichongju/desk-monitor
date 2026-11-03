@@ -18,10 +18,6 @@ lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings);
 /* Call each time the screen is shown: back to the first category, any time picker closed. */
 void settings_page_open(void);
 
-/* Tells the page what the network-address lookup found ("Toronto, Canada"), or "" / nullptr for nothing
- * yet. Shown under Location when it is Auto. Call from the ui task like the rest. */
-void settings_page_set_found(const char *place);
-
 /* Select a category by index (screenshots and tests); out of range is ignored. */
 void settings_page_select(int category);
 

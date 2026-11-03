@@ -12,8 +12,9 @@ extern "C" {
 #endif
 
 /* Small key-value storage for settings (NVS on the board). Keys are at most 15 characters,
- * the NVS limit, so the simulator behaves the same way. Values are 32-bit integers for now. */
+ * the NVS limit, so the simulator behaves the same way. Values are 32-bit integers or short text. */
 #define HAL_KV_KEY_MAX 15
+#define HAL_KV_STR_MAX 64   /* longest text value including the terminator, so the simulator matches NVS use */
 
 typedef struct hal_kv {
     void *ctx;
@@ -21,6 +22,12 @@ typedef struct hal_kv {
     bool (*get_i32)(void *ctx, const char *key, int32_t *out);
     /* Stages a value; it is only durable after commit. Returns false on failure. */
     bool (*set_i32)(void *ctx, const char *key, int32_t value);
+    /* Text values (UTF-8, no newlines). get copies at most `cap - 1` characters and terminates; false if
+     * the key is not stored or holds a number. set stages a value of at most HAL_KV_STR_MAX - 1 bytes,
+     * durable after commit; false when it is too long or contains a newline. A key holds a number or
+     * text, never both. */
+    bool (*get_str)(void *ctx, const char *key, char *out, size_t cap);
+    bool (*set_str)(void *ctx, const char *key, const char *value);
     /* Makes staged values durable. Returns false on failure. */
     bool (*commit)(void *ctx);
 } hal_kv_t;

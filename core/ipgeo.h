@@ -24,12 +24,7 @@ constexpr size_t   IPGEO_REPLY_MAX = 1024;
 constexpr uint32_t IPGEO_FETCH_PERIOD_MS = 24 * 60 * 60'000;   /* the address rarely moves; Wi-Fi joins re-trigger */
 constexpr uint32_t IPGEO_HTTP_TIMEOUT_MS = 10'000;
 
-typedef struct {
-    place_t place;
-    char    region[PLACE_NAME_MAX];
-    char    country[PLACE_NAME_MAX];
-    char    country_code[3];   /* ISO 3166 alpha-2, "" when the reply lacks it */
-} ipgeo_result_t;
+typedef place_info_t ipgeo_result_t;
 
 typedef enum {
     IPGEO_OK = 0,
