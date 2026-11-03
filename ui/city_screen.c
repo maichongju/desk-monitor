@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "keyboard.h"
 #include "theme.h"
 
 /* Geometry from the mockup (docs/mockups/settings.html, .kf .mt .kb), moved up by the 40 px top bar the
@@ -17,29 +18,7 @@
 #define MSG_Y      74
 #define MSG_H      40
 #define KB_Y       118
-#define KB_W       1208
-#define KEY_H      62
-#define KEY_GAP    6
-#define KEY_W      115      /* a letter key; the wide ones fill the rest of their row */
 #define CHIP_SUB_MAX 330
-
-#define COL_KEY_TEXT  COL_TEXT
-#define COL_GO_ICON   lv_color_hex(0x06101C)
-
-typedef enum : uint8_t { K_CHAR, K_FIXED, K_SHIFT, K_BKSP, K_SYM, K_GO } kind_t;
-
-typedef struct {
-    kind_t     kind;
-    uint8_t    slot;    /* K_CHAR: index into the 26 letter positions */
-    char       ch;      /* K_FIXED: what the key types */
-    lv_obj_t  *obj, *label, *img;
-} kbkey_t;
-
-/* The 26 movable keys, row by row (10, 9, 7), on the letter layer and on the symbol layer. */
-static const char LETTERS[] = "qwertyuiopasdfghjklzxcvbnm";
-static const char SYMBOLS[] = "1234567890-'()&/:;+#@!?\"*=";
-constexpr int CHAR_KEYS = 26;
-constexpr int MAX_KEYS = CHAR_KEYS + 7;   /* + shift, backspace, ?123, comma, space, period, go */
 
 static const char HINT[] = "Type a city, then tap the check.";
 
@@ -50,11 +29,10 @@ static struct {
     lv_obj_t                *root, *kb, *field_text, *field_hint, *caret, *msg, *chips;
     lv_obj_t                *chip[GEOCODE_MAX_RESULTS], *chip_name[GEOCODE_MAX_RESULTS], *chip_sub[GEOCODE_MAX_RESULTS];
     lv_timer_t              *poll;
-    kbkey_t                  keys[MAX_KEYS];
-    int                      key_count;
+    keyboard_t               board;
     char                     text[GEOCODE_QUERY_MAX + 1];
     size_t                   len;
-    bool                     open, busy, shift, symbols;
+    bool                     open, busy;
     place_info_t             results[GEOCODE_MAX_RESULTS];
     size_t                   count;
 } cs;
@@ -135,30 +113,6 @@ static void show_results(void)
     lv_obj_set_hidden(cs.chips, false);
 }
 
-static char key_char(const kbkey_t *k)
-{
-    if (k->kind == K_FIXED) {
-        return k->ch;
-    }
-    char c = cs.symbols ? SYMBOLS[k->slot] : LETTERS[k->slot];
-    return cs.shift && !cs.symbols ? (char)toupper((unsigned char)c) : c;
-}
-
-static void relabel(void)
-{
-    for (int i = 0; i < cs.key_count; i++) {
-        kbkey_t *k = &cs.keys[i];
-        if (k->kind == K_CHAR) {
-            char s[2] = {key_char(k), '\0'};
-            lv_label_set_text(k->label, s);
-        } else if (k->kind == K_SYM) {
-            lv_label_set_text(k->label, cs.symbols ? "abc" : "?123");
-        } else if (k->kind == K_SHIFT) {
-            lv_obj_set_style_image_recolor(k->img, cs.symbols ? COL_FAINT : (cs.shift ? COL_COOL : COL_KEY_TEXT), 0);
-        }
-    }
-}
-
 static void show_text(void)
 {
     lv_label_set_text(cs.field_text, cs.text);
@@ -168,14 +122,13 @@ static void show_text(void)
 /* After typing or deleting: a capital starts the text and every word, as in "New York". */
 static void autoshift(void)
 {
-    cs.shift = cs.len == 0 || cs.text[cs.len - 1] == ' ' || cs.text[cs.len - 1] == '-';
-    relabel();
+    keyboard_set_shift(&cs.board, cs.len == 0 || cs.text[cs.len - 1] == ' ' || cs.text[cs.len - 1] == '-');
 }
 
 static void set_busy(bool busy)
 {
     cs.busy = busy;
-    lv_obj_set_style_opa(cs.kb, busy ? LV_OPA_40 : LV_OPA_COVER, 0);   /* like the Wi-Fi screen while it connects */
+    keyboard_set_busy(&cs.board, busy);
 }
 
 /* ---- keys ---- */
@@ -198,128 +151,38 @@ static void start_search(void)
     show_message("Searching...", COL_DIM);
 }
 
-static void key_clicked(lv_event_t *e)
+static void on_char(char c, void *user)
 {
-    if (cs.busy) {
-        return;
-    }
-    const kbkey_t *k = lv_event_get_user_data(e);
-    switch (k->kind) {
-    case K_CHAR:
-    case K_FIXED:
-        type_char(key_char(k));
+    (void)user;
+    type_char(c);
+    show_text();
+    clear_results();
+    autoshift();
+}
+
+static void on_back(void *user)
+{
+    (void)user;
+    if (cs.len > 0) {
+        cs.text[--cs.len] = '\0';
         show_text();
         clear_results();
         autoshift();
-        break;
-    case K_BKSP:
-        if (cs.len > 0) {
-            cs.text[--cs.len] = '\0';
-            show_text();
-            clear_results();
-            autoshift();
-        }
-        break;
-    case K_SHIFT:
-        if (!cs.symbols) {
-            cs.shift = !cs.shift;
-            relabel();
-        }
-        break;
-    case K_SYM:
-        cs.symbols = !cs.symbols;
-        relabel();
-        break;
-    case K_GO:
-        start_search();
-        break;
     }
 }
 
-static lv_obj_t *make_key(lv_obj_t *row, kind_t kind, int slot, char ch, int w, bool dim_bg)
+static void on_go(void *user)
 {
-    kbkey_t *k = &cs.keys[cs.key_count++];
-    *k = (kbkey_t){.kind = kind, .slot = (uint8_t)slot, .ch = ch};
-    k->obj = box(row, w, KEY_H);
-    lv_obj_set_style_radius(k->obj, 8, 0);
-    lv_obj_set_style_bg_color(k->obj, kind == K_GO ? COL_COOL : COL_TEXT, 0);
-    lv_obj_set_style_bg_opa(k->obj, kind == K_GO ? LV_OPA_COVER : (dim_bg ? 10 : 20), 0);   /* 4 and 8 percent, as in the mockup */
-    lv_obj_set_style_bg_opa(k->obj, kind == K_GO ? LV_OPA_80 : 60, LV_STATE_PRESSED);
-    lv_obj_set_clickable(k->obj, true);
-    lv_obj_add_event_cb(k->obj, key_clicked, LV_EVENT_CLICKED, k);
-    return k->obj;
-}
-
-static void key_text(kbkey_t *k, const lv_font_t *font, lv_color_t color)
-{
-    k->label = text(k->obj, font, color, "");
-    lv_obj_center(k->label);
-}
-
-static void key_icon(kbkey_t *k, icon_t id, lv_color_t color)
-{
-    k->img = icon(k->obj, id, 24, color);
-    lv_obj_center(k->img);
-}
-
-static lv_obj_t *key_row(int index)
-{
-    lv_obj_t *r = box(cs.kb, KB_W, KEY_H);
-    lv_obj_set_pos(r, 0, index * (KEY_H + KEY_GAP));
-    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(r, KEY_GAP, 0);
-    return r;
+    (void)user;
+    start_search();
 }
 
 static void build_keyboard(lv_obj_t *parent)
 {
-    cs.kb = box(parent, KB_W, 4 * KEY_H + 3 * KEY_GAP);
-    lv_obj_set_pos(cs.kb, MARGIN, KB_Y);
-    cs.key_count = 0;
-
-    static const int row_len[3] = {10, 9, 7};
-    int slot = 0;
-    for (int r = 0; r < 3; r++) {
-        lv_obj_t *row = key_row(r);
-        int wide = (KB_W - row_len[r] * KEY_W - (row_len[r] + 1) * KEY_GAP) / 2;   /* shift and backspace, row 3 only */
-        if (r == 2) {
-            kbkey_t *k = &cs.keys[cs.key_count];
-            make_key(row, K_SHIFT, 0, 0, wide, false);
-            key_icon(k, ICON_SHIFT, COL_KEY_TEXT);
-        }
-        for (int i = 0; i < row_len[r]; i++, slot++) {
-            kbkey_t *k = &cs.keys[cs.key_count];
-            make_key(row, K_CHAR, slot, 0, KEY_W, false);
-            key_text(k, FONT_TEXT, COL_KEY_TEXT);
-        }
-        if (r == 2) {
-            kbkey_t *k = &cs.keys[cs.key_count];
-            make_key(row, K_BKSP, 0, 0, wide, false);
-            key_icon(k, ICON_BKSP, COL_KEY_TEXT);
-        }
-    }
-
-    /* Bottom row: ?123, comma, space, period, check. Units of the mockup's 1.5 : 1 : 5 : 1 : 1.5. */
-    lv_obj_t *row = key_row(3);
-    int unit = (KB_W - 4 * KEY_GAP) / 10;   /* one tenth of the row's key space */
-    int side = unit * 3 / 2, mid = KB_W - 4 * KEY_GAP - 2 * side - 2 * unit;
-    kbkey_t *k = &cs.keys[cs.key_count];
-    make_key(row, K_SYM, 0, 0, side, true);
-    key_text(k, FONT_LABEL, COL_DIM);
-    k = &cs.keys[cs.key_count];
-    make_key(row, K_FIXED, 0, ',', unit, false);
-    key_text(k, FONT_TEXT, COL_KEY_TEXT);
-    lv_label_set_text(k->label, ",");
-    k = &cs.keys[cs.key_count];
-    make_key(row, K_FIXED, 0, ' ', mid, true);
-    k = &cs.keys[cs.key_count];
-    make_key(row, K_FIXED, 0, '.', unit, false);
-    key_text(k, FONT_TEXT, COL_KEY_TEXT);
-    lv_label_set_text(k->label, ".");
-    k = &cs.keys[cs.key_count];
-    make_key(row, K_GO, 0, 0, side, false);
-    key_icon(k, ICON_CHECK, COL_GO_ICON);
+    keyboard_cfg_t cfg = {.key_font = FONT_TEXT, .small_font = FONT_LABEL, .icon_px = 24, .text = COL_TEXT,
+                          .dim = COL_DIM, .before_space = ',', .after_space = '.', .shift_labels = true,
+                          .on_char = on_char, .on_back = on_back, .on_go = on_go};
+    cs.kb = keyboard_build(&cs.board, parent, MARGIN, KB_Y, &cfg);
 }
 
 /* ---- results and the poll ---- */
@@ -412,7 +275,7 @@ void city_screen_build(lv_obj_t *parent, settings_t *settings, city_screen_visib
     lv_obj_center(icon(back, ICON_BACK, 24, COL_DIM));
 
     int field_x = MARGIN - 12 + BACK_W + 4;
-    lv_obj_t *field = box(cs.root, KB_W + MARGIN - field_x, FIELD_H);
+    lv_obj_t *field = box(cs.root, KEYBOARD_WIDTH + MARGIN - field_x, FIELD_H);
     lv_obj_set_pos(field, field_x, FIELD_Y);
     lv_obj_set_style_border_side(field, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_border_width(field, 2, 0);
@@ -432,7 +295,7 @@ void city_screen_build(lv_obj_t *parent, settings_t *settings, city_screen_visib
     /* The matches, or a short message in their place. */
     cs.msg = text(cs.root, FONT_LABEL, COL_DIM, HINT);
     lv_obj_set_pos(cs.msg, MARGIN, MSG_Y + 8);
-    cs.chips = box(cs.root, KB_W, MSG_H);
+    cs.chips = box(cs.root, KEYBOARD_WIDTH, MSG_H);
     lv_obj_set_pos(cs.chips, MARGIN, MSG_Y);
     lv_obj_set_flex_flow(cs.chips, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(cs.chips, 12, 0);
@@ -451,7 +314,7 @@ static void reset(void)
 {
     cs.text[0] = '\0';
     cs.len = 0;
-    cs.symbols = false;
+    keyboard_reset(&cs.board);
     set_busy(false);
     show_text();
     clear_results();

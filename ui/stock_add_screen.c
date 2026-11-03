@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "keyboard.h"
 #include "stocks_style.h"
 #include "theme.h"
 
@@ -17,9 +18,7 @@
 #define MSG_Y      114
 #define MSG_H      40
 #define KB_Y       158
-#define KB_W       1208
-#define KEY_H      62
-#define KEY_GAP    6
+#define KB_W       KEYBOARD_WIDTH
 #define POP_Y      128
 #define POP_W      293
 #define POP_H      82
@@ -28,17 +27,6 @@
 #define CHIP_SUB_MAX 160
 #define SEARCH_DELAY_MS 350   /* typing pauses this long before the search runs */
 
-#define KEY_BG      MIST
-#define COL_GO_ICON lv_color_hex(0x06101C)
-
-typedef enum : uint8_t { K_CHAR, K_FIXED, K_SHIFT, K_BKSP, K_SYM, K_GO } kind_t;
-
-typedef struct {
-    kind_t     kind;
-    uint8_t    slot;    /* K_CHAR: index into the 26 letter positions */
-    char       ch;      /* K_FIXED: what the key types */
-    lv_obj_t  *obj, *label, *img;
-} kbkey_t;
 
 typedef struct {
     const char *symbol, *name;
@@ -50,11 +38,6 @@ static const popular_t POPULAR[12] = {
     {"JPM", "JPMorgan"},    {"V", "Visa"},         {"WMT", "Walmart"},    {"XOM", "Exxon Mobil"},
 };
 
-static const char LETTERS[] = "qwertyuiopasdfghjklzxcvbnm";
-static const char SYMBOLS[] = "1234567890-'()&/:;+#@!?\"*=";
-constexpr int CHAR_KEYS = 26;
-constexpr int MAX_KEYS = CHAR_KEYS + 7;   /* + shift, backspace, ?123, period, space, minus, go */
-
 static struct {
     settings_t               *settings;
     stock_search_t           *search;
@@ -64,12 +47,11 @@ static struct {
     lv_obj_t                 *chip[STOCK_SEARCH_MAX], *chip_sym[STOCK_SEARCH_MAX], *chip_name[STOCK_SEARCH_MAX];
     lv_obj_t                 *tile[12];
     lv_timer_t               *poll;
-    kbkey_t                   keys[MAX_KEYS];
-    int                       key_count;
+    keyboard_t                board;
     char                      text[STOCK_SEARCH_QUERY_MAX + 1];
     char                      searched[STOCK_SEARCH_QUERY_MAX + 1];   /* the text the running or last search was for */
     size_t                    len;
-    bool                      open, typing, lower, symbols, dirty;
+    bool                      open, typing, dirty;
     uint32_t                  typed_at;
     stock_match_t             results[STOCK_SEARCH_MAX];
     size_t                    count_results;
@@ -212,29 +194,6 @@ static void show_mode(void)
     }
 }
 
-static char key_char(const kbkey_t *k)
-{
-    if (k->kind == K_FIXED) {
-        return k->ch;
-    }
-    return as.symbols ? SYMBOLS[k->slot] : LETTERS[k->slot];
-}
-
-static void relabel(void)
-{
-    for (int i = 0; i < as.key_count; i++) {
-        kbkey_t *k = &as.keys[i];
-        if (k->kind == K_CHAR) {
-            char s[2] = {key_char(k), '\0'};
-            lv_label_set_text(k->label, s);
-        } else if (k->kind == K_SYM) {
-            lv_label_set_text(k->label, as.symbols ? "abc" : "?123");
-        } else if (k->kind == K_SHIFT) {
-            lv_obj_set_style_image_recolor(k->img, as.symbols ? COL_FAINT : (as.lower ? COL_COOL : MIST), 0);
-        }
-    }
-}
-
 /* ---- typing and searching ---- */
 
 static void type_char(char c)
@@ -242,7 +201,7 @@ static void type_char(char c)
     if (as.len >= STOCK_SEARCH_QUERY_MAX || (c == ' ' && (as.len == 0 || as.text[as.len - 1] == ' '))) {
         return;
     }
-    if (isalpha((unsigned char)c) && !as.lower) {
+    if (isalpha((unsigned char)c) && !keyboard_shift(&as.board)) {   /* shift is "lower case" here */
         c = (char)toupper((unsigned char)c);
     }
     as.text[as.len++] = c;
@@ -288,118 +247,34 @@ static void check_ticker(void)
     show_message("Checking...", DIM);
 }
 
-static void key_clicked(lv_event_t *e)
+static void on_char(char c, void *user)
 {
-    const kbkey_t *k = lv_event_get_user_data(e);
-    switch (k->kind) {
-    case K_CHAR:
-    case K_FIXED:
-        type_char(key_char(k));
+    (void)user;
+    type_char(c);
+    edited();
+}
+
+static void on_back(void *user)
+{
+    (void)user;
+    if (as.len > 0) {
+        as.text[--as.len] = '\0';
         edited();
-        break;
-    case K_BKSP:
-        if (as.len > 0) {
-            as.text[--as.len] = '\0';
-            edited();
-        }
-        break;
-    case K_SHIFT:
-        if (!as.symbols) {
-            as.lower = !as.lower;
-            relabel();
-        }
-        break;
-    case K_SYM:
-        as.symbols = !as.symbols;
-        relabel();
-        break;
-    case K_GO:
-        check_ticker();
-        break;
     }
 }
 
-static lv_obj_t *make_key(lv_obj_t *row, kind_t kind, int slot, char ch, int grow, bool dim_bg)
+static void on_go(void *user)
 {
-    kbkey_t *k = &as.keys[as.key_count++];
-    *k = (kbkey_t){.kind = kind, .slot = (uint8_t)slot, .ch = ch};
-    k->obj = box(row, 0, 0, 0, KEY_H);
-    lv_obj_set_flex_grow(k->obj, (uint8_t)grow);
-    lv_obj_set_style_radius(k->obj, 8, 0);
-    lv_obj_set_style_bg_color(k->obj, kind == K_GO ? COL_COOL : KEY_BG, 0);
-    lv_obj_set_style_bg_opa(k->obj, kind == K_GO ? LV_OPA_COVER : (dim_bg ? 10 : 20), 0);   /* 4 and 8 percent */
-    lv_obj_set_style_bg_opa(k->obj, kind == K_GO ? LV_OPA_80 : 60, LV_STATE_PRESSED);
-    lv_obj_set_clickable(k->obj, true);
-    lv_obj_add_event_cb(k->obj, key_clicked, LV_EVENT_CLICKED, k);
-    return k->obj;
-}
-
-static void key_text(kbkey_t *k, const lv_font_t *font, lv_color_t color)
-{
-    k->label = text(k->obj, font, color, "");
-    lv_obj_center(k->label);
-}
-
-static void key_icon(kbkey_t *k, icon_t id, lv_color_t color)
-{
-    k->img = icon(k->obj, id, 26, color);
-    lv_obj_center(k->img);
-}
-
-static lv_obj_t *key_row(int index, int pad)
-{
-    lv_obj_t *r = box(as.kb, 0, index * (KEY_H + KEY_GAP), KB_W, KEY_H);
-    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(r, KEY_GAP, 0);
-    lv_obj_set_style_pad_hor(r, pad, 0);
-    return r;
+    (void)user;
+    check_ticker();
 }
 
 static void build_keyboard(lv_obj_t *parent)
 {
-    as.kb = box(parent, MARGIN, KB_Y, KB_W, 4 * KEY_H + 3 * KEY_GAP);
-    as.key_count = 0;
-
-    static const int row_len[3] = {10, 9, 7};
-    int slot = 0;
-    for (int r = 0; r < 3; r++) {
-        lv_obj_t *row = key_row(r, r == 1 ? 58 : 0);
-        if (r == 2) {
-            kbkey_t *k = &as.keys[as.key_count];
-            make_key(row, K_SHIFT, 0, 0, 3, false);   /* 1.5 : 1 against the letters' 2 */
-            key_icon(k, ICON_SHIFT, MIST);
-        }
-        for (int i = 0; i < row_len[r]; i++, slot++) {
-            kbkey_t *k = &as.keys[as.key_count];
-            make_key(row, K_CHAR, slot, 0, 2, false);
-            key_text(k, FONT_KEY, MIST);
-        }
-        if (r == 2) {
-            kbkey_t *k = &as.keys[as.key_count];
-            make_key(row, K_BKSP, 0, 0, 3, false);
-            key_icon(k, ICON_BKSP, MIST);
-        }
-    }
-
-    /* Bottom row: ?123, period, space, minus, check, in the mockup's 1.5 : 1 : 5 : 1 : 1.5. */
-    lv_obj_t *row = key_row(3, 0);
-    kbkey_t *k = &as.keys[as.key_count];
-    make_key(row, K_SYM, 0, 0, 3, true);
-    key_text(k, FONT_KEY_SM, DIM);
-    k = &as.keys[as.key_count];
-    make_key(row, K_FIXED, 0, '.', 2, false);
-    key_text(k, FONT_KEY, MIST);
-    lv_label_set_text(k->label, ".");
-    make_key(row, K_FIXED, 0, ' ', 10, true);
-    k = &as.keys[as.key_count];
-    make_key(row, K_FIXED, 0, '-', 2, false);
-    key_text(k, FONT_KEY, MIST);
-    lv_label_set_text(k->label, "-");
-    k = &as.keys[as.key_count];
-    make_key(row, K_GO, 0, 0, 3, false);
-    key_icon(k, ICON_CHECK, COL_GO_ICON);
-    relabel();
+    keyboard_cfg_t cfg = {.key_font = FONT_KEY, .small_font = FONT_KEY_SM, .icon_px = 26, .text = MIST, .dim = DIM,
+                          .before_space = '.', .after_space = '-', .shift_labels = false,
+                          .on_char = on_char, .on_back = on_back, .on_go = on_go};
+    as.kb = keyboard_build(&as.board, parent, MARGIN, KB_Y, &cfg);
 }
 
 /* ---- results, popular tickers and the poll ---- */
@@ -561,12 +436,11 @@ static void reset(void)
     as.text[0] = '\0';
     as.searched[0] = '\0';
     as.len = 0;
-    as.symbols = false;
-    as.lower = false;
+    keyboard_reset(&as.board);
+    keyboard_set_shift(&as.board, false);
     as.dirty = false;
     as.typing = false;
     as.count_results = 0;
-    relabel();
     show_text();
     show_mode();
 }
