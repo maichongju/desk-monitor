@@ -36,7 +36,11 @@ ipgeo_status_t ipgeo_parse(const char *text, size_t len, ipgeo_result_t *out)
     (void)json_str(json_get(root, "region"), out->region, sizeof out->region);
     (void)json_str(json_get(root, "country"), out->country, sizeof out->country);
     (void)json_str(json_get(root, "country_code"), out->country_code, sizeof out->country_code);
-    if (!json_str(json_get(root, "city"), out->place.name, sizeof out->place.name) || out->place.name[0] == '\0') {
+    (void)json_str(json_get(root, "city"), out->place.name, sizeof out->place.name);
+    place_fold_ascii(out->place.name);
+    place_fold_ascii(out->region);
+    place_fold_ascii(out->country);
+    if (out->place.name[0] == '\0') {
         const char *fallback = out->region[0] != '\0' ? out->region : out->country;
         snprintf(out->place.name, sizeof out->place.name, "%s", fallback);
     }

@@ -24,6 +24,8 @@ const lv_image_dsc_t *const icons_20[ICON_COUNT] = {
     [ICON_INFO] = &icon_info_20,
     [ICON_BACK] = &icon_back_20,
     [ICON_CHEV] = &icon_chev_20,
+    [ICON_BKSP] = &icon_bksp_20,
+    [ICON_SHIFT] = &icon_shift_20,
     [ICON_GEAR] = &icon_gear_20,
 };
 
@@ -50,5 +52,7 @@ const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
     [ICON_INFO] = &icon_info_24,
     [ICON_BACK] = &icon_back_24,
     [ICON_CHEV] = &icon_chev_24,
+    [ICON_BKSP] = &icon_bksp_24,
+    [ICON_SHIFT] = &icon_shift_24,
     [ICON_GEAR] = &icon_gear_24,
 };

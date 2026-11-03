@@ -2,9 +2,12 @@
 
 /* Windows uses the Win32 calls: clock_gettime and nanosleep would pull libwinpthread-1.dll into the
  * exe, and a different copy of that DLL earlier on PATH stops it from starting. */
+#include <stdlib.h>
+
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <pthread.h>
 #include <time.h>
 #endif
 
@@ -49,6 +52,64 @@ static bool spawn(void *ctx, const char *name, hal_task_fn_t entry, void *arg)
     (void)entry;
     (void)arg;
     return false;
+}
+
+/* One detached thread per task, for one-shot jobs such as the city search. Win32 calls on Windows for
+ * the same reason as above (no libwinpthread-1.dll); pthreads elsewhere. */
+typedef struct {
+    hal_task_fn_t entry;
+    void         *arg;
+} thread_start_t;
+
+#ifdef _WIN32
+static DWORD WINAPI thread_main(LPVOID p)
+{
+    thread_start_t t = *(thread_start_t *)p;
+    free(p);
+    t.entry(t.arg);
+    return 0;
+}
+#else
+static void *thread_main(void *p)
+{
+    thread_start_t t = *(thread_start_t *)p;
+    free(p);
+    t.entry(t.arg);
+    return nullptr;
+}
+#endif
+
+static bool spawn_thread(void *ctx, const char *name, hal_task_fn_t entry, void *arg)
+{
+    (void)ctx;
+    (void)name;
+    thread_start_t *t = malloc(sizeof *t);
+    if (t == nullptr) {
+        return false;
+    }
+    *t = (thread_start_t){.entry = entry, .arg = arg};
+#ifdef _WIN32
+    HANDLE h = CreateThread(nullptr, 0, thread_main, t, 0, nullptr);
+    if (h == nullptr) {
+        free(t);
+        return false;
+    }
+    CloseHandle(h);
+#else
+    pthread_t th;
+    if (pthread_create(&th, nullptr, thread_main, t) != 0) {
+        free(t);
+        return false;
+    }
+    pthread_detach(th);
+#endif
+    return true;
+}
+
+const hal_runner_t *hal_sim_worker_runner(void)
+{
+    static const hal_runner_t runner = {.spawn = spawn_thread};
+    return &runner;
 }
 
 const hal_clock_t *hal_sim_clock(void)

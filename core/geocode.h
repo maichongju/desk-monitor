@@ -49,8 +49,9 @@ typedef struct {
 /* `http` must outlive `g`. */
 void geocode_init(geocode_t *g, const hal_http_t *http);
 
-/* Blocks until the reply is in (up to GEOCODE_HTTP_TIMEOUT_MS), so only the net task calls it. Fills up to
- * `max` places, best match first, and sets `*count`. */
+/* Blocks until the reply is in (up to GEOCODE_HTTP_TIMEOUT_MS), so only the net task calls it (city_search.h
+ * does that for the UI). Fills up to `max` places, best match first, and sets `*count`. It never logs, because
+ * it may run on a worker task while the logger is in use elsewhere. */
 geocode_status_t geocode_search(geocode_t *g, const char *query, place_info_t *out, size_t max, size_t *count);
 
 #ifdef __cplusplus

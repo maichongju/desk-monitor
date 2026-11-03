@@ -58,6 +58,8 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 | `--page 0..3` | Start on that page (Home, System, Stocks, Weather) |
 | `--popup` | Start with the brightness popup open |
 | `--settings` | Start in Settings |
+| `--settings-city text` | Open Settings > Time & place > City search with `text` typed and its live search started (screenshots) |
+| `--tap ms x y` | A short touch at that time and window position, up to 8 times, to check a flow without a mouse (for example open the City row, type on the keyboard, pick a chip) |
 | `--swipe-test` | Drag left and right with synthetic mouse events and check the page followed; prints PASS or FAIL and exits 0 or 1 |
 | `--settings-file path` | Settings file to use (default `sim_settings.ini`) |
 | `--log-file path` | Log file (default `dash_sim.log` next to the exe, rewritten each run); logs also go to the console |

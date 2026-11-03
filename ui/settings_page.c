@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "city_screen.h"
 #include "clockfmt.h"
 #include "place.h"
 #include "theme.h"
@@ -73,6 +74,7 @@ static struct {
     const char *pick_key;
     cat_t       cat;
     bool        rebuild_pending;
+    city_search_t *search;   /* nullptr: no way to search yet, so Manual has no City row */
 } sp;
 
 static uint32_t now_ms(void)
@@ -463,6 +465,27 @@ static void page_display(lv_obj_t *pane)
               sp.settings->v.auto_off != 0);
 }
 
+static void city_row_clicked(lv_event_t *e)
+{
+    (void)e;
+    if (sp.search) {
+        city_screen_open(sp.search);
+    }
+}
+
+/* The Manual city: its name (or a hint), a chevron, and a tap opens the search screen. */
+static void city_row(lv_obj_t *pane, const char *label)
+{
+    lv_obj_t *r = row(pane, "City", true);
+    lv_obj_set_clickable(r, true);
+    lv_obj_add_event_cb(r, city_row_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_align(icon(r, ICON_CHEV, 24, COL_DIM), LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_t *v = text(r, FONT_TEXT, label ? COL_TEXT : COL_DIM, label ? label : "Choose a city");
+    lv_obj_set_style_max_width(v, 560, 0);
+    lv_label_set_long_mode(v, LV_LABEL_LONG_DOT);
+    lv_obj_align(v, LV_ALIGN_RIGHT_MID, -38, 0);
+}
+
 static void page_time(lv_obj_t *pane)
 {
     static const char *const names[] = {"Auto", "24 h", "12 h"};
@@ -480,9 +503,9 @@ static void page_time(lv_obj_t *pane)
         (void)place_label(&saved, label, sizeof label);
     }
     if (!sp.settings->v.loc_auto) {
-        if (have) {
-            snprintf(buf, sizeof buf, "%s. Stays here; the network address is not used.", label);
-            note(pane, buf);
+        if (sp.search) {
+            city_row(pane, have ? label : nullptr);
+            note(pane, "Used for the weather.");
         } else {
             note(pane, "Choosing a city by hand is not set up yet.");
         }
@@ -651,6 +674,13 @@ static void build_list(void)
     }
 }
 
+/* The city search covers the whole area, so the list and the pane step aside while it is open. */
+static void city_visibility(bool open)
+{
+    lv_obj_set_hidden(sp.list, open);
+    lv_obj_set_hidden(sp.pane, open);
+}
+
 /* ---- public ---- */
 
 lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings)
@@ -680,6 +710,7 @@ lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings)
     lv_obj_set_flex_flow(sp.pane, LV_FLEX_FLOW_COLUMN);
 
     build_picker();
+    city_screen_build(sp.root, settings, city_visibility);
     settings_subscribe(settings, on_setting, NULL);
     settings_page_select(CAT_DISPLAY);
     return sp.root;
@@ -696,8 +727,25 @@ void settings_page_open_picker(const char *key)
     }
 }
 
+void settings_page_set_search(city_search_t *search)
+{
+    sp.search = search;
+    if (sp.cat == CAT_TIME && sp.pane != nullptr) {
+        request_rebuild();
+    }
+}
+
+void settings_page_open_city(const char *typed)
+{
+    if (sp.search) {
+        settings_page_select(CAT_TIME);
+        city_screen_open_with(sp.search, typed);
+    }
+}
+
 void settings_page_open(void)
 {
+    city_screen_close();
     sp.pick_key = NULL;
     picker_show(false);
     settings_page_select(CAT_DISPLAY);

@@ -397,6 +397,42 @@ const lv_image_dsc_t icon_chev_24 = {
     .data = icon_chev_24_map,
 };
 
+alignas(4) static const uint8_t icon_bksp_20_map[] = {
+#embed "icon_bksp_20.bin"
+};
+const lv_image_dsc_t icon_bksp_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_bksp_20_map,
+};
+
+alignas(4) static const uint8_t icon_bksp_24_map[] = {
+#embed "icon_bksp_24.bin"
+};
+const lv_image_dsc_t icon_bksp_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_bksp_24_map,
+};
+
+alignas(4) static const uint8_t icon_shift_20_map[] = {
+#embed "icon_shift_20.bin"
+};
+const lv_image_dsc_t icon_shift_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_shift_20_map,
+};
+
+alignas(4) static const uint8_t icon_shift_24_map[] = {
+#embed "icon_shift_24.bin"
+};
+const lv_image_dsc_t icon_shift_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_shift_24_map,
+};
+
 alignas(4) static const uint8_t icon_gear_20_map[] = {
 #embed "icon_gear_20.bin"
 };

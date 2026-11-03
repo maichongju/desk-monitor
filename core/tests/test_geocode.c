@@ -126,6 +126,22 @@ int main(void)
     net.body = huge;
     assert(geocode_search(&g, "Toronto", r, 3, &n) == GEOCODE_BAD_REPLY && g.overflow);
 
+    /* accents become plain letters (the fonts are ASCII), other scripts are dropped */
+    char fold[64];
+    snprintf(fold, sizeof fold, "S\xC3\xA3o Paulo, Z\xC3\xBC" "rich, \xC5\x81\xC3\xB3" "d\xC5\xBA, Stra\xC3\x9F" "e, \xC3\x86on");
+    place_fold_ascii(fold);
+    assert(strcmp(fold, "Sao Paulo, Zurich, Lodz, Strasse, AEon") == 0);
+    snprintf(fold, sizeof fold, "\xE4\xB8\xAD\xE6\x96\x87 Beijing \xC3");   /* CJK dropped, a cut sequence too */
+    place_fold_ascii(fold);
+    assert(strcmp(fold, " Beijing ") == 0);
+    snprintf(fold, sizeof fold, "\xE6\x9D\xB1\xE4\xBA\xAC");
+    place_fold_ascii(fold);
+    assert(fold[0] == '\0');
+    const char *foreign = "{\"results\":[{\"name\":\"\xE6\x9D\xB1\xE4\xBA\xAC\",\"latitude\":35.7,\"longitude\":139.7},"
+                          "{\"name\":\"Montr\xC3\xA9" "al\",\"latitude\":45.5,\"longitude\":-73.6,\"admin1\":\"Qu\xC3\xA9" "bec\"}]}";
+    assert(geocode_parse(foreign, strlen(foreign), r, 3, &n) == GEOCODE_OK && n == 1);   /* the name with no Latin letters is skipped */
+    assert(strcmp(r[0].place.name, "Montreal") == 0 && strcmp(r[0].region, "Quebec") == 0);
+
     /* labels for the chips and the Settings line */
     char label[64];
     place_info_t toronto = {.place = {.name = "Toronto"}, .region = "Ontario", .country = "Canada"};

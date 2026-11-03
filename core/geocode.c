@@ -1,5 +1,3 @@
-#define LOG_TAG "geocode"
-
 #include "geocode.h"
 
 #include <ctype.h>
@@ -8,7 +6,6 @@
 #include <string.h>
 
 #include "json.h"
-#include "logger.h"
 
 /* ---- request ---- */
 
@@ -67,7 +64,10 @@ static bool read_place(json_t item, place_info_t *out)
     (void)json_str(json_get(item, "admin1"), out->region, sizeof out->region);
     (void)json_str(json_get(item, "country"), out->country, sizeof out->country);
     (void)json_str(json_get(item, "country_code"), out->country_code, sizeof out->country_code);
-    return true;
+    place_fold_ascii(out->place.name);
+    place_fold_ascii(out->region);
+    place_fold_ascii(out->country);
+    return out->place.name[0] != '\0';   /* a name with no Latin letters has nothing to show */
 }
 
 geocode_status_t geocode_parse(const char *text, size_t len, place_info_t *out, size_t max, size_t *count)
@@ -123,18 +123,10 @@ geocode_status_t geocode_search(geocode_t *g, const char *query, place_info_t *o
     hal_http_req_t req = {.url = url, .timeout_ms = GEOCODE_HTTP_TIMEOUT_MS};
     hal_http_result_t res = g->http->get(g->http->ctx, &req, collect, g);
     if (res.err == HAL_HTTP_ERR_ABORTED && g->overflow) {
-        LOG_W("reply too big");
         return GEOCODE_BAD_REPLY;
     }
     if (res.err != HAL_HTTP_OK) {
-        LOG_W("search failed (error %d, status %d)", (int)res.err, res.status);
         return GEOCODE_NETWORK;
     }
-    geocode_status_t st = geocode_parse(g->reply, g->len, out, max, count);
-    if (st == GEOCODE_BAD_REPLY) {
-        LOG_W("reply not usable (%zu bytes)", g->len);
-    } else {
-        LOG_I("%zu match(es)", *count);
-    }
-    return st;
+    return geocode_parse(g->reply, g->len, out, max, count);
 }

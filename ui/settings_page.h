@@ -3,6 +3,7 @@
 #ifndef SETTINGS_PAGE_H
 #define SETTINGS_PAGE_H
 
+#include "city_search.h"
 #include "lvgl.h"
 #include "settings.h"
 
@@ -17,6 +18,14 @@ lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings);
 
 /* Call each time the screen is shown: back to the first category, any time picker closed. */
 void settings_page_open(void);
+
+/* Gives the page a way to search for a city. With it, Location Manual shows a City row that opens the search
+ * screen; without it (nullptr, the default) Manual has no City row. `search` must outlive the UI. */
+void settings_page_set_search(city_search_t *search);
+
+/* Opens the city search with `typed` entered and its search started (screenshots and tests). Needs a search
+ * from settings_page_set_search(). */
+void settings_page_open_city(const char *typed);
 
 /* Select a category by index (screenshots and tests); out of range is ignored. */
 void settings_page_select(int category);

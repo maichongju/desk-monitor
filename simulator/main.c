@@ -162,6 +162,42 @@ static void swipe_test_step(swipe_test_t *st, uint32_t now)
     }
 }
 
+/* --tap ms x y: a short touch at that time and place, for checking a flow without a mouse. */
+typedef struct {
+    uint32_t ms;
+    int      x, y;
+    uint8_t  phase;   /* 0 waiting, 1 pressed, 2 done */
+} tap_t;
+
+static void tap_step(tap_t *taps, int count, uint32_t now)
+{
+    for (int i = 0; i < count; i++) {
+        tap_t *t = &taps[i];
+        if (t->phase == 0 && now >= t->ms) {
+            push_mouse(SDL_MOUSEBUTTONDOWN, t->x, t->y);
+            t->phase = 1;
+        } else if (t->phase == 1 && now >= t->ms + 80) {
+            push_mouse(SDL_MOUSEBUTTONUP, t->x, t->y);
+            t->phase = 2;
+        }
+    }
+}
+
+static void discard_lvgl_log(lv_log_level_t level, const char *buf)
+{
+    (void)level;
+    (void)buf;
+}
+
+/* LVGL deletes a display's sys/top/bottom layers, which are not in its screen list, and warns "No screen
+ * found" for each, both when its SDL driver handles a window close and in lv_deinit(). Nothing here is
+ * wrong, so silence its log once we are quitting. */
+static void request_quit()
+{
+    g_quit = 1;
+    lv_log_register_print_cb(discard_lvgl_log);
+}
+
 /* Hotkeys, read straight from SDL so they work regardless of LVGL focus/groups. */
 static int SDLCALL event_watch(void *userdata, SDL_Event *e)
 {
@@ -181,13 +217,13 @@ static int SDLCALL event_watch(void *userdata, SDL_Event *e)
         }
     }
     if (e->type == SDL_QUIT) {
-        g_quit = 1;
+        request_quit();
     } else if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_CLOSE &&
                e->window.windowID == 1) {
-        g_quit = 1;   /* closing the dashboard window ends the run; the controls window may close alone */
+        request_quit();   /* closing the dashboard window ends the run; the controls window may close alone */
     } else if (e->type == SDL_KEYDOWN && !e->key.repeat) {
         if (e->key.keysym.sym == SDLK_q || e->key.keysym.sym == SDLK_ESCAPE) {
-            g_quit = 1;
+            request_quit();
         }
     }
     return 0;
@@ -248,10 +284,11 @@ static void on_geo_place(void *user, const ipgeo_result_t *found)
     LOG_I("live weather for %s (from the network address)", found->place.name);
 }
 
-/* Location switched between Auto and Manual: the main loop applies it like a control panel change. */
+/* Location switched between Auto and Manual, or the saved place changed (found, or picked in the city
+ * search): the main loop applies it like a control panel change, which points the weather at it. */
 static void on_location_setting(const char *key, void *user)
 {
-    if (!strcmp(key, "loc.auto")) {
+    if (!strcmp(key, "loc.auto") || !strcmp(key, "loc.place")) {
         ((sim_ctl_t *)user)->changed = true;
     }
 }
@@ -261,20 +298,24 @@ static void apply_ctl(const sim_ctl_t *ctl, sched_t *sched, int weather_job, wea
 {
     hal_sim_http_set_offline(ctl->offline);
     bool auto_place = geo_active(geo, ctl);
-    sched_enable(sched, geo->geo_job, auto_place, sim_now());   /* enabling looks again, like a Wi-Fi join */
+    if (sched->jobs[geo->geo_job].enabled != auto_place) {
+        sched_enable(sched, geo->geo_job, auto_place, sim_now());   /* enabling looks again, like a Wi-Fi join */
+    }
     if (ctl->mock) {
         sched_enable(sched, weather_job, false, sim_now());
         publish_mock(store, ctl->preset);
         return;
     }
-    if (auto_place) {
-        sched_enable(sched, weather_job, use_saved_place(geo), sim_now());
-        return;
-    }
-    if (!geo->place_forced && use_saved_place(geo)) {
-        LOG_I("live weather for the saved place%s", ctl->offline ? " (network offline)" : "");
-        sched_enable(sched, weather_job, true, sim_now());
-        return;
+    if (auto_place || !geo->place_forced) {
+        bool have = use_saved_place(geo);
+        if (auto_place || have) {
+            sched_enable(sched, weather_job, have, sim_now());
+            if (have) {
+                (void)sched_trigger(sched, weather_job, sim_now());   /* the place may have changed: fetch for it now */
+                LOG_I("live weather for the saved place%s", ctl->offline ? " (network offline)" : "");
+            }
+            return;
+        }
     }
     const place_t *place = sim_place(ctl->place);
     if (place) {
@@ -336,8 +377,10 @@ int main(int argc, char **argv)
     int edit_row = -1, edit_col = 0;
     bool show_popup = false, show_settings = false, swipe_test = false;
     int settings_cat = -1;
-    const char *settings_picker = nullptr;
+    const char *settings_picker = nullptr, *settings_city = nullptr;
     swipe_test_t swipe = {.result = -1};
+    tap_t taps[8];
+    int tap_count = 0;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--page") && i + 1 < argc) {
@@ -352,6 +395,12 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--settings-picker") && i + 1 < argc) {
             show_settings = true;
             settings_picker = argv[++i];
+        } else if (!strcmp(argv[i], "--settings-city") && i + 1 < argc) {
+            show_settings = true;
+            settings_city = argv[++i];
+        } else if (!strcmp(argv[i], "--tap") && i + 3 < argc && tap_count < 8) {
+            taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3])};
+            i += 3;
         } else if (!strcmp(argv[i], "--offline")) {
             offline = true;
         } else if (!strcmp(argv[i], "--no-panel")) {
@@ -497,6 +546,9 @@ int main(int argc, char **argv)
 
     shell_init(lv_screen_active(), &settings, &store);
     settings_subscribe(&settings, on_location_setting, &ctl);
+    static city_search_t city;
+    city_search_init(&city, hal_sim_http(), hal_sim_worker_runner());   /* a thread, so typing and drawing go on while it waits */
+    settings_page_set_search(&city);
     shell_show_page(page);
     if (show_popup) {
         shell_show_brightness(true);
@@ -508,6 +560,9 @@ int main(int argc, char **argv)
         }
         if (settings_picker) {
             settings_page_open_picker(settings_picker);
+        }
+        if (settings_city) {
+            settings_page_open_city(settings_city);
         }
     }
     if (edit_row >= 0) {
@@ -540,6 +595,7 @@ int main(int argc, char **argv)
             next_ui_tick = now + 250;
         }
         settings_tick(&settings, now);
+        tap_step(taps, tap_count, now);
         if (swipe_test) {
             swipe_test_step(&swipe, now);
             if (swipe.result >= 0) {
@@ -572,6 +628,9 @@ int main(int argc, char **argv)
     settings_flush(&settings);
     LOG_I("exit");
     SDL_DelEventWatch(event_watch, nullptr);
+    /* lv_display_delete() deletes the sys/top/bottom layers, which are not in the display's screen list, so
+     * LVGL itself warns "No screen found" for each. Nothing here is wrong; silence its log for the teardown. */
+    lv_log_register_print_cb(discard_lvgl_log);
     lv_deinit();
     hal_sim_http_deinit();
     logger_clear_sinks();

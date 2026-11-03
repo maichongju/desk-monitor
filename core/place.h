@@ -27,6 +27,11 @@ typedef struct {
     char    country_code[3];   /* ISO 3166 alpha-2, "" when unknown */
 } place_info_t;
 
+/* Rewrites `s` in place with accented Latin letters as plain ones ("Sao Paulo", "Zurich", "Lodz") and
+ * drops everything else outside ASCII, because the built-in fonts are Latin ASCII only. The text only
+ * gets shorter or stays the same length. */
+void place_fold_ascii(char *s);
+
 /* "Toronto, Ontario, Canada": the name, then the region and country when present and not repeating the
  * part before. Writes whole parts only, so a long label is cut at a comma instead of mid-word. Returns the
  * length (0 for an empty place). */
