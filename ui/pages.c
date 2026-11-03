@@ -1,5 +1,6 @@
 #include "pages.h"
 
+#include "home_page.h"
 #include "stocks_page.h"
 #include "theme.h"
 #include "weather_page.h"
@@ -62,6 +63,10 @@ void page_build(page_id_t id, lv_obj_t *tile)
     if (id >= PAGE_COUNT) {
         return;
     }
+    if (id == PAGE_HOME) {
+        home_page_build(tile, page_settings);
+        return;
+    }
     if (id == PAGE_WEATHER) {
         weather_page_build(tile, page_settings);
         return;
@@ -105,6 +110,10 @@ static void describe(const store_info_t *info, const char **text, lv_color_t *co
 
 void page_refresh(page_id_t id, const store_t *store, uint32_t now_ms)
 {
+    if (id == PAGE_HOME) {
+        home_page_refresh(store, now_ms);
+        return;
+    }
     if (id == PAGE_WEATHER) {
         weather_page_refresh(store, now_ms);
         return;

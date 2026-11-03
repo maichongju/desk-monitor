@@ -37,7 +37,11 @@ TNUM = ["tnum"]
 # name, pixel size, weight, characters. This table IS the font budget of docs/design.md.
 FONTS = [
     ("font_light_112", 112, 200, [ord(c) for c in "-.0123456789"] + [0xB0]),
-    ("font_light_30", 30, 300, [ord(c) for c in " %-.0123456789"] + [0xB0]),
+    # The Home clock: digits and the colon only (docs/design.md, Home).
+    ("font_light_206", 206, 200, [ord(c) for c in "-0123456789:"]),
+    ("font_light_30", 30, 300, [ord(c) for c in " %-.0123456789CF"] + [0xB0]),
+    # The Home date line and the AM or PM beside the clock: letters and digits only.
+    ("font_regular_30", 30, 400, [ord(c) for c in " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"]),
     ("font_regular_24", 24, 400, ASCII),
     ("font_regular_20", 20, 400, ASCII),
     # The on-screen keyboard and its field (docs/mockups/stocks.html, as the Wi-Fi password page): 26 for keys and
@@ -374,6 +378,12 @@ ICONS = {
     "reload": [("stroke", "M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5")],
     "lock": [("stroke", "M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3")],
     "eye": [("stroke", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"), ("ring", (12, 12, 3))],
+    "cpu": [("stroke", "M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"),
+            ("stroke", "M9.5 9.5h5v5h-5zM9 2.5v3M15 2.5v3M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3")],
+    "gpu": [("stroke", "M4.5 6h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"), ("ring", (9, 11.5, 3)),
+            ("stroke", "M16 9.5h3M16 13.5h3M5 20h14")],
+    "down": [("stroke", "M12 4v14M6 12l6 6 6-6")],
+    "upl": [("stroke", "M12 20V6M6 12l6-6 6 6")],
     "eyex": [("stroke", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"), ("ring", (12, 12, 3)), ("stroke", "M4 4l16 16")],
 }
 

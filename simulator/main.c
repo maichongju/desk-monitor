@@ -53,7 +53,8 @@ static bool time_provider(void *user)
 {
     time_t tt = time(nullptr);
     struct tm *lt = localtime(&tt);
-    time_rec_t t = {.hour = (int8_t)lt->tm_hour, .minute = (int8_t)lt->tm_min};
+    time_rec_t t = {.hour = (int8_t)lt->tm_hour, .minute = (int8_t)lt->tm_min, .weekday = (int8_t)lt->tm_wday,
+                    .month = (int8_t)(lt->tm_mon + 1), .day = (int8_t)lt->tm_mday};
     return store_publish(user, STORE_TIME, &t, sizeof t, SRC_LIVE, sim_now());
 }
 

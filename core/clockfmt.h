@@ -13,6 +13,10 @@ extern "C" {
  * `suffix` may be NULL; for 24 hour it receives "". hour 0..23, minute 0..59, otherwise "--:--". */
 void clockfmt_time(char *buf, size_t n, char *suffix, size_t suffix_n, int hour, int minute, bool use24);
 
+/* English names for the date line: "Sunday" for 0, "November" for 11; "" when out of range. */
+const char *clockfmt_weekday(int weekday);
+const char *clockfmt_month(int month);
+
 #ifdef __cplusplus
 }
 #endif

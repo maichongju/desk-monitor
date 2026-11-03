@@ -41,7 +41,9 @@ Fonts are bitmap files, one per size and weight, so each extra size or weight co
 | Size | Weight | Glyph set |
 | --- | --- | --- |
 | 112 px | light | digits, minus, dash, degree sign (hero temperature) |
-| 30 px | light | digits, degree sign, percent, minus, dash (hourly temperatures) |
+| 30 px | light | digits, degree sign, percent, minus, dash, C and F (hourly temperatures, Simple layout temperature) |
+| 206 px | light | digits, minus, colon (Home clock; about 87 KB) |
+| 30 px | regular | letters, digits, space (Home date line and AM or PM; about 11 KB) |
 | 24 px | regular | Latin text |
 | 20 px | regular | Latin text |
 

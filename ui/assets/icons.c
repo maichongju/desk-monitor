@@ -31,6 +31,10 @@ const lv_image_dsc_t *const icons_20[ICON_COUNT] = {
     [ICON_RELOAD] = &icon_reload_20,
     [ICON_LOCK] = &icon_lock_20,
     [ICON_EYE] = &icon_eye_20,
+    [ICON_CPU] = &icon_cpu_20,
+    [ICON_GPU] = &icon_gpu_20,
+    [ICON_DOWN] = &icon_down_20,
+    [ICON_UPL] = &icon_upl_20,
     [ICON_EYEX] = &icon_eyex_20,
 };
 
@@ -64,6 +68,10 @@ const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
     [ICON_RELOAD] = &icon_reload_24,
     [ICON_LOCK] = &icon_lock_24,
     [ICON_EYE] = &icon_eye_24,
+    [ICON_CPU] = &icon_cpu_24,
+    [ICON_GPU] = &icon_gpu_24,
+    [ICON_DOWN] = &icon_down_24,
+    [ICON_UPL] = &icon_upl_24,
     [ICON_EYEX] = &icon_eyex_24,
 };
 
@@ -97,5 +105,9 @@ const lv_image_dsc_t *const icons_26[ICON_COUNT] = {
     [ICON_RELOAD] = &icon_reload_26,
     [ICON_LOCK] = &icon_lock_26,
     [ICON_EYE] = &icon_eye_26,
+    [ICON_CPU] = &icon_cpu_26,
+    [ICON_GPU] = &icon_gpu_26,
+    [ICON_DOWN] = &icon_down_26,
+    [ICON_UPL] = &icon_upl_26,
     [ICON_EYEX] = &icon_eyex_26,
 };

@@ -36,6 +36,11 @@ int main(void)
     clockfmt_time(buf, sizeof buf, NULL, 0, 15, 4, false);
     assert(!strcmp(buf, "3:04"));
 
+    assert(!strcmp(clockfmt_weekday(0), "Sunday") && !strcmp(clockfmt_weekday(6), "Saturday"));
+    assert(!strcmp(clockfmt_weekday(7), "") && !strcmp(clockfmt_weekday(-1), ""));
+    assert(!strcmp(clockfmt_month(1), "January") && !strcmp(clockfmt_month(11), "November"));
+    assert(!strcmp(clockfmt_month(0), "") && !strcmp(clockfmt_month(13), ""));
+
     printf("test_clockfmt: ok\n");
     return 0;
 }

@@ -24,3 +24,16 @@ void clockfmt_time(char *buf, size_t n, char *suffix, size_t suffix_n, int hour,
         snprintf(suffix, suffix_n, "%s", hour < 12 ? "AM" : "PM");
     }
 }
+
+const char *clockfmt_weekday(int weekday)
+{
+    static const char *const NAMES[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    return weekday >= 0 && weekday < 7 ? NAMES[weekday] : "";
+}
+
+const char *clockfmt_month(int month)
+{
+    static const char *const NAMES[12] = {"January", "February", "March",     "April",   "May",      "June",
+                                          "July",    "August",   "September", "October", "November", "December"};
+    return month >= 1 && month <= 12 ? NAMES[month - 1] : "";
+}

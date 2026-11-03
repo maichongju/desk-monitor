@@ -38,12 +38,18 @@ typedef enum : uint8_t {
     ICON_RELOAD,
     ICON_LOCK,
     ICON_EYE,
+    ICON_CPU,
+    ICON_GPU,
+    ICON_DOWN,
+    ICON_UPL,
     ICON_EYEX,
     ICON_COUNT
 } icon_t;
 
 extern const lv_font_t font_light_112;
+extern const lv_font_t font_light_206;
 extern const lv_font_t font_light_30;
+extern const lv_font_t font_regular_30;
 extern const lv_font_t font_regular_24;
 extern const lv_font_t font_regular_20;
 extern const lv_font_t font_regular_26;
@@ -136,6 +142,18 @@ extern const lv_image_dsc_t icon_lock_26;
 extern const lv_image_dsc_t icon_eye_20;
 extern const lv_image_dsc_t icon_eye_24;
 extern const lv_image_dsc_t icon_eye_26;
+extern const lv_image_dsc_t icon_cpu_20;
+extern const lv_image_dsc_t icon_cpu_24;
+extern const lv_image_dsc_t icon_cpu_26;
+extern const lv_image_dsc_t icon_gpu_20;
+extern const lv_image_dsc_t icon_gpu_24;
+extern const lv_image_dsc_t icon_gpu_26;
+extern const lv_image_dsc_t icon_down_20;
+extern const lv_image_dsc_t icon_down_24;
+extern const lv_image_dsc_t icon_down_26;
+extern const lv_image_dsc_t icon_upl_20;
+extern const lv_image_dsc_t icon_upl_24;
+extern const lv_image_dsc_t icon_upl_26;
 extern const lv_image_dsc_t icon_eyex_20;
 extern const lv_image_dsc_t icon_eyex_24;
 extern const lv_image_dsc_t icon_eyex_26;
