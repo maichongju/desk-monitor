@@ -8,21 +8,19 @@
 #include "clockfmt.h"
 #include "place.h"
 #include "theme.h"
+#include "layout.h"
 #include "wifi_page.h"
 #include "wifi_screen.h"
 
 /* Geometry for the 1280x452 screen, below the 40 px top bar (docs/mockups/settings.html). */
-#define AREA_W      1280
-#define SCREEN_H    452
-#define BAR_H       40
 #define LIST_X      24
-#define LIST_Y      10
+#define LIST_Y      LAYOUT_EDGE
 #define LIST_W      440
-#define LIST_H      372           /* six rows of 62 px; the nine categories scroll */
-#define LIST_ROW_H  62
+#define LIST_H      LAYOUT_CONTENT_H          /* six rows of 65 px; the nine categories scroll */
+#define LIST_ROW_H  (LIST_H / 6)
 #define PANE_X      500
 #define PANE_W      756
-#define PANE_H      392
+#define PANE_H      LAYOUT_CONTENT_H
 #define ROW_H       64
 #define TITLE_H     50
 #define SEG_H       46
@@ -716,9 +714,9 @@ lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings)
     /* Full screen, so the background runs up behind the top bar like the other pages; the content
      * starts below the bar. The mockup's night background: linear-gradient(160deg, a 0%, b 58%, c 100%),
      * drawn straight down as the weather page does. */
-    sp.root = box(parent, AREA_W, SCREEN_H);
+    sp.root = box(parent, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     lv_obj_set_pos(sp.root, 0, 0);
-    lv_obj_set_style_pad_top(sp.root, BAR_H, 0);
+    lv_obj_set_style_pad_top(sp.root, LAYOUT_BAR_H, 0);
     static lv_grad_dsc_t grad;
     static const lv_color_t stops[3] = {LV_COLOR_MAKE(0x0D, 0x10, 0x20), LV_COLOR_MAKE(0x15, 0x19, 0x34),
                                         LV_COLOR_MAKE(0x1E, 0x1B, 0x3D)};

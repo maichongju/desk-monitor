@@ -7,12 +7,10 @@
 #include "keyboard.h"
 #include "stocks_style.h"
 #include "theme.h"
+#include "layout.h"
 
 /* Every number below is measured from docs/mockups/stocks.html (G3 and G4, 1280 x 452 with the 40 px bar), in the
  * screen's own coordinates. */
-#define MARGIN     36
-#define AREA_W     1280
-#define AREA_H     452
 #define FIELD_Y    48
 #define FIELD_H    64
 #define MSG_Y      114
@@ -274,7 +272,7 @@ static void build_keyboard(lv_obj_t *parent)
     keyboard_cfg_t cfg = {.key_font = FONT_TEXT, .small_font = FONT_LABEL, .text = MIST, .dim = DIM,
                           .before_space = '.', .after_space = '-', .shift_labels = false,
                           .on_char = on_char, .on_back = on_back, .on_go = on_go};
-    as.kb = keyboard_build(&as.board, parent, MARGIN, KB_Y, &cfg);
+    as.kb = keyboard_build(&as.board, parent, LAYOUT_MARGIN, KB_Y, &cfg);
 }
 
 /* ---- results, popular tickers and the poll ---- */
@@ -361,9 +359,9 @@ static lv_obj_t *build_chip(lv_obj_t *parent, size_t i)
 
 static void build_popular(lv_obj_t *parent)
 {
-    as.pop = box(parent, 0, 0, AREA_W, AREA_H);
+    as.pop = box(parent, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     for (int i = 0; i < 12; i++) {
-        int x = MARGIN + (i % 4) * POP_STEP_X, y = POP_Y + (i / 4) * POP_STEP_Y;
+        int x = LAYOUT_MARGIN + (i % 4) * POP_STEP_X, y = POP_Y + (i / 4) * POP_STEP_Y;
         lv_obj_t *t = box(as.pop, x, y, POP_W, POP_H);
         as.tile[i] = t;
         lv_obj_set_style_radius(t, 12, 0);
@@ -390,11 +388,11 @@ lv_obj_t *stock_add_screen_build(lv_obj_t *parent, settings_t *settings, stock_a
     as.settings = settings;
     as.done = done;
     as.visibility = visibility;
-    as.root = box(parent, 0, 0, AREA_W, AREA_H);
+    as.root = box(parent, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     lv_obj_set_clickable(as.root, true);   /* swallows taps so nothing behind it reacts */
 
     /* The field: typed text (or its hint) and a caret, the count at the right, a line under it. */
-    as.field = box(as.root, MARGIN, FIELD_Y, KB_W, FIELD_H);
+    as.field = box(as.root, LAYOUT_MARGIN, FIELD_Y, KB_W, FIELD_H);
     lv_obj_set_style_border_side(as.field, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_border_width(as.field, 2, 0);
     lv_obj_set_style_border_color(as.field, MIST, 0);
@@ -415,8 +413,8 @@ lv_obj_t *stock_add_screen_build(lv_obj_t *parent, settings_t *settings, stock_a
     lv_obj_align(as.count, LV_ALIGN_TOP_RIGHT, 0, 20);
 
     /* The matches, or a short message in their place. */
-    as.msg = text_at(as.root, FONT_LABEL, DIM, MARGIN, MSG_Y, MSG_H, "");
-    as.chips = box(as.root, MARGIN, MSG_Y, KB_W, MSG_H);
+    as.msg = text_at(as.root, FONT_LABEL, DIM, LAYOUT_MARGIN, MSG_Y, MSG_H, "");
+    as.chips = box(as.root, LAYOUT_MARGIN, MSG_Y, KB_W, MSG_H);
     lv_obj_set_flex_flow(as.chips, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(as.chips, 12, 0);
     for (size_t i = 0; i < STOCK_SEARCH_MAX; i++) {

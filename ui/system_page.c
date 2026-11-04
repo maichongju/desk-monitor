@@ -6,26 +6,25 @@
 #include "records.h"
 #include "sysview.h"
 #include "theme.h"
+#include "layout.h"
 #include "weather.h"
 
-/* Geometry inside the tile. The root is the 1280 x 412 area under the top bar. The page is an 8 x 4 grid of 151 x 94
+/* Geometry inside the tile. The root is the LAYOUT_SCREEN_W x 412 area under the top bar. The page is an 8 x 4 grid of 151 x 94
  * cells; each of the four columns is 2 cells wide, with 20 px of air on its right, so its content is 282 px wide. */
-constexpr int ROOT_H = 412;
-constexpr int MARGIN = 36;
-constexpr int BLOCK_Y = 6;
+constexpr int BLOCK_Y = LAYOUT_EDGE;               /* 10 px above and below, like Settings */
 constexpr int BLOCK_W = 282;
-constexpr int BLOCK_H = 376;
+constexpr int BLOCK_H = LAYOUT_CONTENT_H;
 constexpr int BLOCK_STEP = 302;
 constexpr int HEAD_H = 30;                /* icon and name */
 constexpr int RING_SIZE = 244;            /* outer diameter: room for three digits of the 112 px hero font */
 constexpr int RING_WIDTH = 12;
-constexpr int RING_CY = 158;
-constexpr int BAR_LABEL_CY = 298;
-constexpr int BAR_Y = 316;
+constexpr int RING_CY = 168;
+constexpr int BAR_LABEL_CY = 316;
+constexpr int BAR_Y = 334;
 constexpr int BAR_H = 6;
-constexpr int CHIPS_Y = 338;
+constexpr int CHIPS_Y = 362;              /* the chips end on the block's bottom edge */
 constexpr int CHIPS_H = 30;
-constexpr int DISK_ROW_H = 82;
+constexpr int DISK_ROW_H = 90;
 constexpr int DISK_SHOWN = 4;
 constexpr lv_opa_t STALE_OPA = LV_OPA_50;
 
@@ -378,7 +377,7 @@ static void build_disks(lv_obj_t *blk, const disks_t *d)
     for (int i = 0; i < d->count; i++) {
         lv_obj_t *row = box(list, 0, i * DISK_ROW_H, BLOCK_W, DISK_ROW_H);
         lv_obj_set_snappable(row, true);
-        constexpr int LINE_Y = 12;
+        constexpr int LINE_Y = 16;
         constexpr int LINE_H = 32;
         lv_obj_t *id = text(row, FONT_DATE, COL_TEXT, d->d[i].id);
         centre_line(id, FONT_DATE, 0, LINE_Y + LINE_H / 2);
@@ -433,12 +432,12 @@ void system_page_build(lv_obj_t *tile, settings_t *settings)
     sp.settings = settings;
     lv_obj_set_scrollable(tile, false);
     lv_obj_set_style_pad_all(tile, 0, 0);
-    sp.root = box(tile, 0, 40, 1280, ROOT_H);
-    sp.blocks = box(sp.root, 0, 0, 1280, ROOT_H);
+    sp.root = box(tile, 0, LAYOUT_BAR_H, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
+    sp.blocks = box(sp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
     for (int i = 0; i < SLOT_COUNT; i++) {
-        sp.slot[i] = box(sp.blocks, MARGIN + i * BLOCK_STEP, BLOCK_Y, BLOCK_W, BLOCK_H);
+        sp.slot[i] = box(sp.blocks, LAYOUT_MARGIN + i * BLOCK_STEP, BLOCK_Y, BLOCK_W, BLOCK_H);
     }
-    sp.empty = box(sp.root, 0, 0, 1280, ROOT_H);
+    sp.empty = box(sp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
     lv_obj_set_hidden(sp.blocks, true);
     lv_obj_set_hidden(sp.empty, true);
 }

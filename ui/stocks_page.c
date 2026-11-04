@@ -9,32 +9,32 @@
 #include "stocks_fetch.h"
 #include "stocks_style.h"
 #include "theme.h"
+#include "layout.h"
 
-/* Every number below is measured from docs/mockups/stocks.html (states E1 and G1 to G4, 1280 x 452 screen, the
+/* Every number below is measured from docs/mockups/stocks.html (states E1 and G1 to G4, LAYOUT_SCREEN_W x 452 screen, the
  * 40 px bar included), and the colours are the mockup's own: the page does not use the shared theme colours. */
 
-constexpr int MARGIN = 36;
 constexpr int LIST_Y = 54;
 constexpr int LIST_W = 432;            /* the 460 px column less its 28 px padding */
-constexpr int LIST_H = 376;            /* six rows */
+constexpr int LIST_H = LAYOUT_SCREEN_H - LIST_Y - LAYOUT_EDGE;            /* six rows, ending 10 px above the bottom of the screen */
 constexpr int ROW_N = 3;
-constexpr int ROW_D = 188;  /* rows are 62.667 px: y = LIST_Y + i * ROW_D / ROW_N */
+constexpr int ROW_D = 194;  /* rows are 64.667 px: y = LIST_Y + i * ROW_D / ROW_N */
 constexpr int RULE_X = 495;
 constexpr int DET_X = 532;
 constexpr int DET_W = 712;
 constexpr int CC_X = 904;              /* the column of change numbers right of the big price */
 constexpr int CHART_Y = 198;
-constexpr int CHART_H = 92;
-constexpr int AXIS_Y = 292;
-constexpr int BOT_RULE_Y = 329;
+constexpr int CHART_H = 100;
+constexpr int AXIS_Y = 300;
+constexpr int BOT_RULE_Y = 337;
 constexpr int SLIDER_W = 225;
 constexpr int SLIDER2_X = 793;
 constexpr int RETS_X = 1054;
 constexpr int RETS_W = 190;
 constexpr int SCROLL_GAP = 18;         /* the list is this much wider than its rows, so the scroll bar sits beside them */
 constexpr int EDIT_W = 1208;           /* edit mode: the list takes the whole width */
-constexpr int EDIT_RIGHT = MARGIN + EDIT_W;
-constexpr int EDIT_LIST_H = 316;       /* five rows, the buttons below */
+constexpr int EDIT_RIGHT = LAYOUT_MARGIN + EDIT_W;
+constexpr int EDIT_LIST_H = 323;       /* five rows, the buttons below */
 constexpr int MAX_MARKS = 5;
 constexpr int MAX_BANDS = 4;
 
@@ -266,7 +266,7 @@ static void done_clicked(lv_event_t *e)
 
 static void build_list(void)
 {
-    sp.list = box(sp.root, MARGIN, LIST_Y, LIST_W + SCROLL_GAP, LIST_H);
+    sp.list = box(sp.root, LAYOUT_MARGIN, LIST_Y, LIST_W + SCROLL_GAP, LIST_H);
     lv_obj_set_scrollable(sp.list, true);
     lv_obj_set_scroll_dir(sp.list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(sp.list, LV_SCROLLBAR_MODE_AUTO);
@@ -398,12 +398,12 @@ static void render_row(int i, const stock_t *s, bool selected, bool prev_selecte
 static void build_slider(slider_t *sl, int x, const char *name)
 {
     lv_obj_t *p = sp.detail;
-    sl->label = text(p, FONT_LABEL, DIM, x, 342, 30);
+    sl->label = text(p, FONT_LABEL, DIM, x, 358, 30);
     lv_label_set_text(sl->label, name);
-    sl->track = fill_box(p, x, 382, SLIDER_W, 6, MIST, 26, 3);
-    sl->knob = fill_box(p, x, 378, 14, 14, MIST, LV_OPA_COVER, LV_RADIUS_CIRCLE);
-    sl->lo = text(p, FONT_TEXT, MIST, x, 394, 30);
-    sl->hi = text(p, FONT_TEXT, MIST, x, 394, 30);
+    sl->track = fill_box(p, x, 398, SLIDER_W, 6, MIST, 26, 3);
+    sl->knob = fill_box(p, x, 394, 14, 14, MIST, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+    sl->lo = text(p, FONT_TEXT, MIST, x, 410, 30);
+    sl->hi = text(p, FONT_TEXT, MIST, x, 410, 30);
 }
 
 static void render_slider(slider_t *sl, int x, opt_i32_t lo, opt_i32_t hi, opt_i32_t at)
@@ -521,7 +521,7 @@ static void trend_draw(lv_event_t *e)
 
 static void build_detail(void)
 {
-    lv_obj_t *p = sp.detail = box(sp.root, 0, 0, 1280, 452);
+    lv_obj_t *p = sp.detail = box(sp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     sp.sym = text(p, FONT_TEXT, MIST, DET_X, 54, 26);
     sp.name = text(p, FONT_LABEL, DIM, DET_X, 57, 22);
     sp.state = text(p, FONT_LABEL, DIM, 0, 57, 22);
@@ -555,7 +555,7 @@ static void build_detail(void)
     build_slider(&sp.wk, SLIDER2_X, "52 wk");
     static const char *const names[3] = {"5D", "3M", "YTD"};
     for (int i = 0; i < 3; i++) {
-        int y = 343 + i * 27;
+        int y = 359 + i * 27;
         sp.ret_label[i] = text(p, FONT_LABEL, DIM, RETS_X, y, 27);
         lv_label_set_text(sp.ret_label[i], names[i]);
         sp.ret_arrow[i] = icon(p, 20);
@@ -715,7 +715,7 @@ static void render_returns(const stock_t *s, bool have)
         lv_obj_set_hidden(sp.ret_value[i], false);
         opt_i32_t v = have ? rets[i] : (opt_i32_t){};
         stocks_fmt_return(b, sizeof b, v.v);
-        put_dir(sp.ret_arrow[i], 20, 4, 343 + i * 27 + 4, sp.ret_value[i], RETS_X + RETS_W, v, b);
+        put_dir(sp.ret_arrow[i], 20, 4, 359 + i * 27 + 4, sp.ret_value[i], RETS_X + RETS_W, v, b);
     }
 }
 
@@ -795,19 +795,19 @@ typedef enum : uint8_t { LOADING, LIVE, STALE } state_t;
 /* The edit panel (mockup G2): the count, a hint and the two buttons, in place of the detail. */
 static void build_edit_panel(void)
 {
-    lv_obj_t *p = sp.edit = box(sp.root, 0, 0, 1280, 452);
+    lv_obj_t *p = sp.edit = box(sp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     /* Edit mode uses the whole width: the list above, and under it the title and hint at the left and the count,
      * Add stock and Done at the right. */
-    lv_label_set_text(text(p, FONT_TEXT, MIST, MARGIN, 372, 26), "Edit watchlist");
-    lv_label_set_text(text(p, FONT_LABEL, DIM, MARGIN, 402, 22), "Tap the red cross to remove a stock. Use the arrows to change the order.");
-    sp.edit_count = text(p, FONT_LABEL, DIM, 0, 387, 22);
+    lv_label_set_text(text(p, FONT_TEXT, MIST, LAYOUT_MARGIN, 390, 26), "Edit watchlist");
+    lv_label_set_text(text(p, FONT_LABEL, DIM, LAYOUT_MARGIN, 420, 22), "Tap the red cross to remove a stock. Use the arrows to change the order.");
+    sp.edit_count = text(p, FONT_LABEL, DIM, 0, 405, 22);
 
     /* Add stock: outlined, 22 px of padding either side of the plus, 10 px to the word. Done: filled, 104 px. */
     lv_obj_t *label = text(p, FONT_TEXT, COL_COOL, 0, 0, 0);
     lv_label_set_text(label, "Add stock");
     lv_obj_update_layout(label);
     int add_w = 2 + 44 + 24 + 10 + lv_obj_get_width(label);
-    sp.edit_add = box(p, EDIT_RIGHT - 104 - 16 - add_w, 372, add_w, 52);
+    sp.edit_add = box(p, EDIT_RIGHT - 104 - 16 - add_w, 390, add_w, 52);
     lv_obj_set_style_border_width(sp.edit_add, 1, 0);
     lv_obj_set_style_border_color(sp.edit_add, COL_COOL, 0);
     lv_obj_set_style_radius(sp.edit_add, 10, 0);
@@ -822,7 +822,7 @@ static void build_edit_panel(void)
     lv_obj_set_parent(label, sp.edit_add);
     lv_obj_set_pos(label, 22 + 24 + 10, (50 - (int)lv_font_get_line_height(FONT_TEXT)) / 2);
 
-    sp.edit_done = fill_box(p, EDIT_RIGHT - 104, 372, 104, 52, COL_COOL, LV_OPA_COVER, 10);
+    sp.edit_done = fill_box(p, EDIT_RIGHT - 104, 390, 104, 52, COL_COOL, LV_OPA_COVER, 10);
     lv_obj_set_style_bg_opa(sp.edit_done, LV_OPA_80, LV_STATE_PRESSED);
     lv_obj_set_clickable(sp.edit_done, true);
     lv_obj_add_event_cb(sp.edit_done, done_clicked, LV_EVENT_CLICKED, nullptr);
@@ -862,7 +862,7 @@ static void render(const stocks_rec_t *rec, state_t state, bool have)
     bool loading = !have;
     bool detail = !loading && !sp.editing && rec->count > 0;
     lv_obj_set_hidden(sp.empty, !(loading || (rec->count == 0 && !sp.editing)));
-    lv_obj_set_width(sp.empty, loading ? 1280 : DET_W);
+    lv_obj_set_width(sp.empty, loading ? LAYOUT_SCREEN_W : DET_W);
     lv_obj_set_x(sp.empty, loading ? 0 : DET_X);
     lv_label_set_text(sp.empty, loading ? "Loading" : "No stocks in the watchlist");
     lv_obj_set_hidden(sp.list, loading);
@@ -1031,10 +1031,10 @@ void stocks_page_build(lv_obj_t *tile, settings_t *settings)
     lv_obj_set_scrollable(tile, false);
     lv_obj_set_style_pad_all(tile, 0, 0);
     tint(tile);
-    sp.root = box(tile, 0, 0, 1280, 452);
+    sp.root = box(tile, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     sp.rule = fill_box(sp.root, RULE_X, LIST_Y, 1, LIST_H, MIST, 31, 0);
     sp.empty = text(sp.root, FONT_TEXT, DIM, 0, 230, 26);
-    lv_obj_set_width(sp.empty, 1280);
+    lv_obj_set_width(sp.empty, LAYOUT_SCREEN_W);
     lv_obj_set_style_text_align(sp.empty, LV_TEXT_ALIGN_CENTER, 0);
     build_list();
     build_detail();

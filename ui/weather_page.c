@@ -7,23 +7,23 @@
 #include "glyph.h"
 #include "place.h"
 #include "theme.h"
+#include "layout.h"
 #include "weather.h"
 #include "weather_layout.h"
 
-/* Geometry inside the tile (1280 x 412, the area under the top bar). The mockup is 1280 x 452 with a
+/* Geometry inside the tile (LAYOUT_SCREEN_W x 412, the area under the top bar). The mockup is LAYOUT_SCREEN_W x 452 with a
  * 40 px bar, a 36 px side margin and two columns 4.4 : 7.6. */
-constexpr int MARGIN = 36;
 constexpr int LEFT_W = 409;
 constexpr int RIGHT_X = 513;
 constexpr int RIGHT_W = 731;
-constexpr int TOP_Y = 10;
+constexpr int TOP_Y = LAYOUT_EDGE;
 constexpr int HERO_Y = 44;
 constexpr int HERO_H = 168;
 constexpr int GLYPH_COL_W = 152;
-constexpr int ZONE_Y = 208;
-constexpr int CELL_H = 58;
+constexpr int ZONE_Y = 210;
+constexpr int CELL_H = 64;           /* three rows end 10 px above the bottom of the tile, like the top gap */
 constexpr int HOURS_H = 153;
-constexpr int PICKER_H = 372;
+constexpr int PICKER_H = LAYOUT_CONTENT_H;
 constexpr lv_opa_t LINE_OPA = 31;    /* the mockup's white at 12 percent, so lines work on every tint */
 constexpr lv_opa_t TRACK_OPA = 26;   /* 10 percent */
 constexpr int LOADING_MS = 20'000;   /* nothing received for this long since start: show the offline state */
@@ -43,7 +43,7 @@ typedef struct {
 static struct {
     settings_t   *settings;
     lv_obj_t     *tile;   /* full height, carries the background so it also shows behind the top bar */
-    lv_obj_t     *root;   /* the 1280 x 412 area under the top bar; everything is placed inside it */
+    lv_obj_t     *root;   /* the LAYOUT_SCREEN_W x 412 area under the top bar; everything is placed inside it */
     lv_obj_t     *pin, *city, *age_row, *age_text, *done, *cancel;
     uint16_t      snapshot[WL_ROWS];   /* the layout when edit mode was entered, for Cancel */
     lv_obj_t     *hero, *temp, *unit, *feels_row, *feels_text, *glyph, *cond;
@@ -265,7 +265,7 @@ static lv_obj_t *block_view(lv_obj_t *parent, wl_block_t b, const weather_rec_t 
 
 static void cell_xy(int row, int col, int *x, int *y)
 {
-    *x = MARGIN + col * LEFT_W / WL_COLS;
+    *x = LAYOUT_MARGIN + col * LEFT_W / WL_COLS;
     *y = ZONE_Y + row * CELL_H;
 }
 
@@ -297,7 +297,7 @@ static void build_zone(const wl_layout_t *layout, const weather_rec_t *w)
             }
             int x, y;
             cell_xy(r, at, &x, &y);
-            int bx = x - MARGIN, by = y - ZONE_Y;
+            int bx = x - LAYOUT_MARGIN, by = y - ZONE_Y;
             lv_obj_t *frame = box(wp.zone, bx, by + 1, cells * LEFT_W / WL_COLS - 2, CELL_H - 2);
             lv_obj_set_flex_flow(frame, LV_FLEX_FLOW_ROW);
             lv_obj_set_flex_align(frame, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -324,7 +324,7 @@ static void build_zone(const wl_layout_t *layout, const weather_rec_t *w)
         if (at == WL_NONE) {
             int x, y;
             cell_xy(wp.sel_row, wp.sel_col, &x, &y);
-            lv_obj_t *slot = box(wp.zone, x - MARGIN + 3, y - ZONE_Y + 3, LEFT_W / WL_COLS - 6, CELL_H - 6);
+            lv_obj_t *slot = box(wp.zone, x - LAYOUT_MARGIN + 3, y - ZONE_Y + 3, LEFT_W / WL_COLS - 6, CELL_H - 6);
             lv_obj_set_style_border_width(slot, 2, 0);
             lv_obj_set_style_border_color(slot, COL_COOL, 0);
             lv_obj_set_style_radius(slot, 4, 0);
@@ -600,7 +600,7 @@ static void tint(const weather_rec_t *w)
         stops[1] = lv_color_hex(0x1D4558);
         stops[2] = lv_color_hex(0x2B5A66);
     }
-    /* The mockup's linear-gradient(160deg, a 0%, b 55%, c 100%) on the 1280 x 452 screen, drawn straight
+    /* The mockup's linear-gradient(160deg, a 0%, b 55%, c 100%) on the LAYOUT_SCREEN_W x 452 screen, drawn straight
      * down: a diagonal needs LVGL's complex gradients, which cost CPU on every redraw of the screen. */
     static lv_grad_dsc_t grad;
     static const lv_opa_t opas[3] = {LV_OPA_COVER, LV_OPA_COVER, LV_OPA_COVER};
@@ -750,12 +750,12 @@ bool weather_page_attention(void)
 
 static void build_skeleton(void)
 {
-    wp.skeleton = box(wp.root, 0, 0, 1280, 412);
-    skeleton_shape(wp.skeleton, MARGIN, HERO_Y + 34, 150, 100, false);
-    skeleton_shape(wp.skeleton, MARGIN + 190, HERO_Y + 34, 36, 26, false);
-    skeleton_shape(wp.skeleton, MARGIN + 190, HERO_Y + 70, 56, 26, false);
-    skeleton_shape(wp.skeleton, MARGIN + LEFT_W - GLYPH_COL_W + 20, HERO_Y + 8, 112, 112, true);
-    skeleton_shape(wp.skeleton, MARGIN + LEFT_W - GLYPH_COL_W + 20, HERO_Y + 128, 110, 24, false);
+    wp.skeleton = box(wp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
+    skeleton_shape(wp.skeleton, LAYOUT_MARGIN, HERO_Y + 34, 150, 100, false);
+    skeleton_shape(wp.skeleton, LAYOUT_MARGIN + 190, HERO_Y + 34, 36, 26, false);
+    skeleton_shape(wp.skeleton, LAYOUT_MARGIN + 190, HERO_Y + 70, 56, 26, false);
+    skeleton_shape(wp.skeleton, LAYOUT_MARGIN + LEFT_W - GLYPH_COL_W + 20, HERO_Y + 8, 112, 112, true);
+    skeleton_shape(wp.skeleton, LAYOUT_MARGIN + LEFT_W - GLYPH_COL_W + 20, HERO_Y + 128, 110, 24, false);
     int col_w = RIGHT_W / WEATHER_HOURS;
     for (int i = 0; i < WEATHER_HOURS; i++) {
         int cx = RIGHT_X + i * col_w + col_w / 2;
@@ -764,12 +764,13 @@ static void build_skeleton(void)
         skeleton_shape(wp.skeleton, cx - 27, TOP_Y + 84, 54, 28, false);
     }
     for (int i = 0; i < WEATHER_DAYS; i++) {
-        int y = TOP_Y + HOURS_H + 14 + i * 51 + 14;
+        int step = (PICKER_H - HOURS_H - 15) / WEATHER_DAYS;
+        int y = TOP_Y + HOURS_H + 15 + i * step + (step - 22) / 2;
         skeleton_shape(wp.skeleton, RIGHT_X, y, 60, 22, false);
         skeleton_shape(wp.skeleton, RIGHT_X + 104, y + 6, RIGHT_W - 104, 10, false);
     }
     wp.loading_text = text(wp.root, FONT_LABEL, COL_DIM, "Loading weather...");
-    lv_obj_set_pos(wp.loading_text, MARGIN, ZONE_Y + 60);
+    lv_obj_set_pos(wp.loading_text, LAYOUT_MARGIN, ZONE_Y + 60);
 }
 
 void weather_page_build(lv_obj_t *tile, settings_t *settings)
@@ -777,29 +778,29 @@ void weather_page_build(lv_obj_t *tile, settings_t *settings)
     memset(&wp, 0, sizeof wp);
     wp.settings = settings;
     wp.tile = tile;
-    wp.root = box(tile, 0, 40, 1280, 412);
+    wp.root = box(tile, 0, LAYOUT_BAR_H, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
     lv_obj_set_scrollable(tile, false);
     lv_obj_set_style_pad_all(tile, 0, 0);
 
     /* city row and its stale age / Done button */
     wp.pin = icon(wp.root, ICON_PIN, 24, COL_DIM);
-    lv_obj_set_pos(wp.pin, MARGIN, TOP_Y + 3);
+    lv_obj_set_pos(wp.pin, LAYOUT_MARGIN, TOP_Y + 3);
     wp.city = text(wp.root, FONT_TEXT, COL_DIM, "");
     lv_label_set_long_mode(wp.city, LV_LABEL_LONG_DOT);
-    lv_obj_set_pos(wp.city, MARGIN + 32, TOP_Y);
+    lv_obj_set_pos(wp.city, LAYOUT_MARGIN + 32, TOP_Y);
     wp.age_row = row_box(wp.root, 6);
-    lv_obj_set_pos(wp.age_row, MARGIN + LEFT_W - 90, TOP_Y);
+    lv_obj_set_pos(wp.age_row, LAYOUT_MARGIN + LEFT_W - 90, TOP_Y);
     icon(wp.age_row, ICON_CLOCK, 24, COL_WARN);
     wp.age_text = text(wp.age_row, FONT_LABEL, COL_WARN, "");
     wp.cancel = row_box(wp.root, 8);
-    lv_obj_set_pos(wp.cancel, MARGIN + LEFT_W - 96 - 28 - 132, TOP_Y - 4);
+    lv_obj_set_pos(wp.cancel, LAYOUT_MARGIN + LEFT_W - 96 - 28 - 132, TOP_Y - 4);
     lv_obj_set_height(wp.cancel, 40);
     lv_obj_set_clickable(wp.cancel, true);
     lv_obj_add_event_cb(wp.cancel, cancel_event, LV_EVENT_CLICKED, nullptr);
     icon(wp.cancel, ICON_CLOSE, 24, COL_DIM);
     text(wp.cancel, FONT_TEXT, COL_DIM, "Cancel");
     wp.done = row_box(wp.root, 8);
-    lv_obj_set_pos(wp.done, MARGIN + LEFT_W - 96, TOP_Y - 4);
+    lv_obj_set_pos(wp.done, LAYOUT_MARGIN + LEFT_W - 96, TOP_Y - 4);
     lv_obj_set_height(wp.done, 40);
     lv_obj_set_clickable(wp.done, true);
     lv_obj_add_event_cb(wp.done, done_event, LV_EVENT_CLICKED, nullptr);
@@ -807,7 +808,7 @@ void weather_page_build(lv_obj_t *tile, settings_t *settings)
     text(wp.done, FONT_TEXT, COL_OK, "Done");
 
     /* hero */
-    wp.hero = box(wp.root, MARGIN, HERO_Y, LEFT_W, HERO_H);
+    wp.hero = box(wp.root, LAYOUT_MARGIN, HERO_Y, LEFT_W, HERO_H);
     wp.temp = text(wp.hero, FONT_HERO, COL_TEXT, "");
     wp.unit = text(wp.hero, FONT_TEXT, COL_DIM, "");
     wp.feels_row = row_box(wp.hero, 6);
@@ -822,7 +823,7 @@ void weather_page_build(lv_obj_t *tile, settings_t *settings)
     lv_obj_set_pos(wp.cond, LEFT_W - GLYPH_COL_W, 8 + GLYPH_LARGE_PX + 6);
 
     /* editable zone */
-    wp.zone = box(wp.root, MARGIN, ZONE_Y, LEFT_W, WL_ROWS * CELL_H);
+    wp.zone = box(wp.root, LAYOUT_MARGIN, ZONE_Y, LEFT_W, WL_ROWS * CELL_H);
 
     /* right side: hours, a rule, four days; or the picker in edit mode */
     wp.right = box(wp.root, RIGHT_X, TOP_Y, RIGHT_W, PICKER_H);
@@ -834,7 +835,7 @@ void weather_page_build(lv_obj_t *tile, settings_t *settings)
     wp.picker = box(wp.root, RIGHT_X, TOP_Y, RIGHT_W, PICKER_H);
 
     /* the thin divider between the two columns */
-    lv_obj_t *divider = box(wp.root, MARGIN + 443, TOP_Y, 1, PICKER_H);
+    lv_obj_t *divider = box(wp.root, LAYOUT_MARGIN + 443, TOP_Y, 1, PICKER_H);
     lv_obj_set_style_bg_color(divider, COL_TEXT, 0);
     lv_obj_set_style_bg_opa(divider, LINE_OPA, 0);
 

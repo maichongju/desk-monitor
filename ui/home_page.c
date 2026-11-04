@@ -8,16 +8,15 @@
 #include "home.h"
 #include "records.h"
 #include "theme.h"
+#include "layout.h"
 #include "weather.h"
 
-/* Geometry inside the tile (1280 x 452). The root is the 1280 x 412 area under the top bar; the mockup puts a
+/* Geometry inside the tile (LAYOUT_SCREEN_W x 452). The root is the LAYOUT_SCREEN_W x 412 area under the top bar; the mockup puts a
  * 36 px margin on the sides, 6 px above and 20 px below, and a 500 px weather column on the right. */
-constexpr int MARGIN = 36;
-constexpr int ROOT_H = 412;
 constexpr int PAD_TOP = 6;
-constexpr int BOTTOM = ROOT_H - 20;       /* stocks and hours end on this edge */
+constexpr int BOTTOM = LAYOUT_AREA_H - LAYOUT_EDGE;      /* stocks and hours end on this edge */
 constexpr int RIGHT_W = 500;
-constexpr int RIGHT_X = 1280 - MARGIN - RIGHT_W;
+constexpr int RIGHT_X = LAYOUT_SCREEN_W - LAYOUT_MARGIN - RIGHT_W;
 constexpr int CLOCK_LINE = 185;           /* the clock's line box: 0.9 of its 206 px */
 constexpr int CLOCK_SPACE = -9;           /* -0.045 em, as the mockup tightens the digits */
 constexpr int DATE_GAP = 14;              /* clock to date */
@@ -179,7 +178,7 @@ static void build_clock(const time_rec_t *t, bool have, bool simple, bool h12)
     lv_obj_t *c = text(hp.clock, FONT_CLOCK, COL_TEXT, buf);
     lv_obj_set_style_text_letter_space(c, CLOCK_SPACE, 0);
     int lh = lv_font_get_line_height(FONT_CLOCK);
-    int x = MARGIN - 8;
+    int x = LAYOUT_MARGIN - 8;
     int y = top + (CLOCK_LINE - lh) / 2;
     lv_obj_set_pos(c, x, y);
     if (suffix[0] != '\0') {   /* AM or PM beside the digits, level with their top */
@@ -191,7 +190,7 @@ static void build_clock(const time_rec_t *t, bool have, bool simple, bool h12)
 
     if (have && t->day > 0) {
         lv_obj_t *row = row_box(hp.clock, DATE_GAP);
-        lv_obj_set_pos(row, MARGIN, top + CLOCK_LINE + DATE_GAP);
+        lv_obj_set_pos(row, LAYOUT_MARGIN, top + CLOCK_LINE + DATE_GAP);
         text(row, FONT_DATE, COL_TEXT, clockfmt_weekday(t->weekday));
         char d[32];
         snprintf(d, sizeof d, "%d %s", t->day, clockfmt_month(t->month));
@@ -208,7 +207,7 @@ static void build_pc(const home_pc_t *pc, const sys_rec_t *sys, bool fahrenheit)
         return;
     }
     lv_obj_t *row = row_box(hp.pc, 22);
-    lv_obj_set_pos(row, MARGIN, PAD_TOP + CLOCK_LINE + DATE_GAP + lv_font_get_line_height(FONT_DATE) + PC_GAP);
+    lv_obj_set_pos(row, LAYOUT_MARGIN, PAD_TOP + CLOCK_LINE + DATE_GAP + lv_font_get_line_height(FONT_DATE) + PC_GAP);
     char s[24];
     if (pc->cpu) {
         lv_obj_t *item = row_box(row, 8);
@@ -265,7 +264,7 @@ static void build_stocks(const stocks_rec_t *rec)
         return;
     }
     lv_obj_update_layout(row);
-    lv_obj_set_pos(row, MARGIN, BOTTOM - lv_obj_get_height(row));
+    lv_obj_set_pos(row, LAYOUT_MARGIN, BOTTOM - lv_obj_get_height(row));
 }
 
 /* ---- the weather ---- */
@@ -588,10 +587,10 @@ void home_page_build(lv_obj_t *tile, settings_t *settings)
     hp.tile = tile;
     lv_obj_set_scrollable(tile, false);
     lv_obj_set_style_pad_all(tile, 0, 0);
-    hp.root = box(tile, 0, 40, 1280, ROOT_H);
-    hp.clock = box(hp.root, 0, 0, 1280, ROOT_H);
-    hp.pc = box(hp.root, 0, 0, 1280, ROOT_H);
-    hp.stocks = box(hp.root, 0, 0, 1280, ROOT_H);
-    hp.right = box(hp.root, 0, 0, 1280, ROOT_H);
+    hp.root = box(tile, 0, LAYOUT_BAR_H, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
+    hp.clock = box(hp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
+    hp.pc = box(hp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
+    hp.stocks = box(hp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
+    hp.right = box(hp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
     apply_tint(HOME_SKY_CLEAR, false);
 }

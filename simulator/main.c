@@ -8,6 +8,7 @@
 #include <time.h>
 
 #include "clock_sim.h"
+#include "layout.h"
 #include "mock_agent.h"
 #include "pclink.h"
 #include "hal_sim.h"
@@ -33,8 +34,8 @@
 #include "wifi.h"
 #include "wifi_sim.h"
 
-constexpr int SIM_W = 1280;
-constexpr int SIM_H = 452;
+constexpr int SIM_W = LAYOUT_SCREEN_W;
+constexpr int SIM_H = LAYOUT_SCREEN_H;
 
 static volatile int g_quit;
 

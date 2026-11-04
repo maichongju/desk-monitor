@@ -5,11 +5,10 @@
 
 #include "keyboard.h"
 #include "theme.h"
+#include "layout.h"
 
 /* Geometry follows the city search (ui/city_screen.c): the field, the line for a message, four rows of keys. */
-#define AREA_W     1280
 #define AREA_H     412
-#define MARGIN     36
 #define BACK_W     56
 #define FIELD_Y    8
 #define FIELD_H    64
@@ -197,7 +196,7 @@ static void build_keyboard(lv_obj_t *parent)
     keyboard_cfg_t cfg = {.key_font = FONT_TEXT, .small_font = FONT_LABEL, .text = COL_TEXT,
                           .dim = COL_DIM, .before_space = ',', .after_space = '.', .shift_labels = true,
                           .on_char = on_char, .on_back = on_back, .on_go = on_go};
-    keyboard_build(&ws.board, parent, MARGIN, KB_Y, &cfg);
+    keyboard_build(&ws.board, parent, LAYOUT_MARGIN, KB_Y, &cfg);
 }
 
 /* ---- the join in progress ---- */
@@ -294,25 +293,25 @@ void wifi_screen_build(lv_obj_t *parent, wifi_t *wifi, wifi_screen_visibility_t 
 {
     ws.wifi = wifi;
     ws.on_visibility = on_visibility;
-    ws.root = box(parent, AREA_W, AREA_H);
+    ws.root = box(parent, LAYOUT_SCREEN_W, AREA_H);
     lv_obj_set_pos(ws.root, 0, 0);
     lv_obj_set_clickable(ws.root, true);   /* swallows taps so nothing behind it reacts */
 
     lv_obj_t *back = box(ws.root, BACK_W, FIELD_H);
-    lv_obj_set_pos(back, MARGIN - 12, FIELD_Y);
+    lv_obj_set_pos(back, LAYOUT_MARGIN - 12, FIELD_Y);
     lv_obj_set_clickable(back, true);
     lv_obj_add_event_cb(back, back_clicked, LV_EVENT_CLICKED, NULL);
     lv_obj_center(icon(back, ICON_BACK, 24, COL_DIM));
 
     /* Both fields are built; a listed network shows only the password one, full width. */
-    int field_x = MARGIN - 12 + BACK_W + 4;
-    int span = KEYBOARD_WIDTH + MARGIN - field_x;
+    int field_x = LAYOUT_MARGIN - 12 + BACK_W + 4;
+    int span = KEYBOARD_WIDTH + LAYOUT_MARGIN - field_x;
     int half = (span - FIELD_GAP) / 2;
     build_field(&ws.name, ws.root, field_x, half, ICON_WIFI, "Network name", FOCUS_NAME, false);
     build_field(&ws.pass, ws.root, field_x, span, ICON_LOCK, "Password", FOCUS_PASS, true);
 
     ws.msg_row = box(ws.root, KEYBOARD_WIDTH, 40);
-    lv_obj_set_pos(ws.msg_row, MARGIN, MSG_Y);
+    lv_obj_set_pos(ws.msg_row, LAYOUT_MARGIN, MSG_Y);
     lv_obj_set_flex_flow(ws.msg_row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(ws.msg_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(ws.msg_row, 10, 0);
@@ -345,8 +344,8 @@ static void reset(const char *ssid)
     keyboard_set_shift(&ws.board, false);   /* passwords and names are case sensitive: no automatic capital */
     set_busy(false);
     lv_obj_set_hidden(ws.name.box, !ws.other);
-    int field_x = MARGIN - 12 + BACK_W + 4;
-    int span = KEYBOARD_WIDTH + MARGIN - field_x;
+    int field_x = LAYOUT_MARGIN - 12 + BACK_W + 4;
+    int span = KEYBOARD_WIDTH + LAYOUT_MARGIN - field_x;
     int half = (span - FIELD_GAP) / 2;
     lv_obj_set_width(ws.pass.box, ws.other ? half : span);
     lv_obj_set_x(ws.pass.box, ws.other ? field_x + half + FIELD_GAP : field_x);

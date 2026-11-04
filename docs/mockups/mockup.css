@@ -40,7 +40,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .bpop .trk b{position:absolute;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:var(--mist);display:block}
 .bpop em{font-style:normal;font-size:20px;color:var(--mist);min-width:52px;text-align:right}
 
-.body{position:absolute;left:0;right:0;top:40px;bottom:0;display:grid;padding:6px 36px 30px}
+.body{position:absolute;left:0;right:0;top:40px;bottom:0;display:grid;padding:6px 36px 10px}
 .col{padding:0 34px;border-left:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
 .col:first-child{border-left:0;padding-left:0}.col:last-child{padding-right:0}
 .k{font-size:15px;color:var(--dim);font-weight:400;letter-spacing:.01em;display:flex;align-items:center;gap:8px}
@@ -280,9 +280,9 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .hA .cond{font-size:24px;max-width:152px}
 
 .sb-t{font-size:20px;color:var(--mist);margin-left:4px}
-.lst{position:relative;height:372px}
+.lst{position:relative;height:390px}
 .lst .in{height:100%;overflow:hidden}
-.lrow{height:62px;display:flex;align-items:center;gap:16px;padding-left:14px;font-size:24px;color:var(--dim);border-left:3px solid transparent;box-sizing:border-box}
+.lrow{height:65px;display:flex;align-items:center;gap:16px;padding-left:14px;font-size:24px;color:var(--dim);border-left:3px solid transparent;box-sizing:border-box}
 .lrow .ic{width:24px;height:24px}
 .lrow{position:relative}
 .lrow.on{color:var(--mist)}
@@ -384,7 +384,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .idx span{font-size:13px;line-height:1.55;color:var(--dim)}
 
 /* stocks page */
-.stb{padding:14px 36px 22px;grid-template-columns:1fr}
+.stb{padding:14px 36px 10px;grid-template-columns:1fr}
 .chg{display:flex;align-items:center;gap:6px;font-size:24px;white-space:nowrap}
 .chg .ic{width:20px;height:20px}
 .sy{font-size:24px}
@@ -533,7 +533,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .stS .sl .sr{flex:none;height:60px}
 .stS .sl::after{content:"";position:absolute;right:1px;top:0;width:4px;height:75%;border-radius:2px;background:rgba(233,236,245,.28)}
 /* six rows fill the list exactly; the rest are reached by scrolling */
-.stS .sl .sr{height:calc(376px / 6)}
+.stS .sl .sr{height:calc(388px / 6)}
 /* wider list for long prices and percents; returns column narrower, arrows coloured */
 .stS.fD .sd .bot{grid-template-columns:1fr 1fr 190px}
 .stS.fD .sd .bot .rts{width:190px}

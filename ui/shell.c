@@ -8,16 +8,13 @@
 #include "records.h"
 #include "settings_page.h"
 #include "theme.h"
+#include "layout.h"
 
 /* Geometry for the 1280x452 landscape screen (design.md, top bar). */
-#define SCR_W         1280
-#define SCR_H         452
-#define BAR_H         40
 #define TAP           48          /* icon tap area, at least 48 px */
 #define DOT_D         7           /* mockup.css .dots */
 #define DOT_GAP       8
 #define DOT_ACTIVE_W  22          /* the current page is a wider pill */
-#define BAR_PAD       36
 #define POPUP_W       440
 #define POPUP_H       64
 #define POPUP_HIDE_MS 3000
@@ -240,7 +237,7 @@ void shell_bar_subpage(const char *title, shell_back_fn_t back)
 static lv_obj_t *icon_button(lv_obj_t *parent, lv_event_cb_t cb)
 {
     lv_obj_t *b = plain(parent);
-    lv_obj_set_size(b, TAP, BAR_H);
+    lv_obj_set_size(b, TAP, LAYOUT_BAR_H);
     lv_obj_set_clickable(b, true);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
     return b;
@@ -260,17 +257,17 @@ static void bar_icon(lv_obj_t *btn, icon_t id, int px)
 static void build_bar(lv_obj_t *parent)
 {
     lv_obj_t *bar = plain(parent);
-    lv_obj_set_size(bar, SCR_W, BAR_H);
+    lv_obj_set_size(bar, LAYOUT_SCREEN_W, LAYOUT_BAR_H);
     lv_obj_set_pos(bar, 0, 0);
 
     /* Page dots, left. */
     int dots_w = DOT_ACTIVE_W + (SHELL_PAGE_COUNT - 1) * (DOT_D + DOT_GAP);
     ui.dots_box = plain(bar);
-    lv_obj_set_size(ui.dots_box, dots_w, BAR_H);
-    lv_obj_set_pos(ui.dots_box, BAR_PAD, 0);
+    lv_obj_set_size(ui.dots_box, dots_w, LAYOUT_BAR_H);
+    lv_obj_set_pos(ui.dots_box, LAYOUT_MARGIN, 0);
     for (int i = 0; i < SHELL_PAGE_COUNT; i++) {
         ui.dots[i] = plain(ui.dots_box);
-        lv_obj_set_y(ui.dots[i], (BAR_H - DOT_D) / 2);
+        lv_obj_set_y(ui.dots[i], (LAYOUT_BAR_H - DOT_D) / 2);
         lv_obj_set_style_radius(ui.dots[i], 4, 0);
         lv_obj_set_style_bg_opa(ui.dots[i], LV_OPA_COVER, 0);
     }
@@ -288,7 +285,7 @@ static void build_bar(lv_obj_t *parent)
 
     /* Right: gear, then sun. */
     ui.gear_btn = icon_button(bar, gear_clicked);
-    lv_obj_set_pos(ui.gear_btn, SCR_W - BAR_PAD - 20 / 2 - TAP / 2, 0);   /* 20 px icon, right edge on the margin */
+    lv_obj_set_pos(ui.gear_btn, LAYOUT_SCREEN_W - LAYOUT_MARGIN - 20 / 2 - TAP / 2, 0);   /* 20 px icon, right edge on the margin */
     bar_icon(ui.gear_btn, ICON_GEAR, 20);
     /* Small coral dot: something Settings can explain (stale or missing data). */
     ui.gear_dot = plain(ui.gear_btn);
@@ -301,7 +298,7 @@ static void build_bar(lv_obj_t *parent)
     lv_obj_set_hidden(ui.gear_dot, true);
 
     ui.sun_btn = icon_button(bar, sun_clicked);
-    lv_obj_set_pos(ui.sun_btn, SCR_W - BAR_PAD - 20 - 30 - 24 / 2 - TAP / 2, 0);   /* 30 px between the icons */
+    lv_obj_set_pos(ui.sun_btn, LAYOUT_SCREEN_W - LAYOUT_MARGIN - 20 - 30 - 24 / 2 - TAP / 2, 0);   /* 30 px between the icons */
     bar_icon(ui.sun_btn, ICON_SUNUV, 24);
 
     set_bar_mode(false);
@@ -310,7 +307,7 @@ static void build_bar(lv_obj_t *parent)
 static void build_pages(lv_obj_t *parent)
 {
     ui.tv = lv_tileview_create(parent);
-    lv_obj_set_size(ui.tv, SCR_W, SCR_H);   /* behind the top bar, so a page background runs up to the top */
+    lv_obj_set_size(ui.tv, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);   /* behind the top bar, so a page background runs up to the top */
     lv_obj_set_pos(ui.tv, 0, 0);
     lv_obj_set_style_bg_opa(ui.tv, LV_OPA_TRANSP, 0);
     lv_obj_set_scrollbar_mode(ui.tv, LV_SCROLLBAR_MODE_OFF);
@@ -333,7 +330,7 @@ static void build_popup(lv_obj_t *parent)
 {
     ui.popup = plain(parent);
     lv_obj_set_size(ui.popup, POPUP_W, POPUP_H);
-    lv_obj_set_pos(ui.popup, SCR_W - 12 - TAP - TAP - 8 + TAP / 2 - POPUP_W + 40, BAR_H + 4);
+    lv_obj_set_pos(ui.popup, LAYOUT_SCREEN_W - 12 - TAP - TAP - 8 + TAP / 2 - POPUP_W + 40, LAYOUT_BAR_H + 4);
     lv_obj_set_style_bg_color(ui.popup, COL_PANEL, 0);
     lv_obj_set_style_bg_opa(ui.popup, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(ui.popup, 12, 0);
@@ -372,7 +369,7 @@ void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store)
     /* The dimming overlay stands in for the backlight: it sits on the top layer, passes touches. */
     ui.dim = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(ui.dim);
-    lv_obj_set_size(ui.dim, SCR_W, SCR_H);
+    lv_obj_set_size(ui.dim, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     lv_obj_set_style_bg_color(ui.dim, lv_color_black(), 0);
     lv_obj_set_clickable(ui.dim, false);
 

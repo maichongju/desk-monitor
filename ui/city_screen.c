@@ -6,12 +6,11 @@
 
 #include "keyboard.h"
 #include "theme.h"
+#include "layout.h"
 
 /* Geometry from the mockup (docs/mockups/settings.html, .kf .mt .kb), moved up by the 40 px top bar the
  * content starts below: the field, the line for matches or a message, then four rows of keys. */
-#define AREA_W     1280
 #define AREA_H     412
-#define MARGIN     36
 #define BACK_W     56
 #define FIELD_Y    8
 #define FIELD_H    64
@@ -182,7 +181,7 @@ static void build_keyboard(lv_obj_t *parent)
     keyboard_cfg_t cfg = {.key_font = FONT_TEXT, .small_font = FONT_LABEL, .text = COL_TEXT,
                           .dim = COL_DIM, .before_space = ',', .after_space = '.', .shift_labels = true,
                           .on_char = on_char, .on_back = on_back, .on_go = on_go};
-    cs.kb = keyboard_build(&cs.board, parent, MARGIN, KB_Y, &cfg);
+    cs.kb = keyboard_build(&cs.board, parent, LAYOUT_MARGIN, KB_Y, &cfg);
 }
 
 /* ---- results and the poll ---- */
@@ -263,19 +262,19 @@ void city_screen_build(lv_obj_t *parent, settings_t *settings, city_screen_visib
 {
     cs.settings = settings;
     cs.on_visibility = on_visibility;
-    cs.root = box(parent, AREA_W, AREA_H);
+    cs.root = box(parent, LAYOUT_SCREEN_W, AREA_H);
     lv_obj_set_pos(cs.root, 0, 0);
     lv_obj_set_clickable(cs.root, true);   /* swallows taps so nothing behind it reacts */
 
     /* Back arrow, then the field: pin, the typed text (or its hint), a caret, a line under it. */
     lv_obj_t *back = box(cs.root, BACK_W, FIELD_H);
-    lv_obj_set_pos(back, MARGIN - 12, FIELD_Y);
+    lv_obj_set_pos(back, LAYOUT_MARGIN - 12, FIELD_Y);
     lv_obj_set_clickable(back, true);
     lv_obj_add_event_cb(back, back_clicked, LV_EVENT_CLICKED, NULL);
     lv_obj_center(icon(back, ICON_BACK, 24, COL_DIM));
 
-    int field_x = MARGIN - 12 + BACK_W + 4;
-    lv_obj_t *field = box(cs.root, KEYBOARD_WIDTH + MARGIN - field_x, FIELD_H);
+    int field_x = LAYOUT_MARGIN - 12 + BACK_W + 4;
+    lv_obj_t *field = box(cs.root, KEYBOARD_WIDTH + LAYOUT_MARGIN - field_x, FIELD_H);
     lv_obj_set_pos(field, field_x, FIELD_Y);
     lv_obj_set_style_border_side(field, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_border_width(field, 2, 0);
@@ -294,9 +293,9 @@ void city_screen_build(lv_obj_t *parent, settings_t *settings, city_screen_visib
 
     /* The matches, or a short message in their place. */
     cs.msg = text(cs.root, FONT_LABEL, COL_DIM, HINT);
-    lv_obj_set_pos(cs.msg, MARGIN, MSG_Y + 8);
+    lv_obj_set_pos(cs.msg, LAYOUT_MARGIN, MSG_Y + 8);
     cs.chips = box(cs.root, KEYBOARD_WIDTH, MSG_H);
-    lv_obj_set_pos(cs.chips, MARGIN, MSG_Y);
+    lv_obj_set_pos(cs.chips, LAYOUT_MARGIN, MSG_Y);
     lv_obj_set_flex_flow(cs.chips, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(cs.chips, 12, 0);
     for (size_t i = 0; i < GEOCODE_MAX_RESULTS; i++) {
