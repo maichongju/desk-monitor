@@ -222,6 +222,13 @@ static int SDLCALL event_watch(void *userdata, SDL_Event *e)
             *y = *y < 0 ? 0 : (*y >= h ? h - 1 : *y);
         }
     }
+    if (e->type == SDL_FINGERDOWN || e->type == SDL_FINGERMOTION || e->type == SDL_FINGERUP) {
+        /* A touch screen reports 0..1 and SDL pins an edge drag to exactly 1.0, which LVGL maps to
+         * one past the last pixel. Keep it just inside. */
+        constexpr float MAX_NORM = 0.9995f;
+        e->tfinger.x = e->tfinger.x > MAX_NORM ? MAX_NORM : (e->tfinger.x < 0 ? 0 : e->tfinger.x);
+        e->tfinger.y = e->tfinger.y > MAX_NORM ? MAX_NORM : (e->tfinger.y < 0 ? 0 : e->tfinger.y);
+    }
     if (e->type == SDL_QUIT) {
         request_quit();
     } else if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_CLOSE &&

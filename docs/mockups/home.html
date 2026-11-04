@@ -905,6 +905,58 @@ addEventListener('resize',fit);fit();
 var b=document.createElement('button');b.id='rs';b.textContent='Real size: off';b.onclick=function(){REAL=!REAL;b.textContent='Real size: '+(REAL?'on':'off');fit()};document.body.appendChild(b);
 }
 </script>
+<style>
+/* Home loading states */
+.hv .age2{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:24px;color:var(--warm)}
+.hv .age2 .ic{width:24px;height:24px;color:var(--warm)}
+.hv .stale-c .trow,.hv .stale-c .cl2,.hv .stale-c .hrs{opacity:.5}
+.hv .tkc .v.nil{color:var(--dim);font-weight:300}
+</style>
+<h3 class="lay">Loading states</h3>
+<p class="lnote">What Home shows while data is missing. <b>Stocks</b>: a symbol with no price yet shows the symbol and a dash, no spinner. A cached price is shown as is. <b>Weather</b>: use the cache when there is one, and mark it with its age once it is older than 30 minutes (same warm clock as the Weather page, content dimmed to 50%). With no cache at all (first boot, or the cache was cleared) the weather column shows shimmer blocks instead of saying Loading. Everything else on the page (clock, date, PC line) is never held back by the network.</p>
+<div id="ldg"></div>
+<script>
+(function(){
+var DAY='linear-gradient(160deg,#14303F,#1D4558 55%,#2B5A66)';
+var UPA='<span style="color:var(--up);display:flex;align-items:center;gap:6px"><span class="ic fill" style="width:20px;height:20px" data-i="aup"></span>';
+var DNA='<span style="color:var(--hot);display:flex;align-items:center;gap:6px"><span class="ic fill" style="width:20px;height:20px" data-i="adn"></span>';
+function sk(w,h,c,m){return '<span class="sk'+(c?' c':'')+'" style="width:'+w+'px;height:'+h+'px;'+(m||'')+'"></span>'}
+function tk(s,v,c,up){return '<div class="tkc"><div class="l">'+s+'</div>'+(v==null?'<div class="v nil">—</div>':'<div class="v">'+v+(up?UPA:DNA)+c+'</span></div>')+'</div>'}
+function stocks(a){return '<div class="st2">'+a.join('')+'</div>'}
+var PC='<div class="pcr"><span><span class="ic" data-i="cpu"></span>23%</span><span><span class="ic" data-i="gpu"></span>41°</span><span><span class="ic" data-i="down"></span>12<span class="ic" data-i="upl" style="margin-left:8px"></span>2</span></div>';
+var BAR='<div class="bar"><span class="dots"><i class="on"></i><i></i><i></i><i></i></span><span class="t">14:07</span><span class="rt"><span class="st"><span class="ic" data-i="bright"></span></span><span class="st gear"><span class="ic" data-i="gear"></span></span></span></div>';
+var CLK='<div class="clock">14:07</div><div class="date"><b>Sunday</b><span>1 November</span></div>';
+var ST3=[tk('AAPL','231.4','0.8%',1),tk('NVDA','141.2','1.2%',0),tk('MSFT','418.9','0.3%',1)];
+function city(age){return '<div class="city"><span class="ic" data-i="pin"></span>Toronto'+(age?'<span class="age2"><span class="ic" data-i="clock"></span>'+age+'</span>':'')+'</div>'}
+function wLoaded(age){
+ var h=[['15','sun','19°'],['16','sun','19°'],['17','sun','17°'],['18','partly','15°'],['19','cloud','13°']].map(function(x){return '<div><i>'+x[0]+'</i><span class="wx still" data-w="'+x[1]+'"></span>'+x[2]+'</div>'}).join('');
+ return '<div class="wc2'+(age?' stale-c':'')+'">'+city(age)+'<div class="trow"><div class="temp" style="position:relative">18<span class="unit">°C</span></div><span class="wx" data-w="sun" style="width:104px;height:104px"></span></div><div class="cl2"><span>Clear</span><span class="hl2" style="margin:0"><span class="ic fill" style="color:var(--warm)" data-i="aup"></span>20°<span class="ic fill" style="color:var(--cool);margin-left:10px" data-i="adn"></span>9°</span></div><div class="hrs rn">'+h+'</div></div>';
+}
+function wSkel(){
+ var h='';for(var i=0;i<5;i++)h+='<div>'+sk(24,18)+sk(40,40,1)+sk(40,24)+'</div>';
+ return '<div class="wc2"><div class="city"><span class="ic" data-i="pin"></span>Toronto</div><div class="trow">'+sk(168,100,0,'margin-top:2px')+sk(88,88,1,'margin-right:-3px')+'</div><div class="cl2" style="margin-top:14px">'+sk(150,24)+sk(110,24)+'</div><div class="hrs rn">'+h+'</div></div>';
+}
+function screen(tag,pc,stk,wx){
+ return '<div><div class="vtag">'+tag+'</div><div class="wrap"><div class="scr" style="background:'+DAY+'">'+BAR+'<div class="hv"><div class="top" style="grid-template-columns:1fr 500px"><div style="display:flex;flex-direction:column">'+CLK+(pc?PC:'')+stocks(stk)+'</div>'+wx+'</div></div></div></div></div>';
+}
+function simple(tag,inner){
+ return '<div><div class="vtag">'+tag+'</div><div class="wrap"><div class="scr" style="background:'+DAY+'">'+BAR+'<div class="hv"><div class="top" style="grid-template-columns:1fr 500px;align-items:center"><div style="display:flex;flex-direction:column;justify-content:center">'+CLK+'</div>'+inner+'</div></div></div></div></div>';
+}
+var nov=[tk('AAPL'),tk('NVDA'),tk('MSFT')];
+var simpleSk='<div style="display:flex;flex-direction:column;gap:14px"><div style="display:flex;align-items:center;gap:22px">'+sk(88,88,1)+sk(110,34)+'</div><div class="nrow">'+sk(70,24)+sk(80,24)+'</div></div>';
+var simpleCache='<div style="display:flex;flex-direction:column;gap:14px"><div style="display:flex;align-items:center;gap:22px"><span class="wx still" data-w="sun" style="width:88px;height:88px;opacity:.5"></span><div style="font-size:30px;font-weight:300;opacity:.5">18°C</div><span class="age2" style="margin-left:6px;display:flex;align-items:center;gap:6px;font-size:24px;color:var(--warm)"><span class="ic" data-i="clock" style="width:24px;height:24px"></span>2 h</span></div><div class="nrow" style="color:var(--mist);opacity:.5"><span><span class="ic fill" style="color:var(--cool)" data-i="adn"></span>9°</span><span><span class="ic" data-i="sunset"></span>17:12</span></div></div>';
+var o='<h4 class="mode">Detail layout, no cache (first boot)</h4><div class="wgrid">'
+ +screen('Shimmer blocks (matches the Weather page loading state)',1,nov,wSkel())
+ +'</div><h4 class="mode">Detail layout, partial data</h4><div class="wgrid">'
+ +screen('Cached weather, 2 h old: dimmed, warm age beside the city',1,ST3,wLoaded('2 h'))
+ +screen('Weather fine, one stock has no price yet',1,[tk('AAPL','231.4','0.8%',1),tk('NVDA'),tk('MSFT','418.9','0.3%',1)],wLoaded())
+ +'</div><h4 class="mode">Simple layout</h4><div class="wgrid">'
+ +simple('No cache: shimmer blocks',simpleSk)
+ +simple('Cached weather, 2 h old',simpleCache.replace('<div class="nrow"','<div class="nrow"')+'')
+ +'</div>';
+document.getElementById('ldg').innerHTML=o;
+})();
+</script>
 <script>
 mockInit();
 </script>

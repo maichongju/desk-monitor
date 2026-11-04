@@ -50,7 +50,15 @@ static void partly_night(weather_rec_t *w) { base(w, "Toronto", 2, false, 110); 
 static void overcast(weather_rec_t *w)     { base(w, "Toronto", 3, true, 140); }
 static void fog(weather_rec_t *w)          { base(w, "Toronto", 45, true, 80); }
 static void drizzle(weather_rec_t *w)      { base(w, "Toronto", 53, true, 110); w->rain = val(40); }
-static void rain(weather_rec_t *w)         { base(w, "Toronto", 63, true, 95); w->rain = val(80); }
+static void rain(weather_rec_t *w)
+{
+    base(w, "Toronto", 63, true, 95);
+    w->rain = val(80);
+    static const int chance[] = {60, 80, 100, 30, 20};   /* the hours row shows these; 100% is the widest */
+    for (int i = 0; i < 5; i++) {
+        w->hours[i + 1].rain = val(chance[i]);
+    }
+}
 static void storm(weather_rec_t *w)        { base(w, "Toronto", 95, true, 230); w->rain = val(90); w->wind = val(45); }
 static void snow(weather_rec_t *w)         { base(w, "Toronto", 73, true, -40); w->rain = val(70); w->feels = val(-110); }
 static void sleet(weather_rec_t *w)        { base(w, "Toronto", 67, true, 5); w->rain = val(60); }

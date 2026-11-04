@@ -19,7 +19,7 @@ void wifi_page_set_wifi(wifi_t *wifi);
 /* True when there is a connection to show. */
 bool wifi_page_ready(void);
 
-/* Fills `pane` (756 x 392, below the top bar) and starts a scan. The page redraws itself, inside `pane`, when the
+/* Fills `pane` (876 x 392, below the top bar) and starts a scan. The page redraws itself, inside `pane`, when the
  * connection changes, until wifi_page_leave(). */
 void wifi_page_build(lv_obj_t *pane);
 

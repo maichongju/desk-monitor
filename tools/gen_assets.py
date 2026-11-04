@@ -39,6 +39,8 @@ FONTS = [
     ("font_light_112", 112, 200, [ord(c) for c in "-.0123456789"] + [0xB0]),
     # The Home clock: digits and the colon only (docs/design.md, Home).
     ("font_light_206", 206, 200, [ord(c) for c in "-0123456789:"]),
+    # The middle row of the time picker drums: digits only.
+    ("font_light_56", 56, 300, [ord(c) for c in "0123456789"]),
     ("font_light_30", 30, 300, [ord(c) for c in " %-.0123456789CF"] + [0xB0]),
     # The Home date line and the AM or PM beside the clock: letters and digits only.
     ("font_regular_30", 30, 400, [ord(c) for c in " 0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"]),

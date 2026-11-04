@@ -56,6 +56,7 @@ typedef enum : uint8_t {
 
 extern const lv_font_t font_light_112;
 extern const lv_font_t font_light_206;
+extern const lv_font_t font_light_56;
 extern const lv_font_t font_light_30;
 extern const lv_font_t font_regular_30;
 extern const lv_font_t font_regular_24;

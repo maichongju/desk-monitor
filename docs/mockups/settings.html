@@ -655,7 +655,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 <div id="sL6"></div>
 <p class="cap">Clock set to Manual (list scrolled down; the right panel scrolls with a swipe and a thin indicator, since Time & place has more rows than fit). A Set time row appears with the current value. The grey line is honest about the limits: no correction, so it drifts, and it is lost at power-off unless the board keeps time on a backup battery.</p>
 <div id="sL7"></div>
-<p class="cap">Set time. Enter the local time as it reads on the wall, daylight saving included; the device works out the real time from the timezone. Year, month, day, hour and minute each get an up and a down button (46 px) around the value, centred vertically in the panel below the title; time is shown in the chosen format. The cyan check sets the clock and goes back, the back arrow cancels. Manual time is also the way out of "time not synced" when the device has never been online.</p>
+<p class="cap">Set time. Enter the local time as it reads on the wall, daylight saving included; the device works out the real time from the timezone. Year, month, day, hour and minute are five drums (the same as the hours picker, but minutes go in steps of 1), with a wider gap between the date and the time; time is shown in the chosen format (24 h here, 12 h adds AM and PM on the right). The cyan check sets the clock and goes back, the back arrow cancels. Manual time is also the way out of "time not synced" when the device has never been online.</p>
 <div id="sL8"></div>
 <p class="cap">Units. Two rows, temperature and wind, each with Auto as the first choice (Auto follows the location's country). Timezone and time format live under Time & place. Rows are 64 px tall (about 7.4 mm on the real panel) so a finger can hit them; the left list rows are 62 px. The list has 9 categories, ordered like a phone: Wi-Fi, Display, Time & place, Units, Home, Stocks, Pages, Assets, About, and shows 6, so it scrolls with a swipe and a thin indicator on its edge. The top bar shows a back arrow and the title on the left, the time in the middle and brightness on the right (no gear, since you are already in Settings).</p>
 <div id="sU"></div>
@@ -667,6 +667,10 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 <div id="sH2"></div>
 <p class="cap">Home with the 12-hour time format chosen under Time & place. The bedside hours follow it, so they read 11:00 PM and 7:00 AM.</p>
 <div id="sH3"></div>
+<p class="cap">Hours picker, new design (replaces the up and down buttons). Tapping a time button on the screen above opens it. Hour and minute are two drums: swipe to move fast, or tap a row above or below the middle to move to it. The middle row is large and bright, the others fade out, and there are no boxes or lines. Minutes go in steps of 5 and both drums wrap around. Changes apply at once, so the back arrow is the only control. 24 h shown here.</p>
+<div id="sH4"></div>
+<p class="cap">Hours picker with the 12-hour format. The hour drum runs 1 to 12 and AM and PM sit to the right as two stacked words; the chosen one is bright, the other dim, and tapping a word switches it.</p>
+<div id="sH5"></div>
 <p class="cap">Stocks, Yahoo active. The data source is a two-choice switch, shown only when the build includes both providers. The grey line under it is read from what that provider declares in code. Pre-market and after-hours is an on/off switch. Refresh is 1, 5 or 15 minutes. There is no status row: a missing key shows as the amber note under the data source (third screen), and no note means the source is ready. The watchlist is not here: it is edited on the Stocks page.</p>
 <div id="sS1"></div>
 <p class="cap">Stocks, Finnhub active. The capability line changes (US only, regular hours, 60 calls a minute). Because Finnhub free has no extended-hours prices, that row is greyed and its switch is off, so the firmware never asks for them.</p>
@@ -791,6 +795,26 @@ addEventListener('resize',fit);fit();
 var b=document.createElement('button');b.id='rs';b.textContent='Real size: off';b.onclick=function(){REAL=!REAL;b.textContent='Real size: '+(REAL?'on':'off');fit()};document.body.appendChild(b);
 }
 </script>
+<style>
+/* hours picker drums */
+.pk{display:flex;align-items:flex-start;justify-content:center;gap:26px;height:320px;margin-top:2px}
+.drum{display:flex;flex-direction:column;align-items:center;width:150px}
+.dmr{height:270px;display:flex;flex-direction:column}
+.dm{height:54px;display:flex;align-items:center;justify-content:center;font-weight:300;color:var(--mist);font-size:30px}
+.dm.d0{font-size:64px;font-weight:300}
+.dm.d1{opacity:.45}
+.dm.d2{opacity:.18}
+.dcap{font-size:20px;color:var(--dim);margin-top:10px}
+.pkc{font-size:64px;font-weight:300;color:var(--dim);height:54px;line-height:48px;margin-top:108px}
+.pk.cmp{gap:8px}
+.pk.cmp .drum{width:104px}
+.pk.cmp .dm.d0{font-size:44px}
+.pk.cmp .pkc{font-size:44px;width:20px;text-align:center}
+.pkg{width:34px}
+.apm{display:flex;flex-direction:column;margin-left:34px;margin-top:81px}
+.apm div{font-size:30px;font-weight:300;color:var(--faint);height:54px;display:flex;align-items:center;padding:0 10px}
+.apm div.on{color:var(--mist);font-size:36px}
+</style>
 <script>
 /* settings screens */
 /* order like a phone: connection first, then display, clock and units, then the pages, then the device facts */
@@ -799,7 +823,7 @@ function sframe(id,active,scroll,right){
  if(scroll==null){var ai=SCAT.findIndex(function(c){return c[1]===active});scroll=ai>5?(ai-5)*62:0}
  document.getElementById(id).innerHTML='<div class="wrap"><div class="scr night">'+
  '<div class="bar"><span class="st" style="color:var(--mist)"><span class="ic">'+ic('back')+'</span><span class="sb-t">Settings</span></span><span class="t">14:07</span><span class="rt"><span class="st"><span class="ic">'+ic('bright')+'</span></span></span></div>'+
- '<div class="body" style="grid-template-columns:4.4fr 7.6fr;padding-top:10px"><div class="col"><div class="lst"><div class="in" data-s="'+(scroll||0)+'">'+SCAT.map(function(c){return '<div class="lrow'+(c[1]===active?' on':'')+'"><span class="ic">'+ic(c[0])+'</span>'+c[1]+'</div>'}).join('')+'</div><div class="sbar"><i></i></div></div></div>'+
+ '<div class="body" style="grid-template-columns:3.2fr 8.8fr;padding-top:10px"><div class="col"><div class="lst"><div class="in" data-s="'+(scroll||0)+'">'+SCAT.map(function(c){return '<div class="lrow'+(c[1]===active?' on':'')+'"><span class="ic">'+ic(c[0])+'</span>'+c[1]+'</div>'}).join('')+'</div><div class="sbar"><i></i></div></div></div>'+
  '<div class="col wright" style="padding-right:0">'+right+'</div></div></div></div>';
  var inn=document.querySelector('#'+id+' .in'),th=document.querySelector('#'+id+' .sbar i');inn.scrollTop=+inn.dataset.s;
  th.style.height=(inn.clientHeight/inn.scrollHeight*100)+'%';th.style.top=(inn.scrollTop/inn.scrollHeight*100)+'%';
@@ -818,6 +842,16 @@ function homeS(lay,wbg,auto,a,b){
 sframe('sH1','Home',0,homeS(0,1,1,'23:00','07:00'));
 sframe('sH2','Home',0,homeS(1,0,0,'23:00','07:00'));
 sframe('sH3','Home',0,homeS(0,1,1,'11:00 PM','7:00 AM'));
+/* hours picker: two drums, 5 rows of 62 px, the middle one selected */
+function drum(vals,cap){
+ var o=[0,1,2,3,4].map(function(k){var d=Math.abs(k-2);return '<div class="dm d'+d+'">'+vals[k]+'</div>'}).join('');
+ return '<div class="drum"><div class="dmr">'+o+'</div><div class="dcap">'+cap+'</div></div>'}
+function pickS(title,hv,mv,ampm){
+ return '<div class="atr"><div class="stt"><span class="ic">'+ic('back')+'</span>'+title+'</div></div>'+
+ '<div class="pk">'+drum(hv,'Hour')+'<div class="pkc">:</div>'+drum(mv,'Minute')+
+ (ampm!=null?'<div class="apm"><div class="'+(ampm?'':'on')+'">AM</div><div class="'+(ampm?'on':'')+'">PM</div></div>':'')+'</div>'}
+sframe('sH4','Home',0,pickS('Bedside screen starts',['21','22','23','00','01'],['45','50','55','00','05']));
+sframe('sH5','Home',0,pickS('Bedside screen ends',['5','6','7','8','9'],['50','55','00','05','10'],0));
 function unitS(t,w){
  var res=(t?['','°C','°F'][t]:'°C')+', '+(w?['','km/h','mph'][w]:'km/h');
  return '<div class="stt">Units</div>'+
@@ -910,7 +944,7 @@ sframe('sL6','Time & place',0,locS(0,0,'Could not look up your location. Using t
 sframe('sL7','Time & place',0,locS(0,0,'Toronto, Canada. Found from the network address.','America/Toronto · UTC−5 · changes to UTC−4 on Mar 14.',0,'','',0,1,260));
 function stp(v,l){return '<div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div class="ebt"><span class="up"><span class="ic">'+ic('chev')+'</span></span></div><span style="font-size:30px;font-weight:300;height:44px;display:flex;align-items:center">'+v+'</span><div class="ebt"><span class="dn"><span class="ic">'+ic('chev')+'</span></span></div><span style="font-size:20px;color:var(--dim)">'+l+'</span></div>'}
 sframe('sL8','Time & place',0,'<div class="atr"><div class="stt"><span class="ic">'+ic('back')+'</span>Set time</div><span class="abtn fill"><span class="ic">'+ic('check')+'</span>Set</span></div>'+
- '<div style="flex:1;display:flex;align-items:center;justify-content:space-around;padding-bottom:20px"><div style="display:flex;gap:30px">'+stp('2026','Year')+stp('11','Month')+stp('02','Day')+'</div><div style="width:1px;height:150px;background:var(--line)"></div><div style="display:flex;gap:30px;align-items:center">'+stp('14','Hour')+'<span style="font-size:30px;margin-top:-30px">:</span>'+stp('07','Minute')+'</div></div>');
+ '<div class="pk cmp">'+drum(['2024','2025','2026','2027','2028'],'Year')+drum(['09','10','11','12','01'],'Month')+drum(['31','01','02','03','04'],'Day')+'<div class="pkg"></div>'+drum(['12','13','14','15','16'],'Hour')+'<div class="pkc">:</div>'+drum(['05','06','07','08','09'],'Minute')+'</div>');
 ['sL1','sL2','sL3','sL6','sL7'].forEach(wfix);
 sframe('sA','About',248,'<div class="stt">About</div>'+
  srow('Web page','<span class="sv">dashboard.local</span>')+

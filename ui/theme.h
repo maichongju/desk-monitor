@@ -26,6 +26,7 @@
 #define FONT_HERO   (&font_light_112)
 #define FONT_DATE   (&font_regular_30)  /* the Home date line and AM or PM: letters and digits */
 #define FONT_VALUE  (&font_light_30)
+#define FONT_DRUM   (&font_light_56)    /* the selected row of a time picker drum: digits only */
 #define FONT_TEXT   (&font_regular_24)
 #define FONT_LABEL  (&font_regular_20)
 

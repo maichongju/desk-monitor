@@ -15,11 +15,11 @@
 /* Geometry for the 1280x452 screen, below the 40 px top bar (docs/mockups/settings.html). */
 #define LIST_X      24
 #define LIST_Y      LAYOUT_EDGE
-#define LIST_W      440
+#define LIST_W      320
 #define LIST_H      LAYOUT_CONTENT_H          /* six rows of 65 px; the nine categories scroll */
 #define LIST_ROW_H  (LIST_H / 6)
-#define PANE_X      500
-#define PANE_W      756
+#define PANE_X      380
+#define PANE_W      876
 #define PANE_H      LAYOUT_CONTENT_H
 #define ROW_H       64
 #define TITLE_H     50
@@ -62,15 +62,19 @@ static const struct {
     [CAT_ABOUT]   = {ICON_INFO, "About"},
 };
 
-/* Time picker buttons. */
-enum { PICK_HOUR_UP, PICK_HOUR_DOWN, PICK_MIN_UP, PICK_MIN_DOWN, PICK_AMPM };
+/* Time picker drums (docs/mockups/settings.html, hours picker): five rows of DRUM_ROW_H, the middle one selected. */
+#define DRUM_ROWS   5
+#define DRUM_ROW_H  54
+#define DRUM_W      150
+#define MIN_STEP    5
 
 static struct {
     settings_t *settings;
     lv_obj_t   *root, *list, *pane, *picker;
     lv_obj_t   *cat_row[CAT_COUNT], *cat_icon[CAT_COUNT], *cat_text[CAT_COUNT], *cat_bar[CAT_COUNT];
     lv_obj_t   *bright_slider, *bright_pct;    /* only while the Display category is shown */
-    lv_obj_t   *pick_title, *pick_hour, *pick_min, *pick_ampm, *pick_ampm_col;
+    lv_obj_t   *pick_title, *pick_hour, *pick_min, *pick_am, *pick_pm, *pick_ampm_col;
+    bool        pick_built, pick_is24;   /* the hour drum has options, built for this format (a new roller holds placeholders) */
     const char *pick_key;
     cat_t       cat;
     bool        rebuild_pending;
@@ -238,15 +242,6 @@ static lv_obj_t *row(lv_obj_t *pane, const char *name, bool line)
     return r;
 }
 
-static void note(lv_obj_t *pane, const char *s)
-{
-    lv_obj_t *l = text(pane, FONT_LABEL, COL_DIM, s);
-    lv_obj_set_width(l, PANE_W);
-    lv_obj_set_style_pad_top(l, 8, 0);
-    lv_obj_set_style_pad_bottom(l, 10, 0);
-    line_below(l);
-}
-
 static void seg_row(lv_obj_t *pane, const char *name, const char *key, const char *const *names,
                     const int32_t *values, int n, bool line)
 {
@@ -268,6 +263,13 @@ static void value_row(lv_obj_t *pane, const char *name, const char *value)
 
 /* ---- time picker (the hours rows open it) ---- */
 
+/* The shown hour (0 to 23, or 1 to 12 with AM and PM) to and from the drum row. */
+static int hour_row(int h24h, bool h24)
+{
+    return h24 ? h24h : (h24h % 12 ? h24h % 12 : 12) - 1;
+}
+
+/* Fills both drums and the AM and PM words from the setting. */
 static void picker_refresh(void)
 {
     if (!sp.pick_key) {
@@ -276,27 +278,47 @@ static void picker_refresh(void)
     int32_t v = value_of(sp.pick_key);
     int h = (int)(v / 60), m = (int)(v % 60);
     bool h24 = use24();
-    int shown = h24 ? h : (h % 12 ? h % 12 : 12);
-    lv_label_set_text_fmt(sp.pick_hour, h24 ? "%02d" : "%d", shown);
-    lv_label_set_text_fmt(sp.pick_min, "%02d", m);
-    lv_label_set_text(sp.pick_ampm, h < 12 ? "AM" : "PM");
+    if (!sp.pick_built || h24 != sp.pick_is24) {
+        char opts[24 * 3 + 1];
+        size_t n = 0;
+        for (int i = 0; i < (h24 ? 24 : 12); i++) {
+            n += (size_t)snprintf(opts + n, sizeof opts - n, i ? "\n" : "");
+            n += (size_t)snprintf(opts + n, sizeof opts - n, h24 ? "%02d" : "%d", h24 ? i : i + 1);
+        }
+        lv_roller_set_options(sp.pick_hour, opts, LV_ROLLER_MODE_INFINITE);
+        sp.pick_is24 = h24;
+        sp.pick_built = true;
+    }
+    lv_roller_set_selected(sp.pick_hour, (uint32_t)hour_row(h, h24), LV_ANIM_OFF);
+    lv_roller_set_selected(sp.pick_min, (uint32_t)((m + MIN_STEP / 2) / MIN_STEP % (60 / MIN_STEP)), LV_ANIM_OFF);
+    bool pm = h >= 12;
+    lv_obj_set_style_text_color(sp.pick_am, pm ? COL_FAINT : COL_TEXT, 0);
+    lv_obj_set_style_text_color(sp.pick_pm, pm ? COL_TEXT : COL_FAINT, 0);
     lv_obj_set_hidden(sp.pick_ampm_col, h24);
 }
 
-static void picker_step(lv_event_t *e)
+/* A drum moved: write the time its rows now show. Changes apply at once. */
+static void picker_drum_changed(lv_event_t *e)
 {
-    int code = (int)(intptr_t)lv_event_get_user_data(e);
+    (void)e;
+    int32_t v = value_of(sp.pick_key);
+    bool pm = v / 60 >= 12;
+    int hr = (int)lv_roller_get_selected(sp.pick_hour);
+    int h = sp.pick_is24 ? hr : (hr + 1) % 12 + (pm ? 12 : 0);
+    int m = (int)lv_roller_get_selected(sp.pick_min) * MIN_STEP;
+    settings_set(sp.settings, sp.pick_key, h * 60 + m, now_ms());
+    picker_refresh();
+}
+
+static void picker_ampm_clicked(lv_event_t *e)
+{
+    bool pm = lv_event_get_user_data(e) != NULL;
     int32_t v = value_of(sp.pick_key);
     int h = (int)(v / 60), m = (int)(v % 60);
-    switch (code) {
-    case PICK_HOUR_UP:   h = (h + 1) % 24; break;
-    case PICK_HOUR_DOWN: h = (h + 23) % 24; break;
-    case PICK_MIN_UP:    m = (m + 5) % 60; break;
-    case PICK_MIN_DOWN:  m = (m + 55) % 60; break;
-    case PICK_AMPM:      h = (h + 12) % 24; break;
-    default: break;
+    if ((h >= 12) != pm) {
+        h = (h + 12) % 24;
+        settings_set(sp.settings, sp.pick_key, h * 60 + m, now_ms());
     }
-    settings_set(sp.settings, sp.pick_key, h * 60 + m, now_ms());
     picker_refresh();
 }
 
@@ -323,30 +345,44 @@ static void hours_clicked(lv_event_t *e)
     picker_show(true);
 }
 
-static lv_obj_t *stepper(lv_obj_t *parent, int cx, const char *caption, int up, int down, const lv_font_t *font)
+/* One drum: a transparent roller with the rows dim and the middle one big and bright, and a caption under it. */
+static lv_obj_t *drum(lv_obj_t *parent, const char *caption, const char *options)
 {
-    lv_obj_t *col = box(parent, 120, 230);
-    lv_obj_set_pos(col, cx - 60, 80);
-    lv_obj_t *btn[2];
-    for (int i = 0; i < 2; i++) {
-        btn[i] = box(col, SEG_H, SEG_H);
-        lv_obj_align(btn[i], LV_ALIGN_TOP_MID, 0, i ? 108 : 0);
-        lv_obj_set_style_radius(btn[i], 10, 0);
-        lv_obj_set_style_border_width(btn[i], 1, 0);
-        lv_obj_set_style_border_color(btn[i], COL_LINE, 0);
-        lv_obj_set_style_border_opa(btn[i], LV_OPA_COVER, 0);
-        lv_obj_set_clickable(btn[i], true);
-        lv_obj_add_event_cb(btn[i], picker_step, LV_EVENT_CLICKED, (void *)(intptr_t)(i ? down : up));
-        lv_obj_t *ch = icon(btn[i], ICON_CHEV, 24, COL_TEXT);
-        lv_obj_set_style_transform_pivot_x(ch, 12, 0);
-        lv_obj_set_style_transform_pivot_y(ch, 12, 0);
-        lv_obj_set_style_transform_rotation(ch, i ? 900 : -900, 0);
-        lv_obj_center(ch);
+    lv_obj_t *col = box(parent, DRUM_W, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(col, 10, 0);
+
+    lv_obj_t *r = lv_roller_create(col);
+    lv_obj_remove_style_all(r);
+    if (options) {
+        lv_roller_set_options(r, options, LV_ROLLER_MODE_INFINITE);
     }
-    lv_obj_t *v = text(col, font, COL_TEXT, "");
-    lv_obj_align(v, LV_ALIGN_TOP_MID, 0, 58);
-    lv_obj_align(text(col, FONT_LABEL, COL_DIM, caption), LV_ALIGN_TOP_MID, 0, 170);
-    return v;
+    lv_obj_set_width(r, DRUM_W);
+    lv_obj_set_style_text_font(r, FONT_VALUE, LV_PART_MAIN);
+    lv_obj_set_style_text_color(r, COL_DIM, LV_PART_MAIN);
+    lv_obj_set_style_text_align(r, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_obj_set_style_text_line_space(r, DRUM_ROW_H - lv_font_get_line_height(FONT_VALUE), LV_PART_MAIN);
+    lv_obj_set_style_text_font(r, FONT_DRUM, LV_PART_SELECTED);
+    lv_obj_set_style_text_color(r, COL_TEXT, LV_PART_SELECTED);
+    lv_obj_set_style_text_align(r, LV_TEXT_ALIGN_CENTER, LV_PART_SELECTED);
+    lv_roller_set_visible_row_count(r, DRUM_ROWS);   /* after the line space: it sizes the roller from it */
+    lv_obj_add_event_cb(r, picker_drum_changed, LV_EVENT_VALUE_CHANGED, NULL);
+
+    text(col, FONT_LABEL, COL_DIM, caption);
+    return r;
+}
+
+/* AM and PM as two stacked words, level with the drums' middle rows. */
+static lv_obj_t *ampm_word(lv_obj_t *col, const char *word, bool pm)
+{
+    lv_obj_t *w = box(col, LV_SIZE_CONTENT, DRUM_ROW_H);
+    lv_obj_set_style_pad_hor(w, 10, 0);
+    lv_obj_set_clickable(w, true);
+    lv_obj_add_event_cb(w, picker_ampm_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)pm);
+    lv_obj_t *l = text(w, FONT_DATE, COL_FAINT, word);
+    lv_obj_center(l);
+    return l;
 }
 
 static void build_picker(void)
@@ -362,18 +398,39 @@ static void build_picker(void)
     sp.pick_title = text(sp.picker, FONT_TEXT, COL_DIM, "");
     lv_obj_set_pos(sp.pick_title, 44, 13);
 
-    sp.pick_hour = stepper(sp.picker, 190, "Hour", PICK_HOUR_UP, PICK_HOUR_DOWN, FONT_VALUE);
-    sp.pick_min = stepper(sp.picker, 380, "Minute", PICK_MIN_UP, PICK_MIN_DOWN, FONT_VALUE);
-    /* The colon is two dots: the 30 px light font has digits only. */
+    /* Hour, colon, minute and (12 hour only) AM and PM in one centred row; hiding AM and PM recentres the rest. */
+    lv_obj_t *row = box(sp.picker, PANE_W, DRUM_ROWS * DRUM_ROW_H + 40);
+    lv_obj_set_pos(row, 0, TITLE_H + 6);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_column(row, 26, 0);
+
+    sp.pick_hour = drum(row, "Hour", NULL);
+    /* The colon is two dots: the digit fonts have no colon glyph at this size. */
+    lv_obj_t *colon = box(row, 8, DRUM_ROWS * DRUM_ROW_H);
     for (int i = 0; i < 2; i++) {
-        lv_obj_t *dot = box(sp.picker, 6, 6);
-        lv_obj_set_pos(dot, 282, 80 + 58 + 14 + i * 16);
-        lv_obj_set_style_radius(dot, 3, 0);
+        lv_obj_t *dot = box(colon, 8, 8);
+        lv_obj_set_pos(dot, 0, DRUM_ROWS * DRUM_ROW_H / 2 - 18 + i * 28);
+        lv_obj_set_style_radius(dot, 4, 0);
         lv_obj_set_style_bg_color(dot, COL_DIM, 0);
         lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
     }
-    sp.pick_ampm = stepper(sp.picker, 570, "", PICK_AMPM, PICK_AMPM, FONT_TEXT);
-    sp.pick_ampm_col = lv_obj_get_parent(sp.pick_ampm);
+    char mins[12 * 3 + 1] = "";
+    for (int i = 0; i < 60 / MIN_STEP; i++) {
+        char one[4];
+        snprintf(one, sizeof one, "%02d", i * MIN_STEP);
+        strcat(mins, i ? "\n" : "");
+        strcat(mins, one);
+    }
+    sp.pick_min = drum(row, "Minute", mins);
+
+    sp.pick_ampm_col = box(row, LV_SIZE_CONTENT, 2 * DRUM_ROW_H);
+    lv_obj_set_style_margin_left(sp.pick_ampm_col, 34, 0);
+    lv_obj_set_style_margin_top(sp.pick_ampm_col, (DRUM_ROWS * DRUM_ROW_H) / 2 - DRUM_ROW_H, 0);
+    lv_obj_set_flex_flow(sp.pick_ampm_col, LV_FLEX_FLOW_COLUMN);
+    sp.pick_am = ampm_word(sp.pick_ampm_col, "AM", false);
+    sp.pick_pm = ampm_word(sp.pick_ampm_col, "PM", true);
+
     lv_obj_set_hidden(sp.picker, true);
 }
 
@@ -455,7 +512,8 @@ static void page_display(lv_obj_t *pane)
     lv_obj_add_event_cb(sp.bright_slider, bright_changed, LV_EVENT_VALUE_CHANGED, NULL);
 
     sp.bright_pct = text(grp, FONT_TEXT, COL_TEXT, "");
-    lv_obj_set_width(sp.bright_pct, 64);
+    lv_obj_set_width(sp.bright_pct, 80);                       /* "100%" is about 66 px wide; 64 wrapped it */
+    lv_label_set_long_mode(sp.bright_pct, LV_LABEL_LONG_MODE_CLIP);
     lv_obj_set_style_text_align(sp.bright_pct, LV_TEXT_ALIGN_RIGHT, 0);
     lv_label_set_text_fmt(sp.bright_pct, "%d%%", (int)sp.settings->v.brightness);
 
@@ -473,17 +531,21 @@ static void city_row_clicked(lv_event_t *e)
     }
 }
 
-/* The Manual city: its name (or a hint), a chevron, and a tap opens the search screen. */
-static void city_row(lv_obj_t *pane, const char *label)
+/* The city, always shown. Enabled (Manual): bright name, a chevron, and a tap opens the search screen.
+ * Disabled (Auto): the found name in grey, no chevron, no tap. */
+static void city_row(lv_obj_t *pane, const char *label, const char *hint, bool enabled)
 {
     lv_obj_t *r = row(pane, "City", true);
-    lv_obj_set_clickable(r, true);
-    lv_obj_add_event_cb(r, city_row_clicked, LV_EVENT_CLICKED, NULL);
-    lv_obj_align(icon(r, ICON_CHEV, 24, COL_DIM), LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_t *v = text(r, FONT_TEXT, label ? COL_TEXT : COL_DIM, label ? label : "Choose a city");
+    if (enabled) {
+        lv_obj_set_clickable(r, true);
+        lv_obj_add_event_cb(r, city_row_clicked, LV_EVENT_CLICKED, NULL);
+        lv_obj_align(icon(r, ICON_CHEV, 24, COL_DIM), LV_ALIGN_RIGHT_MID, 0, 0);
+    }
+    bool bright = enabled && label != nullptr;
+    lv_obj_t *v = text(r, FONT_TEXT, bright ? COL_TEXT : COL_DIM, label ? label : hint);
     lv_obj_set_style_max_width(v, 560, 0);
     lv_label_set_long_mode(v, LV_LABEL_LONG_DOT);
-    lv_obj_align(v, LV_ALIGN_RIGHT_MID, -38, 0);
+    lv_obj_align(v, LV_ALIGN_RIGHT_MID, enabled ? -38 : 0, 0);
 }
 
 static void page_time(lv_obj_t *pane)
@@ -497,26 +559,14 @@ static void page_time(lv_obj_t *pane)
     title(pane, "Time & place");
     seg_row(pane, "Location", "loc.auto", loc_names, loc_values, 2, true);
     place_info_t saved;
-    char label[PLACE_NAME_MAX * 3], buf[PLACE_NAME_MAX * 3 + 48];
+    char label[PLACE_NAME_MAX * 3];
     bool have = settings_get_place(sp.settings, &saved);
     if (have) {
         (void)place_label(&saved, label, sizeof label);
     }
-    if (!sp.settings->v.loc_auto) {
-        if (sp.search) {
-            city_row(pane, have ? label : nullptr);
-            note(pane, "Used for the weather.");
-        } else {
-            note(pane, "Choosing a city by hand is not set up yet.");
-        }
-    } else if (have) {
-        snprintf(buf, sizeof buf, "%s. Found from the network address.", label);
-        note(pane, buf);
-    } else {
-        note(pane, "Looking up the network address.");
-    }
+    bool manual = !sp.settings->v.loc_auto;
+    city_row(pane, have ? label : nullptr, manual ? "Choose a city" : "Locating...", manual && sp.search);
     seg_row(pane, "Time format", "time.fmt", names, values, 3, true);
-    note(pane, "Auto follows the country of the location. The timezone is not set up yet.");
 }
 
 static void page_units(lv_obj_t *pane)
@@ -528,13 +578,7 @@ static void page_units(lv_obj_t *pane)
 
     title(pane, "Units");
     seg_row(pane, "Temperature", "u.temp", t_names, t_values, 3, true);
-    seg_row(pane, "Wind", "u.wind", w_names, w_values, 3, false);
-    /* Auto has no location to follow yet, so it means the Canadian units. */
-    char buf[96];
-    snprintf(buf, sizeof buf, "Auto follows the country of the location (Canada: " DEG "C, km/h). Now showing %s, %s.",
-             sp.settings->v.temp_unit == TEMP_F ? DEG "F" : DEG "C",
-             sp.settings->v.wind_unit == WIND_MPH ? "mph" : "km/h");
-    note(pane, buf);
+    seg_row(pane, "Wind", "u.wind", w_names, w_values, 3, true);
 }
 
 static void page_home(lv_obj_t *pane)
@@ -544,9 +588,7 @@ static void page_home(lv_obj_t *pane)
 
     title(pane, "Home");
     seg_row(pane, "Layout", "home.layout", names, values, 2, true);
-    toggle_row(pane, "Weather background", "home.wxbg", false);
-    note(pane, sp.settings->v.wx_bg ? "The background follows the weather, by day and night."
-                                    : "One day background and one night background.");
+    toggle_row(pane, "Weather background", "home.wxbg", true);
     toggle_row(pane, "Auto bedside screen", "home.bed", false);
     hours_row(pane, "home.bed_from", "home.bed_to", "Bedside screen, from", "Bedside screen, until",
               sp.settings->v.bed_on != 0);
@@ -560,9 +602,8 @@ static void page_stocks(lv_obj_t *pane)
     static const int32_t values[] = {1, 5, 15};
 
     title(pane, "Stocks");
-    note(pane, "US and Canadian stocks. Pre-market and after-hours for US only. No key needed.");
     toggle_row(pane, "Pre-market and after-hours", "st.ext", true);
-    seg_row(pane, "Refresh", "st.refresh", names, values, 3, false);
+    seg_row(pane, "Refresh", "st.refresh", names, values, 3, true);
 }
 
 /* The System page's two choices; the same ones the page's edit mode will offer (docs/mockups/system.html). */
@@ -572,8 +613,7 @@ static void page_pages(lv_obj_t *pane)
     static const int32_t values[] = {0, 1};
 
     title(pane, "Pages");
-    seg_row(pane, "System page", "sys.view", view_names, values, 2, false);
-    note(pane, "Press and hold the System page to change what each block shows.");
+    seg_row(pane, "System page", "sys.view", view_names, values, 2, true);
 }
 
 static void page_about(lv_obj_t *pane)

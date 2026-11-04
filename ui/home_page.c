@@ -6,6 +6,7 @@
 #include "clockfmt.h"
 #include "glyph.h"
 #include "home.h"
+#include "place/place.h"
 #include "records.h"
 #include "theme.h"
 #include "layout.h"
@@ -26,13 +27,17 @@ constexpr int STOCKS_SHOWN = 3;
 constexpr int LOADING_MS = 20'000;        /* nothing received for this long since start: say it is unavailable */
 constexpr lv_opa_t DARK_OPA = 204;        /* after dark text and glyphs dim by about 20 percent */
 constexpr lv_opa_t STALE_OPA = LV_OPA_50;
+constexpr uint32_t STALE_MARK_MS = 30 * 60'000;   /* cached weather older than this gets its age beside the city */
+constexpr lv_opa_t SHIMMER_LOW = LV_OPA_40;       /* the loading blocks pulse between full and this */
+constexpr uint32_t SHIMMER_MS = 900;
+constexpr lv_opa_t BLOCK_OPA = 31;                /* the mockup's white at 12 percent, as on the Weather page */
 
 typedef enum : uint8_t { W_LOADING, W_UNAVAILABLE, W_LIVE, W_STALE } wstate_t;
 
 static struct {
     settings_t *settings;
     lv_obj_t   *tile, *root;
-    lv_obj_t   *clock, *pc, *stocks, *right;   /* full-size layers, each rebuilt on its own */
+    lv_obj_t   *clock, *pc, *stocks, *right, *age;   /* full-size layers, each rebuilt on its own */
 
     /* what each layer showed last, so a layer is rebuilt only when its data changed */
     uint8_t   clock_sig[16], pc_sig[32], right_sig[24];
@@ -243,14 +248,15 @@ static void build_stocks(const stocks_rec_t *rec)
     int shown = 0;
     for (int i = 0; i < rec->count && i < STOCKS_MAX && shown < STOCKS_SHOWN; i++) {
         const stock_t *s = &rec->s[i];
-        if (!s->have || !s->price.valid) {
-            continue;
-        }
         shown++;
         lv_obj_t *col = col_box(row, 0, LV_FLEX_ALIGN_START);
         text(col, FONT_LABEL, COL_DIM, s->symbol);
         lv_obj_t *line = row_box(col, 10);
         char b[24];
+        if (!s->have || !s->price.valid) {   /* no price yet: the symbol and a dash, no spinner */
+            text(line, FONT_TEXT, COL_DIM, "--");
+            continue;
+        }
         stocks_fmt_price(b, sizeof b, s->price.v);
         text(line, FONT_TEXT, COL_TEXT, b);
         if (s->pct.valid) {
@@ -269,13 +275,109 @@ static void build_stocks(const stocks_rec_t *rec)
 
 /* ---- the weather ---- */
 
-static void build_unavailable(wstate_t state)
+static lv_obj_t *block(lv_obj_t *parent, int x, int y, int w, int h, bool round)
 {
-    if (state == W_LOADING) {
-        lv_obj_t *l = text(hp.right, FONT_TEXT, COL_DIM, "Loading weather...");
-        lv_obj_set_pos(l, RIGHT_X, PAD_TOP);
+    lv_obj_t *o = box(parent, x, y, w, h);
+    lv_obj_set_style_bg_color(o, COL_TEXT, 0);
+    lv_obj_set_style_bg_opa(o, BLOCK_OPA, 0);
+    lv_obj_set_style_radius(o, round ? LV_RADIUS_CIRCLE : 8, 0);
+    return o;
+}
+
+static void shimmer_cb(void *var, int32_t v)
+{
+    lv_obj_set_style_opa(var, (lv_opa_t)v, 0);
+}
+
+/* The weather layer pulses while its blocks stand in for data; any other state stops it. */
+static void shimmer(bool on)
+{
+    lv_anim_delete(hp.right, shimmer_cb);
+    lv_obj_set_style_opa(hp.right, LV_OPA_COVER, 0);
+    if (!on) {
         return;
     }
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, hp.right);
+    lv_anim_set_exec_cb(&a, shimmer_cb);
+    lv_anim_set_values(&a, LV_OPA_COVER, SHIMMER_LOW);
+    lv_anim_set_duration(&a, SHIMMER_MS);
+    lv_anim_set_reverse_duration(&a, SHIMMER_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_start(&a);
+}
+
+/* Grey blocks where the weather will be, in the places the data takes (mockup "Loading states"). */
+static void build_skeleton(bool simple)
+{
+    if (simple) {
+        int g_h = GLYPH_LARGE_PX;
+        int nrow_h = lv_font_get_line_height(FONT_TEXT);
+        int y = PAD_TOP + (BOTTOM - PAD_TOP - (g_h + 14 + nrow_h)) / 2;
+        block(hp.right, RIGHT_X, y, g_h, g_h, true);
+        block(hp.right, RIGHT_X + g_h + 22, y + (g_h - 34) / 2, 110, 34, false);
+        int iy = y + g_h + 14 + (nrow_h - 24) / 2;
+        block(hp.right, RIGHT_X, iy, 70, 24, false);
+        block(hp.right, RIGHT_X + 100, iy, 80, 24, false);
+        return;
+    }
+    lv_obj_t *pin = icon(hp.right, ICON_PIN, 24, COL_DIM);
+    lv_obj_set_pos(pin, RIGHT_X, PAD_TOP + 2);
+    lv_obj_t *city = text(hp.right, FONT_TEXT, COL_DIM, PLACE_DEFAULT.name);
+    lv_label_set_long_mode(city, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(city, RIGHT_W - 32);
+    lv_obj_set_pos(city, RIGHT_X + 32, PAD_TOP);
+
+    int row_y = PAD_TOP + lv_font_get_line_height(FONT_TEXT) + 6;
+    constexpr int hero_h = 106;
+    block(hp.right, RIGHT_X, row_y + 3, 168, 100, false);
+    block(hp.right, RIGHT_X + RIGHT_W - 88 + 3, row_y + (hero_h - 88) / 2, 88, 88, true);
+    int cy = row_y + hero_h + 8 + (lv_font_get_line_height(FONT_TEXT) - 24) / 2;
+    block(hp.right, RIGHT_X, cy, 150, 24, false);
+    block(hp.right, RIGHT_X + 172, cy, 110, 24, false);
+
+    constexpr int col_w = 56;
+    int hours_h = lv_font_get_line_height(FONT_LABEL) + 4 + GLYPH_HOUR_PX + 4 + lv_font_get_line_height(FONT_TEXT);
+    int top = BOTTOM - hours_h;
+    for (int i = 0; i < HOURS_SHOWN; i++) {
+        int cx = RIGHT_X + col_w / 2 + i * (RIGHT_W - col_w) / (HOURS_SHOWN - 1);
+        block(hp.right, cx - 12, top + (lv_font_get_line_height(FONT_LABEL) - 18) / 2, 24, 18, false);
+        block(hp.right, cx - 20, top + lv_font_get_line_height(FONT_LABEL) + 4 + (GLYPH_HOUR_PX - 40) / 2, 40, 40, true);
+        block(hp.right, cx - 20, BOTTOM - lv_font_get_line_height(FONT_TEXT) + (lv_font_get_line_height(FONT_TEXT) - 24) / 2, 40, 24, false);
+    }
+}
+
+/* "2 h" or "45 min", as on the Weather page. */
+static void age_text(char *buf, size_t n, uint32_t age_min)
+{
+    if (age_min < 60) {
+        snprintf(buf, n, "%u min", (unsigned)(age_min ? age_min : 1));
+    } else {
+        snprintf(buf, n, "%u h", (unsigned)(age_min / 60));
+    }
+}
+
+/* Cached weather older than half an hour: a warm clock and the age, full strength over the dimmed weather. */
+static void build_age(uint32_t age_min, bool simple)
+{
+    char s[16];
+    age_text(s, sizeof s, age_min);
+    lv_obj_t *row = row_box(hp.age, 6);
+    icon(row, ICON_CLOCK, 24, COL_WARN);
+    text(row, FONT_TEXT, COL_WARN, s);
+    lv_obj_update_layout(row);
+    int y = PAD_TOP;
+    if (simple) {   /* level with the middle of the glyph row */
+        int group = GLYPH_LARGE_PX + 14 + lv_font_get_line_height(FONT_TEXT);
+        y = PAD_TOP + (BOTTOM - PAD_TOP - group) / 2 + (GLYPH_LARGE_PX - lv_obj_get_height(row)) / 2;
+    }
+    lv_obj_set_pos(row, RIGHT_X + RIGHT_W - lv_obj_get_width(row), y);
+}
+
+static void build_unavailable(void)
+{
     lv_obj_t *row = row_box(hp.right, 10);
     lv_obj_set_pos(row, RIGHT_X, PAD_TOP);
     icon(row, ICON_WIFI, 24, COL_HOT);
@@ -288,11 +390,13 @@ static void build_hours(const weather_rec_t *w, bool fahrenheit, bool h12)
     for (int i = 1; i <= HOURS_SHOWN; i++) {
         any_rain |= home_show_rain(w->hours[i].rain);
     }
-    lv_obj_t *hours = box(hp.right, RIGHT_X, 0, RIGHT_W, LV_SIZE_CONTENT);
+    /* wide enough for "100%" beside its drop; the row is widened by the same amount so the centres stay where they were */
+    constexpr int col_w = 76;
+    constexpr int pad = (col_w - 56) / 2;
+    lv_obj_t *hours = box(hp.right, RIGHT_X - pad, 0, RIGHT_W + 2 * pad, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(hours, LV_FLEX_FLOW_ROW);
     /* narrow columns spread edge to edge, so the first hour lines up with the city and the last with the glyph */
     lv_obj_set_flex_align(hours, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    constexpr int col_w = 56;
     for (int i = 0; i < HOURS_SHOWN; i++) {
         const weather_hour_t *h = &w->hours[i + 1];   /* hours[0] is the current hour */
         lv_obj_t *col = col_box(hours, 4, LV_FLEX_ALIGN_CENTER);
@@ -318,13 +422,13 @@ static void build_hours(const weather_rec_t *w, bool fahrenheit, bool h12)
     lv_obj_set_y(hours, BOTTOM - lv_obj_get_height(hours));
 }
 
-static void build_detail(const weather_rec_t *w, wstate_t state, bool fahrenheit, bool mph, bool h12)
+static void build_detail(const weather_rec_t *w, wstate_t state, bool fahrenheit, bool mph, bool h12, bool aged)
 {
     lv_obj_t *pin = icon(hp.right, ICON_PIN, 24, COL_DIM);
     lv_obj_set_pos(pin, RIGHT_X, PAD_TOP + 2);
     lv_obj_t *city = text(hp.right, FONT_TEXT, COL_DIM, w->city[0] != '\0' ? w->city : "");
     lv_label_set_long_mode(city, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(city, RIGHT_W - 32);
+    lv_obj_set_width(city, RIGHT_W - 32 - (aged ? 130 : 0));   /* the age keeps its place, the name gives way */
     lv_obj_set_pos(city, RIGHT_X + 32, PAD_TOP);
 
     /* temperature, its unit and, when it differs enough, the feels-like beside it */
@@ -463,6 +567,7 @@ typedef struct {
     bool     simple, fahrenheit, mph, h12;
     uint8_t  state;
     uint16_t version;
+    uint32_t age_min;   /* only while the age is shown, so the label changes once a minute */
 } right_sig_t;
 
 typedef struct {
@@ -567,16 +672,27 @@ void home_page_refresh(const store_t *store, uint32_t now_ms)
     rs.h12 = h12;
     rs.state = wstate;
     rs.version = have_w ? winfo.version : 0;
+    bool aged = wstate == W_STALE && winfo.age_ms >= STALE_MARK_MS;
+    rs.age_min = aged ? winfo.age_ms / 60'000 : 0;
     if (changed(hp.right_sig, &hp.have_right, &rs, sizeof rs)) {
         layer_clear(hp.right);
-        if (wstate == W_LOADING || wstate == W_UNAVAILABLE) {
-            build_unavailable(wstate);
+        layer_clear(hp.age);
+        shimmer(wstate == W_LOADING);
+        if (wstate == W_LOADING) {
+            build_skeleton(simple);
+        } else if (wstate == W_UNAVAILABLE) {
+            build_unavailable();
         } else if (simple) {
             build_simple(&w, wstate, fahrenheit, h12);
         } else {
-            build_detail(&w, wstate, fahrenheit, mph, h12);
+            build_detail(&w, wstate, fahrenheit, mph, h12, aged);
         }
-        lv_obj_set_style_opa(hp.right, wstate == W_STALE ? STALE_OPA : LV_OPA_COVER, 0);
+        if (aged) {
+            build_age(rs.age_min, simple);
+        }
+        if (wstate != W_LOADING) {
+            lv_obj_set_style_opa(hp.right, wstate == W_STALE ? STALE_OPA : LV_OPA_COVER, 0);
+        }
     }
 }
 
@@ -592,5 +708,6 @@ void home_page_build(lv_obj_t *tile, settings_t *settings)
     hp.pc = box(hp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
     hp.stocks = box(hp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
     hp.right = box(hp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);
+    hp.age = box(hp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_AREA_H);   /* above the weather, so it stays at full strength */
     apply_tint(HOME_SKY_CLEAR, false);
 }
