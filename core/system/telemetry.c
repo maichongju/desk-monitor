@@ -69,9 +69,11 @@ opt_f32_t telemetry_ram_percent(const telemetry_t *s)
 
 void sys_history_push(sys_history_t *h, const telemetry_t *s)
 {
+    opt_f32_t mem = telemetry_ram_percent(s);
     const opt_f32_t *src[SYS_SERIES_COUNT] = {
         [SYS_SERIES_CPU] = &s->cpu_usage, [SYS_SERIES_GPU] = &s->gpu_usage,
         [SYS_SERIES_DOWN] = &s->net_rx,   [SYS_SERIES_UP] = &s->net_tx,
+        [SYS_SERIES_MEM] = &mem,
     };
     for (size_t k = 0; k < SYS_SERIES_COUNT; k++) {
         h->v[k][h->head] = src[k]->valid ? src[k]->v : NAN;

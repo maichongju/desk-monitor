@@ -27,6 +27,9 @@ int sysview_pct(float v);
 /* An amount in GB or W as it fits a line: "14.3", "32", "953". One decimal unless it is whole or 100 or more. */
 void sysview_fmt_amount(char *buf, size_t n, float v);
 
+/* A network rate in MB/s that keeps its width steady: "0.0", "15.0", "99.9", "112". Always one decimal under 100. */
+void sysview_fmt_rate(char *buf, size_t n, float mb_s);
+
 /* "590 of 953 GB", or "1.6 of 3.9 TB" from 1024 GB up (GB is 2^30 bytes, as the protocol says). */
 void sysview_fmt_capacity(char *buf, size_t n, float used_pct, float total_gb);
 

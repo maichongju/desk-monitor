@@ -79,7 +79,7 @@ bool pclink_parse_sys(const char *msg, size_t len, telemetry_t *out, int64_t *se
 
     telemetry_t s = {};
     json_t      cpu = json_get(r, "cpu"), gpu = json_get(r, "gpu"), ram = json_get(r, "ram"),
-           net = json_get(r, "net"), io = json_get(r, "disk_io");
+           net = json_get(r, "net");
 
     s.cpu_usage = num(cpu, "load", 0, 100, false, 1);
     s.cpu_temp = num(cpu, "temp", 0, 150, false, 1);
@@ -103,9 +103,6 @@ bool pclink_parse_sys(const char *msg, size_t len, telemetry_t *out, int64_t *se
     s.net_tx = num(net, "up_bytes_s", 0, 1e10, false, 1e-6);
     s.ping_ms = num(net, "ping_ms", 0, 5000, false, 1);
     text_of(net, "name", s.net_name, sizeof s.net_name);
-
-    s.disk_read = num(io, "read_bytes_s", 0, 1e10, false, 1e-6);
-    s.disk_write = num(io, "write_bytes_s", 0, 1e10, false, 1e-6);
 
     json_t disks = json_get(r, "disks");
     size_t n = json_len(disks);

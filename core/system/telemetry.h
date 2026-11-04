@@ -16,11 +16,12 @@ typedef struct {
     float v;
 } opt_f32_t;
 
-/* The last SYS_HISTORY_LEN values of the four trended series, one per received sample, oldest first when read.
+/* The last SYS_HISTORY_LEN values of the five trended series, one per received sample, oldest first when read.
  * The device keeps this itself; the agent never sends history. A missing value is stored as NaN (a gap). */
 constexpr size_t SYS_HISTORY_LEN = 60;
 
-typedef enum : uint8_t { SYS_SERIES_CPU, SYS_SERIES_GPU, SYS_SERIES_DOWN, SYS_SERIES_UP, SYS_SERIES_COUNT } sys_series_t;
+typedef enum : uint8_t { SYS_SERIES_CPU, SYS_SERIES_GPU, SYS_SERIES_DOWN, SYS_SERIES_UP, SYS_SERIES_MEM,
+                         SYS_SERIES_COUNT } sys_series_t;   /* MEM is the percent of memory in use */
 
 typedef struct {
     float   v[SYS_SERIES_COUNT][SYS_HISTORY_LEN];
@@ -53,8 +54,6 @@ typedef struct {
     opt_f32_t net_rx;      /* MB/s (10^6 bytes) */
     opt_f32_t net_tx;      /* MB/s */
     opt_f32_t ping_ms;     /* absent while the ping fails */
-    opt_f32_t disk_read;   /* MB/s, all drives together */
-    opt_f32_t disk_write;  /* MB/s */
     char      gpu_name[TELEMETRY_NAME_MAX];   /* "" = unknown */
     char      net_name[TELEMETRY_NAME_MAX];   /* adapter, "" = unknown */
     uint8_t   disk_count;

@@ -50,7 +50,6 @@ static void test_samples(void)
     assert(strcmp(s.net_name, "Ethernet") == 0);
     assert(s.disk_count == 2 && strcmp(s.disks[1].id, "D:") == 0 && near(s.disks[1].used_pct, 81));
     assert(near(s.disks[0].total_gb, 953));
-    assert(near(s.disk_read.v, 120) && near(s.disk_write.v, 8));
 
     /* Minimal: no sensor driver. Everything else is missing, never 0. */
     load("sys-minimal.json");
@@ -59,7 +58,7 @@ static void test_samples(void)
     assert(near(s.cpu_usage.v, 12.5f) && !s.cpu_temp.valid && !s.cpu_clock.valid && !s.cpu_tdp.valid);
     assert(!s.gpu_usage.valid && !s.vram_total.valid && s.gpu_name[0] == '\0');
     assert(near(s.net_rx.v, 0.42f) && !s.ping_ms.valid && s.net_name[0] == '\0');
-    assert(s.disk_count == 1 && !s.disk_read.valid);
+    assert(s.disk_count == 1);
 
     /* No GPU block: the GPU values stay missing, the rest is read. */
     load("sys-no-gpu.json");
@@ -197,8 +196,16 @@ static void test_history(void)
         } else {
             opt_f32_set(&s.gpu_usage, 50);
         }
+        if (i == 65) {
+            opt_f32_clear(&s.ram_used);   /* memory missing: a gap */
+        } else {
+            opt_f32_set(&s.ram_used, 8);
+        }
+        opt_f32_set(&s.ram_total, 32);
         sys_history_push(&h, &s);
     }
+    assert(sys_history_get(&h, SYS_SERIES_MEM, 54, &v) && near(v, 25));   /* percent in use */
+    assert(!sys_history_get(&h, SYS_SERIES_MEM, 55, &v));
     assert(h.count == SYS_HISTORY_LEN);
     assert(sys_history_get(&h, SYS_SERIES_CPU, 0, &v) && near(v, 10));    /* oldest held */
     assert(sys_history_get(&h, SYS_SERIES_CPU, 59, &v) && near(v, 69));   /* newest */

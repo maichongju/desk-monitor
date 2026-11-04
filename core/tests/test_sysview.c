@@ -18,8 +18,23 @@ static void amount(float v, const char *want)
     assert(strcmp(b, want) == 0);
 }
 
+static void rate(float v, const char *want)
+{
+    char b[16];
+    sysview_fmt_rate(b, sizeof b, v);
+    assert(strcmp(b, want) == 0);
+}
+
 int main(void)
 {
+    rate(0, "0.0");
+    rate(15, "15.0");
+    rate(2.34f, "2.3");
+    rate(99.9f, "99.9");
+    rate(99.96f, "100");
+    rate(112.4f, "112");
+    rate(-1, "0.0");
+
     /* load colours: 50 and 80 are the first of the next colour */
     assert(sysview_load_level(0) == SYS_LEVEL_NORMAL);
     assert(sysview_load_level(49.9f) == SYS_LEVEL_NORMAL);

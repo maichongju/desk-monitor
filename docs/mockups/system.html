@@ -708,7 +708,6 @@ h4.sdh{font-size:15px;font-weight:500;color:var(--mist);max-width:1280px;margin:
 <tr><td><b>VRAM used of total</b></td><td>Next to the name "GPU" (part of the GPU)</td><td>NVML, ADLX, or Windows GPU counters</td></tr>
 <tr><td><b>Memory</b></td><td>Memory slot: used of total GB</td><td>Windows; always works</td></tr>
 <tr><td><b>Disk space</b></td><td>Disks column: every drive with used %, a bar and capacity (four fit, more scroll)</td><td>Windows; always works. A drive that is unplugged drops out</td></tr>
-<tr><td><b>Disk activity</b></td><td>Read and write MB/s, all drives together</td><td>Windows; always works</td></tr>
 <tr><td><b>Network</b></td><td>Download and upload MB/s, 60 s trend</td><td>Windows counters on the active adapter</td></tr>
 <tr><td><b>Ping</b>, <b>uptime</b></td><td>Small slots</td><td>The PC app pings 1.1.1.1 once a second; uptime from Windows</td></tr>
 <tr><td><b>Frame rate</b> <span class="tag">idea</span>, <b>busiest process</b> <span class="tag">idea</span></td><td>Not planned for v1</td><td>Frame rate needs a frame-timing tool (PresentMon / RTSS)</td></tr>
@@ -911,13 +910,12 @@ function netquad(){return hdr('net','Network')+'<div style="display:flex;align-i
 function trend(o){var c=lc(o.load);return '<div style="display:flex;gap:22px;height:100%"><div style="display:flex;flex-direction:column;flex:none;width:270px">'+hdr(o.icon,o.name,o.sec)+'<div class="nn">'+o.load+'<u>%</u></div><div style="margin-top:auto">'+chips(o)+'</div></div><div style="flex:1;display:flex;flex-direction:column;padding-top:34px;min-width:0">'+graph(o.series,hex(c),true)+'</div></div>'}
 function netT(){return '<div style="display:flex;gap:22px;height:100%"><div style="flex:none;width:290px;display:flex;flex-direction:column">'+hdr('net','Network')+'<div class="nn">15.0<u>MB/s</u></div><div style="margin-top:auto">'+chipsOf([['upl','2.3','MB/s']])+'</div></div><div style="flex:1;display:flex;flex-direction:column;padding-top:34px;min-width:0">'+graph(dS,'#5CD6D0',true)+'</div></div>'}
 function wide(ic,val,unit,bar,c){return '<div class="v30" style="margin-top:2px">'+I(ic)+'<span class="'+(c||'')+'">'+val+'</span><u>'+unit+'</u></div>'+(bar!=null?'<div class="bar6" style="margin-top:10px"><i style="width:'+bar+'%;background:'+hex('cool')+'"></i></div>':'')}
-function actquad(){return quad('disk','Disk activity','120','MB/s','read · 8 MB/s write')}
 
 /* looks */
 var LOOKS={
  A1:function(n){return n?B(0,0,2,4,numcol(CPU))+B(2,0,2,4,numcol(GPU))+B(4,0,2,4,memcol())+B(6,0,2,4,netcol()):B(0,0,2,4,ring(CPU))+B(2,0,2,4,ring(GPU))+B(4,0,2,4,memring())+B(6,0,2,4,diskcol())},
- B1:function(){return B(0,0,4,2,trend(CPU))+B(0,2,4,2,trend(GPU))+B(4,0,2,2,quad('mem','Memory','14.3','GB','of 32 GB',45))+B(6,0,2,2,netquad())+B(4,2,2,1,wide('disk','62','% C:',62))+B(6,2,2,1,wide('disk','120','MB/s'))+B(4,3,2,1,wide('ping','12','ms'))+B(6,3,2,1,wide('clock','3d 4h',''))},
- B2:function(){return B(0,0,4,2,trend(CPU))+B(0,2,4,2,trend(GPU))+B(4,0,4,2,netT())+B(4,2,2,1,wide('mem','14.3','of 32 GB',45))+B(6,2,2,1,wide('disk','62','% C:',62))+B(4,3,2,1,wide('disk','120','MB/s'))+B(6,3,1,1,wide('ping','12','ms'))+B(7,3,1,1,wide('clock','3d 4h',''))}
+ B1:function(){return B(0,0,4,2,trend(CPU))+B(0,2,4,2,trend(GPU))+B(4,0,2,2,quad('mem','Memory','14.3','GB','of 32 GB',45))+B(6,0,2,2,netquad())+B(4,2,2,1,wide('disk','62','% C:',62))+B(4,3,2,1,wide('ping','12','ms'))+B(6,3,2,1,wide('clock','3d 4h',''))},
+ B2:function(){return B(0,0,4,2,trend(CPU))+B(0,2,4,2,trend(GPU))+B(4,0,4,2,netT())+B(4,2,2,1,wide('mem','14.3','of 32 GB',45))+B(6,2,2,1,wide('disk','62','% C:',62))+B(6,3,1,1,wide('ping','12','ms'))+B(7,3,1,1,wide('clock','3d 4h',''))}
 };
 function screen(inner,cls){return '<div class="scr '+(cls||'night')+'"><div class="bar"><span class="dots"><i></i><i class="on"></i><i></i><i></i></span><span class="t">14:07</span><span class="rt"><span class="st"><span class="ic" data-i="bright"></span></span><span class="st gear"><span class="ic" data-i="gear"></span></span></span></div><div class="pz">'+inner+'</div></div>'}
 function put(id,html){document.getElementById(id).innerHTML=html}
@@ -961,7 +959,7 @@ put('wV1',viewScr(LOOKS.A1(0),[[0,0,2,4],[2,0,2,4],[4,0,2,4],[6,0,2,4]],0));
 put('wV2',viewScr('<div style="opacity:.4">'+B(0,0,4,2,trend(CPU))+B(0,2,4,2,trend(GPU))+'</div>'+B(4,0,2,4,memring())+B(6,0,2,4,diskcol()),[[4,0,2,4],[6,0,2,4]],1));
 
 /* slot maps */
-var BIG='CPU, GPU, Memory, Network (as a ring or a number on Gauges A1)',QUAD='Memory, Network, Disk (each drive), Disk activity, CPU, GPU',WIDE='Memory, Network, Disk (each drive), Disk activity, Ping, Uptime, CPU, GPU',SMALL='Ping, Uptime';
+var BIG='CPU, GPU, Memory, Network (as a ring or a number on Gauges A1)',QUAD='Memory, Network, Disk (each drive), CPU, GPU',WIDE='Memory, Network, Disk (each drive), Ping, Uptime, CPU, GPU',SMALL='Ping, Uptime';
 var DOCS={slotA:[
  ['A1, Columns',[[0,0,2,4,'CPU','CPU, GPU or Memory, each as a ring or a number'],[2,0,2,4,'GPU','CPU, GPU or Memory, each as a ring or a number'],[4,0,2,4,'Memory','CPU, GPU or Memory, each as a ring or a number'],[6,0,2,4,'Disks','Disks (every drive), Network (three versions)']]]],
  slotB:[

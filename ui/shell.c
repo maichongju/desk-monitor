@@ -25,7 +25,7 @@ static struct {
     lv_obj_t   *tv;
     lv_obj_t   *tiles[SHELL_PAGE_COUNT];
     lv_obj_t   *dots[SHELL_PAGE_COUNT];
-    lv_obj_t   *dots_box;
+    lv_obj_t   *bar, *dots_box;
     lv_obj_t   *back_btn, *title, *clock, *sun_btn, *gear_btn, *gear_dot;
     lv_obj_t   *popup, *slider, *pct;
     lv_obj_t   *settings_screen;
@@ -232,6 +232,15 @@ void shell_bar_subpage(const char *title, shell_back_fn_t back)
     }
 }
 
+lv_obj_t *shell_bar_takeover(bool on)
+{
+    lv_obj_set_hidden(ui.dots_box, on);
+    lv_obj_set_hidden(ui.gear_btn, on);
+    lv_obj_set_hidden(ui.sun_btn, on);
+    lv_obj_set_scrollable(ui.tv, !on);
+    return ui.bar;
+}
+
 /* ---- build ---- */
 
 static lv_obj_t *icon_button(lv_obj_t *parent, lv_event_cb_t cb)
@@ -259,6 +268,7 @@ static void build_bar(lv_obj_t *parent)
     lv_obj_t *bar = plain(parent);
     lv_obj_set_size(bar, LAYOUT_SCREEN_W, LAYOUT_BAR_H);
     lv_obj_set_pos(bar, 0, 0);
+    ui.bar = bar;
 
     /* Page dots, left. */
     int dots_w = DOT_ACTIVE_W + (SHELL_PAGE_COUNT - 1) * (DOT_D + DOT_GAP);

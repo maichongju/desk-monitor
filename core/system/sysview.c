@@ -35,6 +35,17 @@ void sysview_fmt_amount(char *buf, size_t n, float v)
     }
 }
 
+void sysview_fmt_rate(char *buf, size_t n, float mb_s)
+{
+    if (!(mb_s > 0.0f)) {   /* also catches NaN */
+        snprintf(buf, n, "0.0");
+    } else if (mb_s >= 99.95f) {
+        snprintf(buf, n, "%.0f", (double)mb_s);
+    } else {
+        snprintf(buf, n, "%.1f", (double)mb_s);
+    }
+}
+
 void sysview_fmt_capacity(char *buf, size_t n, float used_pct, float total_gb)
 {
     float used_gb = total_gb * used_pct / 100.0f;

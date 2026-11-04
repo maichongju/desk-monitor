@@ -37,6 +37,9 @@ typedef struct {
     int32_t loc_auto;     /* 1: the place comes from the network address (ipgeo.h), 0: set by hand */
     int32_t st_refresh;   /* stock quotes refresh interval in minutes (the Settings screen offers 1, 5, 15) */
     int32_t st_ext;       /* 0/1: pre-market, after hours and overnight prices */
+    int32_t sys_view;     /* System page: 0 Columns, 1 Trends */
+    int32_t sys_cols[4];  /* Columns view, what each of the four columns shows: 0 CPU, 1 GPU, 2 Memory, 3 Disks, 4 Network trend, 5-7 CPU, GPU, Memory as a number, 8 Network numbers, 9 Network two lines */
+    int32_t sys_trend[2]; /* Trends view, the two right slots: the same ids; only Memory, Disks and Network fit */
 } settings_values_t;
 
 typedef enum {

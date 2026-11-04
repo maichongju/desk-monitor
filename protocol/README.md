@@ -37,8 +37,7 @@ Every block and every field is optional. A sample **completely replaces** the pr
   "ram":  { "used_gb": 14.3, "total_gb": 32 },
   "net":  { "name": "Ethernet", "down_bytes_s": 15000000, "up_bytes_s": 2300000, "ping_ms": 12 },
   "disks": [ { "id": "C:", "used_pct": 62, "total_gb": 953 },
-             { "id": "D:", "used_pct": 81, "total_gb": 1863 } ],
-  "disk_io": { "read_bytes_s": 120000000, "write_bytes_s": 8000000 } }
+             { "id": "D:", "used_pct": 81, "total_gb": 1863 } ] }
 ```
 
 | Field | Unit | Valid range | Used by |
@@ -58,7 +57,6 @@ Every block and every field is optional. A sample **completely replaces** the pr
 | `disks[].id` | text | drive letter such as `C:`, max 7 chars | Disks list |
 | `disks[].used_pct` | percent | 0..100 | used percent and bar (amber from 80, coral from 90) |
 | `disks[].total_gb` | GB | above 0 | capacity text |
-| `disk_io.read_bytes_s`, `write_bytes_s` | bytes per second | 0..10^10 | disk activity entry, shown as MB/s |
 
 Notes:
 

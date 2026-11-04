@@ -565,6 +565,17 @@ static void page_stocks(lv_obj_t *pane)
     seg_row(pane, "Refresh", "st.refresh", names, values, 3, false);
 }
 
+/* The System page's two choices; the same ones the page's edit mode will offer (docs/mockups/system.html). */
+static void page_pages(lv_obj_t *pane)
+{
+    static const char *const view_names[] = {"Columns", "Trends"};
+    static const int32_t values[] = {0, 1};
+
+    title(pane, "Pages");
+    seg_row(pane, "System page", "sys.view", view_names, values, 2, false);
+    note(pane, "Press and hold the System page to change what each block shows.");
+}
+
 static void page_about(lv_obj_t *pane)
 {
     title(pane, "About");
@@ -603,7 +614,8 @@ static void build_pane(void)
     case CAT_UNITS:   page_units(sp.pane); break;
     case CAT_HOME:    page_home(sp.pane); break;
     case CAT_STOCKS:  page_stocks(sp.pane); break;
-    case CAT_ABOUT:   page_about(sp.pane); break;
+    case CAT_PAGES:   page_pages(sp.pane); break;
+    case CAT_ABOUT:  page_about(sp.pane); break;
     default:          page_empty(sp.pane, sp.cat); break;
     }
 }

@@ -34,6 +34,11 @@ void shell_show_page(int index);
 typedef void (*shell_back_fn_t)(void);
 void shell_bar_subpage(const char *title, shell_back_fn_t back);
 
+/* A page's edit mode takes the left and right of the bar: the page dots, the sun and the gear are hidden and swiping
+ * between pages is off. The page adds its own controls to the returned bar (the System page's View switch and Done) and
+ * deletes them before it gives the bar back with `on` false. The clock stays. */
+lv_obj_t *shell_bar_takeover(bool on);
+
 /* Open or close the brightness popup and the Settings screen (screenshots and tests). */
 void shell_show_brightness(bool on);
 void shell_show_settings(bool on);

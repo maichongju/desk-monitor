@@ -36,7 +36,6 @@ static size_t make_sys(mock_agent_t *a, char *buf, size_t cap)
     a->tx_walk = clampf(a->tx_walk + 2.0f * (frand(a) - 0.5f), 0.0f, 20.0f);
     double rx = (double)a->rx_walk * 1e6, tx = (double)a->tx_walk * 1e6;
     float  ping = 12.0f + 8.0f * frand(a);
-    float  io_read = clampf(60.0f + 50.0f * sinf(t * 0.4f), 0, 400), io_write = clampf(8.0f + 6.0f * sinf(t * 0.7f), 0, 100);
 
     int n = 0;
 
@@ -69,11 +68,10 @@ static size_t make_sys(mock_agent_t *a, char *buf, size_t cap)
                      "{\"t\":\"sys\",\"seq\":%u,\"cpu\":{\"load\":%.1f,\"temp\":%.1f,\"clock_ghz\":%.2f,\"power_w\":%.0f,\"tdp_w\":125},"
                      "%s\"ram\":{\"used_gb\":%.1f,\"total_gb\":32},"
                      "\"net\":{\"name\":\"Ethernet\",\"down_bytes_s\":%.0f,\"up_bytes_s\":%.0f,\"ping_ms\":%.0f},"
-                     "\"disks\":[{\"id\":\"C:\",\"used_pct\":62,\"total_gb\":953},{\"id\":\"D:\",\"used_pct\":81,\"total_gb\":1863}],"
-                     "\"disk_io\":{\"read_bytes_s\":%.0f,\"write_bytes_s\":%.0f}}",
+                     "\"disks\":[{\"id\":\"C:\",\"used_pct\":62,\"total_gb\":953},{\"id\":\"D:\",\"used_pct\":81,\"total_gb\":1863}]}",
                      a->seq, (double)cpu, (double)(52.0f + 14.0f * sinf(t * 0.35f + 0.4f)),
                      (double)(3.8f + cpu / 100.0f), (double)(30.0f + cpu * 0.9f), gpu_block, (double)ram, rx, tx,
-                     (double)ping, (double)io_read * 1e6, (double)io_write * 1e6);
+                     (double)ping);
         break;
     }
     }

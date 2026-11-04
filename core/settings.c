@@ -36,6 +36,14 @@ static const key_def_t keys[] = {
     KEY("loc.auto",    loc_auto,    0, 1, 1),
     KEY("st.refresh",  st_refresh,  1, 60, 1),
     KEY("st.ext",      st_ext,      0, 1, 1),
+    KEY("sys.view",    sys_view,    0, 1, 0),
+    /* What a slot may show depends on the slot (system_page.c); a value that does not fit it is shown as the default. */
+    KEY("sys.c0",      sys_cols[0], 0, 9, 0),
+    KEY("sys.c1",      sys_cols[1], 0, 9, 1),
+    KEY("sys.c2",      sys_cols[2], 0, 9, 2),
+    KEY("sys.c3",      sys_cols[3], 0, 9, 3),
+    KEY("sys.t2",      sys_trend[0], 0, 9, 2),
+    KEY("sys.t3",      sys_trend[1], 0, 9, 3),
 };
 #define KEY_COUNT ((int)(sizeof keys / sizeof keys[0]))
 

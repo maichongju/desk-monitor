@@ -57,13 +57,6 @@
           "total_gb": { "type": "number", "exclusiveMinimum": 0 }
         }
       }
-    },
-    "disk_io": {
-      "type": "object",
-      "properties": {
-        "read_bytes_s":  { "type": "number", "minimum": 0, "maximum": 1e10 },
-        "write_bytes_s": { "type": "number", "minimum": 0, "maximum": 1e10 }
-      }
     }
   }
 }
