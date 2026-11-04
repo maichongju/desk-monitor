@@ -9,7 +9,6 @@
 #include "place/place.h"
 #include "theme.h"
 #include "layout.h"
-#include "manual_clock.h"
 #include "wifi_page.h"
 #include "wifi_screen.h"
 
@@ -1108,6 +1107,6 @@ void settings_page_open(void)
     sp.pick_key = NULL;
     picker_show(false);
     settime_show(false);
-    settings_page_select(CAT_DISPLAY);
+    settings_page_select(CAT_WIFI);
     lv_obj_scroll_to_y(sp.list, 0, LV_ANIM_OFF);
 }

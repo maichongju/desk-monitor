@@ -18,7 +18,7 @@ extern "C" {
  * outlive the UI. Returns the screen's root object. */
 lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings);
 
-/* Call each time the screen is shown: back to the first category, any time picker closed. */
+/* Call each time the screen is shown: back to the first category (Wi-Fi), any picker or Set time screen closed. */
 void settings_page_open(void);
 
 /* Gives the page a way to search for a city. With it, Location Manual shows a City row that opens the search
