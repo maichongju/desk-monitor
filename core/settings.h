@@ -35,6 +35,7 @@ typedef struct {
     int32_t bed_on;       /* 0/1: bedside screen between bed_from and bed_to */
     int32_t bed_from, bed_to;       /* minutes after midnight, 0..1439 */
     int32_t loc_auto;     /* 1: the place comes from the network address (ipgeo.h), 0: set by hand */
+    int32_t clock_manual; /* 0: the time comes from the network, 1: set by hand (manual_clock.h; the time itself is not stored) */
     int32_t st_refresh;   /* stock quotes refresh interval in minutes (the Settings screen offers 1, 5, 15) */
     int32_t st_ext;       /* 0/1: pre-market, after hours and overnight prices */
     int32_t sys_view;     /* System page: 0 Columns, 1 Trends */

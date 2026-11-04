@@ -34,6 +34,7 @@ static const key_def_t keys[] = {
     KEY("home.bed_from", bed_from,  0, 1439, 1380),
     KEY("home.bed_to", bed_to,      0, 1439, 420),
     KEY("loc.auto",    loc_auto,    0, 1, 1),
+    KEY("clk.manual",  clock_manual, 0, 1, 0),
     KEY("st.refresh",  st_refresh,  1, 60, 1),
     KEY("st.ext",      st_ext,      0, 1, 1),
     KEY("sys.view",    sys_view,    0, 1, 0),

@@ -9,6 +9,7 @@
 #include "place/place.h"
 #include "theme.h"
 #include "layout.h"
+#include "manual_clock.h"
 #include "wifi_page.h"
 #include "wifi_screen.h"
 
@@ -76,6 +77,9 @@ static struct {
     lv_obj_t   *pick_title, *pick_hour, *pick_min, *pick_am, *pick_pm, *pick_ampm_col;
     bool        pick_built, pick_is24;   /* the hour drum has options, built for this format (a new roller holds placeholders) */
     const char *pick_key;
+    manual_clock_t *clock;   /* nullptr: Clock Manual has no Set time row */
+    lv_obj_t   *settime, *st_year, *st_month, *st_day, *st_hour, *st_min, *st_am_w, *st_pm_w, *st_ampm_col;
+    bool        st_pm, st_is24;
     cat_t       cat;
     bool        rebuild_pending;
     city_search_t *search;   /* nullptr: no way to search yet, so Manual has no City row */
@@ -346,9 +350,10 @@ static void hours_clicked(lv_event_t *e)
 }
 
 /* One drum: a transparent roller with the rows dim and the middle one big and bright, and a caption under it. */
-static lv_obj_t *drum(lv_obj_t *parent, const char *caption, const char *options)
+static lv_obj_t *drum(lv_obj_t *parent, const char *caption, const char *options, int width, lv_event_cb_t changed,
+                      lv_roller_mode_t mode)
 {
-    lv_obj_t *col = box(parent, DRUM_W, LV_SIZE_CONTENT);
+    lv_obj_t *col = box(parent, width, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(col, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(col, 10, 0);
@@ -356,9 +361,9 @@ static lv_obj_t *drum(lv_obj_t *parent, const char *caption, const char *options
     lv_obj_t *r = lv_roller_create(col);
     lv_obj_remove_style_all(r);
     if (options) {
-        lv_roller_set_options(r, options, LV_ROLLER_MODE_INFINITE);
+        lv_roller_set_options(r, options, mode);
     }
-    lv_obj_set_width(r, DRUM_W);
+    lv_obj_set_width(r, width);
     lv_obj_set_style_text_font(r, FONT_VALUE, LV_PART_MAIN);
     lv_obj_set_style_text_color(r, COL_DIM, LV_PART_MAIN);
     lv_obj_set_style_text_align(r, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
@@ -367,19 +372,21 @@ static lv_obj_t *drum(lv_obj_t *parent, const char *caption, const char *options
     lv_obj_set_style_text_color(r, COL_TEXT, LV_PART_SELECTED);
     lv_obj_set_style_text_align(r, LV_TEXT_ALIGN_CENTER, LV_PART_SELECTED);
     lv_roller_set_visible_row_count(r, DRUM_ROWS);   /* after the line space: it sizes the roller from it */
-    lv_obj_add_event_cb(r, picker_drum_changed, LV_EVENT_VALUE_CHANGED, NULL);
+    if (changed) {
+        lv_obj_add_event_cb(r, changed, LV_EVENT_VALUE_CHANGED, NULL);
+    }
 
     text(col, FONT_LABEL, COL_DIM, caption);
     return r;
 }
 
 /* AM and PM as two stacked words, level with the drums' middle rows. */
-static lv_obj_t *ampm_word(lv_obj_t *col, const char *word, bool pm)
+static lv_obj_t *ampm_word(lv_obj_t *col, const char *word, bool pm, lv_event_cb_t clicked)
 {
     lv_obj_t *w = box(col, LV_SIZE_CONTENT, DRUM_ROW_H);
     lv_obj_set_style_pad_hor(w, 10, 0);
     lv_obj_set_clickable(w, true);
-    lv_obj_add_event_cb(w, picker_ampm_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)pm);
+    lv_obj_add_event_cb(w, clicked, LV_EVENT_CLICKED, (void *)(intptr_t)pm);
     lv_obj_t *l = text(w, FONT_DATE, COL_FAINT, word);
     lv_obj_center(l);
     return l;
@@ -405,7 +412,7 @@ static void build_picker(void)
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_column(row, 26, 0);
 
-    sp.pick_hour = drum(row, "Hour", NULL);
+    sp.pick_hour = drum(row, "Hour", NULL, DRUM_W, picker_drum_changed, LV_ROLLER_MODE_INFINITE);
     /* The colon is two dots: the digit fonts have no colon glyph at this size. */
     lv_obj_t *colon = box(row, 8, DRUM_ROWS * DRUM_ROW_H);
     for (int i = 0; i < 2; i++) {
@@ -422,16 +429,205 @@ static void build_picker(void)
         strcat(mins, i ? "\n" : "");
         strcat(mins, one);
     }
-    sp.pick_min = drum(row, "Minute", mins);
+    sp.pick_min = drum(row, "Minute", mins, DRUM_W, picker_drum_changed, LV_ROLLER_MODE_INFINITE);
 
     sp.pick_ampm_col = box(row, LV_SIZE_CONTENT, 2 * DRUM_ROW_H);
     lv_obj_set_style_margin_left(sp.pick_ampm_col, 34, 0);
     lv_obj_set_style_margin_top(sp.pick_ampm_col, (DRUM_ROWS * DRUM_ROW_H) / 2 - DRUM_ROW_H, 0);
     lv_obj_set_flex_flow(sp.pick_ampm_col, LV_FLEX_FLOW_COLUMN);
-    sp.pick_am = ampm_word(sp.pick_ampm_col, "AM", false);
-    sp.pick_pm = ampm_word(sp.pick_ampm_col, "PM", true);
+    sp.pick_am = ampm_word(sp.pick_ampm_col, "AM", false, picker_ampm_clicked);
+    sp.pick_pm = ampm_word(sp.pick_ampm_col, "PM", true, picker_ampm_clicked);
 
     lv_obj_set_hidden(sp.picker, true);
+}
+
+static void request_rebuild(void);
+
+/* ---- Set time (Clock Manual): the date and time as it reads on the wall, in five drums ---- */
+
+static void settime_show(bool on)
+{
+    lv_obj_set_hidden(sp.settime, !on);
+    lv_obj_set_hidden(sp.pane, on);
+}
+
+static void settime_close(lv_event_t *e)
+{
+    (void)e;
+    settime_show(false);
+}
+
+static void settime_fill_days(int year, int month, int day)
+{
+    int  n = manual_clock_days_in_month(year, month);
+    char opts[31 * 3 + 1];
+    size_t len = 0;
+    for (int i = 1; i <= n; i++) {
+        len += (size_t)snprintf(opts + len, sizeof opts - len, i > 1 ? "\n%02d" : "%02d", i);
+    }
+    lv_roller_set_options(sp.st_day, opts, LV_ROLLER_MODE_INFINITE);
+    lv_roller_set_selected(sp.st_day, (uint32_t)(day > n ? n : day) - 1, LV_ANIM_OFF);
+}
+
+static void settime_fill_hours(bool h24)
+{
+    char   opts[24 * 3 + 1];
+    size_t len = 0;
+    for (int i = 0; i < (h24 ? 24 : 12); i++) {
+        len += (size_t)snprintf(opts + len, sizeof opts - len, i ? (h24 ? "\n%02d" : "\n%d") : (h24 ? "%02d" : "%d"),
+                                h24 ? i : i + 1);
+    }
+    lv_roller_set_options(sp.st_hour, opts, LV_ROLLER_MODE_INFINITE);
+}
+
+static void settime_paint_ampm(bool pm, bool h24)
+{
+    lv_obj_set_style_text_color(sp.st_am_w, pm ? COL_FAINT : COL_TEXT, 0);
+    lv_obj_set_style_text_color(sp.st_pm_w, pm ? COL_TEXT : COL_FAINT, 0);
+    lv_obj_set_hidden(sp.st_ampm_col, h24);
+}
+
+/* The drums show these; the Set button reads them back. */
+static void settime_load(const wall_time_t *t)
+{
+    bool h24 = use24();
+    lv_roller_set_selected(sp.st_year, (uint32_t)(t->year - MANUAL_CLOCK_YEAR_MIN), LV_ANIM_OFF);
+    lv_roller_set_selected(sp.st_month, (uint32_t)(t->month - 1), LV_ANIM_OFF);
+    settime_fill_days(t->year, t->month, t->day);
+    settime_fill_hours(h24);
+    lv_roller_set_selected(sp.st_hour, (uint32_t)hour_row(t->hour, h24), LV_ANIM_OFF);
+    lv_roller_set_selected(sp.st_min, (uint32_t)t->minute, LV_ANIM_OFF);
+    sp.st_pm = t->hour >= 12;
+    sp.st_is24 = h24;
+    settime_paint_ampm(sp.st_pm, h24);
+}
+
+static void settime_day_options_follow(lv_event_t *e)
+{
+    (void)e;
+    int year = MANUAL_CLOCK_YEAR_MIN + (int)lv_roller_get_selected(sp.st_year);
+    int month = (int)lv_roller_get_selected(sp.st_month) + 1;
+    int day = (int)lv_roller_get_selected(sp.st_day) + 1;
+    if (manual_clock_days_in_month(year, month) != (int)lv_roller_get_option_count(sp.st_day)) {
+        settime_fill_days(year, month, day);
+    }
+}
+
+static void settime_ampm_clicked(lv_event_t *e)
+{
+    sp.st_pm = lv_event_get_user_data(e) != NULL;
+    settime_paint_ampm(sp.st_pm, sp.st_is24);
+}
+
+/* The wall time the drums show now. */
+static wall_time_t settime_read(void)
+{
+    wall_time_t t = {};
+    t.year = MANUAL_CLOCK_YEAR_MIN + (int)lv_roller_get_selected(sp.st_year);
+    t.month = (int)lv_roller_get_selected(sp.st_month) + 1;
+    t.day = (int)lv_roller_get_selected(sp.st_day) + 1;
+    int hr = (int)lv_roller_get_selected(sp.st_hour);
+    t.hour = sp.st_is24 ? hr : (hr + 1) % 12 + (sp.st_pm ? 12 : 0);
+    t.minute = (int)lv_roller_get_selected(sp.st_min);
+    return t;
+}
+
+static void settime_apply(lv_event_t *e)
+{
+    (void)e;
+    wall_time_t t = settime_read();
+    if (sp.clock && manual_clock_set(sp.clock, &t)) {
+        settime_show(false);
+        request_rebuild();   /* the Set time row shows the new value */
+    }
+}
+
+static void settime_open(lv_event_t *e)
+{
+    (void)e;
+    wall_time_t t = {.year = 2026, .month = 1, .day = 1, .hour = 12, .minute = 0};
+    if (sp.clock) {
+        wall_time_t now;
+        if (manual_clock_get(sp.clock, &now)) {
+            t = now;
+        }
+    }
+    settime_load(&t);
+    settime_show(true);
+}
+
+static void build_settime(void)
+{
+    sp.settime = box(sp.root, PANE_W, PANE_H);
+    lv_obj_set_pos(sp.settime, PANE_X, LIST_Y);
+    lv_obj_set_clickable(sp.settime, true);
+
+    lv_obj_t *back = box(sp.settime, 56, TITLE_H);
+    lv_obj_set_clickable(back, true);
+    lv_obj_add_event_cb(back, settime_close, LV_EVENT_CLICKED, NULL);
+    lv_obj_align(icon(back, ICON_BACK, 24, COL_DIM), LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_set_pos(text(sp.settime, FONT_TEXT, COL_DIM, "Set time"), 44, 13);
+
+    /* The cyan check sets the clock and goes back; the back arrow cancels. */
+    lv_obj_t *set = box(sp.settime, LV_SIZE_CONTENT, SEG_H);
+    lv_obj_set_style_pad_hor(set, 18, 0);
+    lv_obj_set_style_radius(set, 10, 0);
+    lv_obj_set_style_bg_color(set, COL_COOL, 0);
+    lv_obj_set_style_bg_opa(set, LV_OPA_COVER, 0);
+    lv_obj_set_flex_flow(set, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(set, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(set, 10, 0);
+    lv_obj_set_clickable(set, true);
+    lv_obj_add_event_cb(set, settime_apply, LV_EVENT_CLICKED, NULL);
+    icon(set, ICON_CHECK, 24, lv_color_hex(0x06101C));
+    text(set, FONT_TEXT, lv_color_hex(0x06101C), "Set");
+    lv_obj_align(set, LV_ALIGN_TOP_RIGHT, 0, 2);
+
+    lv_obj_t *row = box(sp.settime, PANE_W, DRUM_ROWS * DRUM_ROW_H + 40);
+    lv_obj_set_pos(row, 0, TITLE_H + 6);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_column(row, 14, 0);
+
+    char years[(MANUAL_CLOCK_YEAR_MAX - MANUAL_CLOCK_YEAR_MIN + 1) * 5 + 1] = "";
+    size_t len = 0;
+    for (int y = MANUAL_CLOCK_YEAR_MIN; y <= MANUAL_CLOCK_YEAR_MAX; y++) {
+        len += (size_t)snprintf(years + len, sizeof years - len, y > MANUAL_CLOCK_YEAR_MIN ? "\n%d" : "%d", y);
+    }
+    char months[12 * 3 + 1] = "";
+    len = 0;
+    for (int m = 1; m <= 12; m++) {
+        len += (size_t)snprintf(months + len, sizeof months - len, m > 1 ? "\n%02d" : "%02d", m);
+    }
+    char mins[60 * 3 + 1] = "";
+    len = 0;
+    for (int m = 0; m < 60; m++) {
+        len += (size_t)snprintf(mins + len, sizeof mins - len, m ? "\n%02d" : "%02d", m);
+    }
+
+    sp.st_year = drum(row, "Year", years, 140, settime_day_options_follow, LV_ROLLER_MODE_NORMAL);
+    sp.st_month = drum(row, "Month", months, 90, settime_day_options_follow, LV_ROLLER_MODE_INFINITE);
+    sp.st_day = drum(row, "Day", "01", 90, NULL, LV_ROLLER_MODE_INFINITE);
+    (void)box(row, 26, 1);   /* a wider gap between the date and the time */
+    sp.st_hour = drum(row, "Hour", "00", 90, NULL, LV_ROLLER_MODE_INFINITE);
+    lv_obj_t *colon = box(row, 8, DRUM_ROWS * DRUM_ROW_H);
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *dot = box(colon, 8, 8);
+        lv_obj_set_pos(dot, 0, DRUM_ROWS * DRUM_ROW_H / 2 - 18 + i * 28);
+        lv_obj_set_style_radius(dot, 4, 0);
+        lv_obj_set_style_bg_color(dot, COL_DIM, 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    }
+    sp.st_min = drum(row, "Minute", mins, 90, NULL, LV_ROLLER_MODE_INFINITE);
+
+    sp.st_ampm_col = box(row, LV_SIZE_CONTENT, 2 * DRUM_ROW_H);
+    lv_obj_set_style_margin_left(sp.st_ampm_col, 14, 0);
+    lv_obj_set_style_margin_top(sp.st_ampm_col, (DRUM_ROWS * DRUM_ROW_H) / 2 - DRUM_ROW_H, 0);
+    lv_obj_set_flex_flow(sp.st_ampm_col, LV_FLEX_FLOW_COLUMN);
+    sp.st_am_w = ampm_word(sp.st_ampm_col, "AM", false, settime_ampm_clicked);
+    sp.st_pm_w = ampm_word(sp.st_ampm_col, "PM", true, settime_ampm_clicked);
+
+    lv_obj_set_hidden(sp.settime, true);
 }
 
 /* A bordered, tappable time that opens the picker. */
@@ -548,6 +744,28 @@ static void city_row(lv_obj_t *pane, const char *label, const char *hint, bool e
     lv_obj_align(v, LV_ALIGN_RIGHT_MID, enabled ? -38 : 0, 0);
 }
 
+/* A grey explanation under a row. */
+static void note(lv_obj_t *pane, const char *s)
+{
+    lv_obj_t *l = text(pane, FONT_LABEL, COL_DIM, s);
+    lv_obj_set_width(l, PANE_W);
+    lv_obj_set_style_pad_ver(l, 8, 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    line_below(l);
+}
+
+/* The manual time, always shown; a tap opens the Set time screen. */
+static void set_time_row(lv_obj_t *pane, const char *value, bool enabled)
+{
+    lv_obj_t *r = row(pane, "Set time", true);
+    if (enabled) {
+        lv_obj_set_clickable(r, true);
+        lv_obj_add_event_cb(r, settime_open, LV_EVENT_CLICKED, NULL);
+        lv_obj_align(icon(r, ICON_CHEV, 24, COL_DIM), LV_ALIGN_RIGHT_MID, 0, 0);
+    }
+    lv_obj_align(text(r, FONT_TEXT, COL_DIM, value), LV_ALIGN_RIGHT_MID, enabled ? -38 : 0, 0);
+}
+
 static void page_time(lv_obj_t *pane)
 {
     static const char *const names[] = {"Auto", "24 h", "12 h"};
@@ -567,6 +785,23 @@ static void page_time(lv_obj_t *pane)
     bool manual = !sp.settings->v.loc_auto;
     city_row(pane, have ? label : nullptr, manual ? "Choose a city" : "Locating...", manual && sp.search);
     seg_row(pane, "Time format", "time.fmt", names, values, 3, true);
+
+    static const char *const clk_names[] = {"Network", "Manual"};
+    static const int32_t clk_values[] = {0, 1};
+    seg_row(pane, "Clock", "clk.manual", clk_names, clk_values, 2, true);
+    if (sp.settings->v.clock_manual) {
+        char when[40] = "Not set";
+        wall_time_t t;
+        if (sp.clock && manual_clock_get(sp.clock, &t)) {
+            char tm[24];
+            fmt_minutes(tm, sizeof tm, t.hour * 60 + t.minute);
+            snprintf(when, sizeof when, "%04d-%02d-%02d %s", t.year, t.month, t.day, tm);
+        }
+        set_time_row(pane, when, sp.clock != nullptr);
+        note(pane, "Runs on its own and is not corrected, so it can drift. Not kept when power is lost.");
+    } else {
+        note(pane, "Time from the internet, checked at start and every day.");
+    }
 }
 
 static void page_units(lv_obj_t *pane)
@@ -785,8 +1020,17 @@ lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings)
     sp.pane = box(sp.root, PANE_W, PANE_H);
     lv_obj_set_pos(sp.pane, PANE_X, LIST_Y);
     lv_obj_set_flex_flow(sp.pane, LV_FLEX_FLOW_COLUMN);
+    /* A category with more rows than fit (Time & place with a manual clock) scrolls with a swipe. */
+    lv_obj_set_scrollable(sp.pane, true);
+    lv_obj_set_scroll_dir(sp.pane, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(sp.pane, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_bg_color(sp.pane, COL_TEXT, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(sp.pane, LV_OPA_40, LV_PART_SCROLLBAR);
+    lv_obj_set_style_width(sp.pane, 5, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(sp.pane, 3, LV_PART_SCROLLBAR);
 
     build_picker();
+    build_settime();
     city_screen_build(sp.root, settings, city_visibility);
     wifi_screen_build(sp.root, nullptr, city_visibility);
     settings_subscribe(settings, on_setting, NULL);
@@ -802,6 +1046,22 @@ void settings_page_open_picker(const char *key)
         lv_label_set_text(sp.pick_title, key);
         picker_refresh();
         picker_show(true);
+    }
+}
+
+void settings_page_set_manual_clock(manual_clock_t *clock)
+{
+    sp.clock = clock;
+    if (sp.cat == CAT_TIME && sp.pane != nullptr) {
+        request_rebuild();
+    }
+}
+
+void settings_page_open_set_time(void)
+{
+    if (sp.clock) {
+        settings_page_select(CAT_TIME);
+        settime_open(NULL);
     }
 }
 
@@ -847,6 +1107,7 @@ void settings_page_open(void)
     wifi_screen_close();
     sp.pick_key = NULL;
     picker_show(false);
+    settime_show(false);
     settings_page_select(CAT_DISPLAY);
     lv_obj_scroll_to_y(sp.list, 0, LV_ANIM_OFF);
 }

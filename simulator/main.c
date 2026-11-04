@@ -9,6 +9,7 @@
 
 #include "clock_sim.h"
 #include "layout.h"
+#include "manual_clock.h"
 #include "mock_agent.h"
 #include "system/pclink.h"
 #include "hal_sim.h"
@@ -51,13 +52,32 @@ static uint32_t sim_now(void)
     return hal_sim_clock()->now_ms(hal_sim_clock()->ctx);
 }
 
+/* The time record: the PC's clock, or the manual clock (Settings > Time & place > Clock) when that is chosen.
+ * A manual clock that was never set publishes nothing, so the bar shows "--:--" until it is. */
+typedef struct {
+    store_t        *store;
+    settings_t     *settings;
+    manual_clock_t *manual;
+} time_src_t;
+
 static bool time_provider(void *user)
 {
-    time_t tt = time(nullptr);
-    struct tm *lt = localtime(&tt);
-    time_rec_t t = {.hour = (int8_t)lt->tm_hour, .minute = (int8_t)lt->tm_min, .weekday = (int8_t)lt->tm_wday,
-                    .month = (int8_t)(lt->tm_mon + 1), .day = (int8_t)lt->tm_mday};
-    return store_publish(user, STORE_TIME, &t, sizeof t, SRC_LIVE, sim_now());
+    time_src_t *src = user;
+    time_rec_t  t;
+    if (src->settings->v.clock_manual) {
+        wall_time_t w;
+        if (!manual_clock_get(src->manual, &w)) {
+            return true;
+        }
+        t = (time_rec_t){.hour = (int8_t)w.hour, .minute = (int8_t)w.minute, .weekday = (int8_t)w.weekday,
+                         .month = (int8_t)w.month, .day = (int8_t)w.day};
+    } else {
+        time_t     tt = time(nullptr);
+        struct tm *lt = localtime(&tt);
+        t = (time_rec_t){.hour = (int8_t)lt->tm_hour, .minute = (int8_t)lt->tm_min, .weekday = (int8_t)lt->tm_wday,
+                         .month = (int8_t)(lt->tm_mon + 1), .day = (int8_t)lt->tm_mday};
+    }
+    return store_publish(src->store, STORE_TIME, &t, sizeof t, SRC_LIVE, sim_now());
 }
 
 /* The PC link: the device code (pclink) talks to a mock agent through hal_pclink_t, as it will to the real one. */
@@ -425,7 +445,10 @@ int main(int argc, char **argv)
     const char *stocks_add_text = nullptr;
     bool show_popup = false, show_settings = false, swipe_test = false;
     int settings_cat = -1;
-    const char *settings_picker = nullptr, *settings_city = nullptr, *settings_wifi = nullptr;
+    const char *settings_picker = nullptr;
+    bool settings_set_time = false;
+    wall_time_t manual_start_body, *manual_start = nullptr;
+    const char *settings_city = nullptr, *settings_wifi = nullptr;
     bool wifi_off = false, wifi_other = false;
     swipe_test_t swipe = {.result = -1};
     tap_t taps[16];
@@ -444,6 +467,16 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--settings-picker") && i + 1 < argc) {
             show_settings = true;
             settings_picker = argv[++i];
+        } else if (!strcmp(argv[i], "--settings-set-time")) {   /* the Set time screen (needs --manual-time or Clock Manual) */
+            show_settings = true;
+            settings_set_time = true;
+        } else if (!strcmp(argv[i], "--manual-time") && i + 1 < argc) {   /* start the manual clock, "2026-11-04T14:07" */
+            wall_time_t w = {};
+            if (sscanf(argv[++i], "%d-%d-%dT%d:%d", &w.year, &w.month, &w.day, &w.hour, &w.minute) == 5 &&
+                manual_clock_valid(&w)) {
+                manual_start_body = w;
+                manual_start = &manual_start_body;
+            }
         } else if (!strcmp(argv[i], "--settings-city") && i + 1 < argc) {
             show_settings = true;
             settings_city = argv[++i];
@@ -564,7 +597,11 @@ int main(int argc, char **argv)
     pclink_init(&pc_link, &(pclink_cfg_t){.io = &mock_pc.io, .clock = hal_sim_clock(), .store = &store,
                                           .device_version = "sim", .verify = sim_pc_token});
     telemetry_init(&pc_link.cur);
-    int time_job = sched_add(&sched, &(sched_spec_t){.name = "time", .run = time_provider, .user = &store,
+    static manual_clock_t manual;
+    manual_clock_init(&manual, hal_sim_clock());
+    static time_src_t time_src;
+    time_src = (time_src_t){.store = &store, .settings = &settings, .manual = &manual};
+    int time_job = sched_add(&sched, &(sched_spec_t){.name = "time", .run = time_provider, .user = &time_src,
                                                      .period_ms = 1'000}, sim_now());
     int sys_job = sched_add(&sched, &(sched_spec_t){.name = "sys", .run = pclink_run, .user = &pc_link, .period_ms = 250},
                             sim_now());
@@ -641,6 +678,10 @@ int main(int argc, char **argv)
     static city_search_t city;
     city_search_init(&city, hal_sim_http(), hal_sim_worker_runner());   /* a thread, so typing and drawing go on while it waits */
     settings_page_set_search(&city);
+    settings_page_set_manual_clock(&manual);
+    if (manual_start) {
+        (void)manual_clock_set(&manual, manual_start);
+    }
     static wifi_t wifi;
     wifi_init(&wifi, hal_sim_wifi(hal_sim_clock(), !wifi_off), &kv.kv);
     (void)wifi_restore(&wifi);
@@ -667,6 +708,9 @@ int main(int argc, char **argv)
         }
         if (settings_picker) {
             settings_page_open_picker(settings_picker);
+        }
+        if (settings_set_time) {
+            settings_page_open_set_time();
         }
         if (settings_city) {
             settings_page_open_city(settings_city);

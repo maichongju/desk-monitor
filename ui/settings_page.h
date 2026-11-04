@@ -3,6 +3,7 @@
 #ifndef SETTINGS_PAGE_H
 #define SETTINGS_PAGE_H
 
+#include "manual_clock.h"
 #include "place/city_search.h"
 #include "lvgl.h"
 #include "settings.h"
@@ -27,6 +28,13 @@ void settings_page_set_search(city_search_t *search);
 /* Opens the city search with `typed` entered and its search started (screenshots and tests). Needs a search
  * from settings_page_set_search(). */
 void settings_page_open_city(const char *typed);
+
+/* Gives Time & place its manual clock (core/manual_clock.h). With it, Clock Manual shows a Set time row that opens the
+ * five-drum screen and starts the clock; without it (nullptr, the default) the row is greyed. `clock` must outlive the UI. */
+void settings_page_set_manual_clock(manual_clock_t *clock);
+
+/* Opens the Set time screen (screenshots and tests). Needs a clock from settings_page_set_manual_clock(). */
+void settings_page_open_set_time(void);
 
 /* Gives the Wi-Fi category its connection (core/wifi.h). Without it (nullptr, the default) the category stays empty.
  * The host calls wifi_poll() itself. `wifi` must outlive the UI. */
