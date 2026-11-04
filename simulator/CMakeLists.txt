@@ -39,18 +39,19 @@ enable_testing()
 add_subdirectory(${REPO_ROOT}/core core)
 add_subdirectory(${REPO_ROOT}/platform/sim platform_sim)
 
-# Fake telemetry feeds the System record until the PC link exists.
-add_library(sim_fake STATIC fake_telemetry.c)
-target_link_libraries(sim_fake PUBLIC telemetry)
+# The mock PC agent stands in for the Windows agent behind hal_pclink_t.
+add_library(sim_agent STATIC mock_agent.c)
+target_include_directories(sim_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(sim_agent PUBLIC dash_core)
 
 file(GLOB DASH_ASSET_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/ui/assets/*.c)
-add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/home_page.c ${REPO_ROOT}/ui/weather_page.c ${REPO_ROOT}/ui/stocks_page.c ${REPO_ROOT}/ui/stock_add_screen.c ${REPO_ROOT}/ui/settings_page.c ${REPO_ROOT}/ui/city_screen.c ${REPO_ROOT}/ui/wifi_page.c ${REPO_ROOT}/ui/wifi_screen.c ${REPO_ROOT}/ui/keyboard.c
+add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/home_page.c ${REPO_ROOT}/ui/weather_page.c ${REPO_ROOT}/ui/stocks_page.c ${REPO_ROOT}/ui/system_page.c ${REPO_ROOT}/ui/stock_add_screen.c ${REPO_ROOT}/ui/settings_page.c ${REPO_ROOT}/ui/city_screen.c ${REPO_ROOT}/ui/wifi_page.c ${REPO_ROOT}/ui/wifi_screen.c ${REPO_ROOT}/ui/keyboard.c
             ${REPO_ROOT}/ui/glyph.c ${DASH_ASSET_SOURCES})
 target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui ${REPO_ROOT}/ui/assets)
 target_link_libraries(dash_ui PUBLIC dash_core lvgl)
 
 add_executable(dash_sim main.c sim_panel.c weather_presets.c stocks_presets.c)
-target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_fake)
+target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_agent)
 target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
 
 if(WIN32)

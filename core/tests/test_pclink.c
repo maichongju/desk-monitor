@@ -1,0 +1,394 @@
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "pclink.h"
+
+#ifndef PROTOCOL_DIR
+#error "PROTOCOL_DIR must point at the protocol folder"
+#endif
+
+static char   file[4096];
+static size_t file_len;
+
+static void load(const char *name)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/samples/%s", PROTOCOL_DIR, name);
+    FILE *fp = fopen(path, "rb");
+    assert(fp != nullptr);
+    file_len = fread(file, 1, sizeof file - 1, fp);
+    file[file_len] = '\0';
+    fclose(fp);
+    assert(file_len > 0);
+}
+
+static bool near(float a, float b)
+{
+    return fabsf(a - b) < 0.001f;
+}
+
+/* ---- sample files ---- */
+
+static void test_samples(void)
+{
+    telemetry_t s = {};
+    int64_t     seq;
+
+    load("sys-full.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_SYS);
+    assert(pclink_parse_sys(file, file_len, &s, &seq));
+    assert(seq == 1042);
+    assert(near(s.cpu_usage.v, 57) && near(s.cpu_temp.v, 65) && near(s.cpu_clock.v, 4.8f));
+    assert(near(s.cpu_power.v, 88) && near(s.cpu_tdp.v, 125));
+    assert(near(s.gpu_usage.v, 92) && near(s.gpu_temp.v, 77) && near(s.gpu_clock.v, 2.4f));
+    assert(near(s.vram_used.v, 9.8f) && near(s.vram_total.v, 16));
+    assert(strcmp(s.gpu_name, "RTX 4080") == 0);
+    assert(near(s.ram_used.v, 14.3f) && near(s.ram_total.v, 32));
+    assert(near(s.net_rx.v, 15.0f) && near(s.net_tx.v, 2.3f) && near(s.ping_ms.v, 12));   /* bytes/s -> MB/s */
+    assert(strcmp(s.net_name, "Ethernet") == 0);
+    assert(s.disk_count == 2 && strcmp(s.disks[1].id, "D:") == 0 && near(s.disks[1].used_pct, 81));
+    assert(near(s.disks[0].total_gb, 953));
+    assert(near(s.disk_read.v, 120) && near(s.disk_write.v, 8));
+
+    /* Minimal: no sensor driver. Everything else is missing, never 0. */
+    load("sys-minimal.json");
+    assert(pclink_parse_sys(file, file_len, &s, &seq));
+    assert(seq == 7);
+    assert(near(s.cpu_usage.v, 12.5f) && !s.cpu_temp.valid && !s.cpu_clock.valid && !s.cpu_tdp.valid);
+    assert(!s.gpu_usage.valid && !s.vram_total.valid && s.gpu_name[0] == '\0');
+    assert(near(s.net_rx.v, 0.42f) && !s.ping_ms.valid && s.net_name[0] == '\0');
+    assert(s.disk_count == 1 && !s.disk_read.valid);
+
+    /* No GPU block: the GPU values stay missing, the rest is read. */
+    load("sys-no-gpu.json");
+    assert(pclink_parse_sys(file, file_len, &s, &seq));
+    assert(!s.gpu_usage.valid && !s.gpu_temp.valid && !s.vram_used.valid && s.gpu_name[0] == '\0');
+    assert(near(s.cpu_usage.v, 30) && strcmp(s.net_name, "Wi-Fi") == 0);
+
+    /* Bad values are dropped one by one. */
+    load("sys-bad-values.json");
+    assert(pclink_parse_sys(file, file_len, &s, &seq));
+    assert(near(s.cpu_usage.v, 40) && !s.cpu_temp.valid);
+    assert(!s.gpu_usage.valid && near(s.gpu_temp.v, 60));
+    assert(!s.ram_used.valid && !s.ram_total.valid);
+    assert(near(s.net_rx.v, 1.0f));
+    assert(s.disk_count == 1 && strcmp(s.disks[0].id, "C:") == 0);
+
+    /* Handshake samples. */
+    pclink_hello_t h;
+    load("hello.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_HELLO);
+    assert(pclink_parse_hello(file, file_len, &h));
+    assert(h.proto == 1 && strcmp(h.pc, "DESKTOP") == 0 && strcmp(h.agent, "0.1.0") == 0);
+    pclink_welcome_t w;
+    load("welcome.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_WELCOME);
+    assert(pclink_parse_welcome(file, file_len, &w));
+    assert(w.proto == 1 && w.interval_ms == 1000 && strcmp(w.device, "0.1.0") == 0);
+}
+
+/* ---- parsing rules ---- */
+
+static void test_parse_rules(void)
+{
+    telemetry_t s = {};
+    int64_t     seq;
+    s.received = true;
+    s.last_update_ms = 777;
+    s.hist.count = 5;
+
+    /* A new sample replaces every value; the bookkeeping stays. */
+    const char *a = "{\"t\":\"sys\",\"cpu\":{\"load\":10,\"temp\":50}}";
+    assert(pclink_parse_sys(a, strlen(a), &s, &seq));
+    assert(seq == -1 && s.cpu_temp.valid);
+    const char *b = "{\"t\":\"sys\",\"seq\":3,\"cpu\":{\"load\":20}}";
+    assert(pclink_parse_sys(b, strlen(b), &s, &seq));
+    assert(seq == 3 && near(s.cpu_usage.v, 20) && !s.cpu_temp.valid);
+    assert(s.received && s.last_update_ms == 777 && s.hist.count == 5);
+
+    /* A genuine 0 is a value; a string, null and a wrong type are missing. */
+    const char *c = "{\"t\":\"sys\",\"cpu\":{\"load\":0,\"temp\":\"50\"},\"gpu\":{\"load\":null},\"ram\":5}";
+    assert(pclink_parse_sys(c, strlen(c), &s, &seq));
+    assert(s.cpu_usage.valid && s.cpu_usage.v == 0.0f && !s.cpu_temp.valid && !s.gpu_usage.valid);
+    assert(!s.ram_used.valid);
+
+    /* Open lower bounds: a total or TDP of 0 is not a value. */
+    const char *d = "{\"t\":\"sys\",\"cpu\":{\"tdp_w\":0},\"ram\":{\"used_gb\":0,\"total_gb\":0}}";
+    assert(pclink_parse_sys(d, strlen(d), &s, &seq));
+    assert(!s.cpu_tdp.valid && s.ram_used.valid && !s.ram_total.valid);
+
+    /* VRAM above its total drops both. */
+    const char *e = "{\"t\":\"sys\",\"gpu\":{\"vram_used_gb\":20,\"vram_total_gb\":16}}";
+    assert(pclink_parse_sys(e, strlen(e), &s, &seq));
+    assert(!s.vram_used.valid && !s.vram_total.valid);
+
+    /* More than eight drives: the first eight. An entry without a field is skipped. */
+    char big[1024] = "{\"t\":\"sys\",\"disks\":[{\"id\":\"X:\",\"used_pct\":1}";
+    for (int i = 0; i < 10; i++) {
+        size_t n = strlen(big);
+        snprintf(big + n, sizeof big - n, ",{\"id\":\"%c:\",\"used_pct\":%d,\"total_gb\":100}", 'A' + i, i);
+    }
+    strcat(big, "]}");
+    assert(pclink_parse_sys(big, strlen(big), &s, &seq));
+    assert(s.disk_count == TELEMETRY_DISKS_MAX && strcmp(s.disks[0].id, "A:") == 0);
+
+    /* Unknown fields and a long name are harmless. */
+    const char *f = "{\"t\":\"sys\",\"future\":[1,2],\"gpu\":{\"name\":\"0123456789012345678901234567890123456789\"}}";
+    assert(pclink_parse_sys(f, strlen(f), &s, &seq));
+    assert(strlen(s.gpu_name) == TELEMETRY_NAME_MAX - 1);
+
+    /* Unusable as a whole: nothing is touched. */
+    telemetry_t before = s;
+    const char *bad[] = {"", "[]", "5", "{\"t\":\"hello\"}", "{\"cpu\":{}}", "{\"t\":1}", "not json"};
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        assert(!pclink_parse_sys(bad[i], strlen(bad[i]), &s, &seq));
+        assert(memcmp(&s, &before, sizeof s) == 0);
+    }
+
+    /* Message types. */
+    assert(pclink_msg_type("{\"t\":\"ping\"}", 12) == PCLINK_MSG_PING);
+    assert(pclink_msg_type("{\"t\":\"settings\"}", 16) == PCLINK_MSG_UNKNOWN);
+    assert(pclink_msg_type("junk", 4) == PCLINK_MSG_UNKNOWN);
+}
+
+static void test_builders(void)
+{
+    char buf[256];
+    pclink_hello_t h = {.proto = 1};
+    snprintf(h.agent, sizeof h.agent, "0.1");
+    snprintf(h.pc, sizeof h.pc, "MY \"PC\"");
+    snprintf(h.token, sizeof h.token, "tok\\en");
+    size_t n = pclink_build_hello(buf, sizeof buf, &h);
+    assert(n > 0 && n == strlen(buf));
+    pclink_hello_t back;
+    assert(pclink_parse_hello(buf, n, &back));
+    assert(strcmp(back.token, "tok\\en") == 0);   /* the reader keeps the letter after a backslash */
+    assert(pclink_build_hello(buf, 10, &h) == 0);
+
+    pclink_welcome_t w = {.proto = 1, .interval_ms = 0};
+    snprintf(w.device, sizeof w.device, "1.2.3");
+    n = pclink_build_welcome(buf, sizeof buf, &w);
+    pclink_welcome_t wb;
+    assert(n > 0 && pclink_parse_welcome(buf, n, &wb) && wb.interval_ms == 0 && strcmp(wb.device, "1.2.3") == 0);
+
+    n = pclink_build_error(buf, sizeof buf, "auth", "wrong token");
+    assert(pclink_msg_type(buf, n) == PCLINK_MSG_ERROR);
+    n = pclink_build_ping(buf, sizeof buf);
+    assert(pclink_msg_type(buf, n) == PCLINK_MSG_PING);
+    n = pclink_build_pong(buf, sizeof buf);
+    assert(pclink_msg_type(buf, n) == PCLINK_MSG_PONG);
+}
+
+/* ---- history ---- */
+
+static void test_history(void)
+{
+    sys_history_t h = {};
+    telemetry_t   s = {};
+    float         v;
+    assert(!sys_history_get(&h, SYS_SERIES_CPU, 0, &v));
+
+    for (int i = 0; i < 70; i++) {
+        opt_f32_set(&s.cpu_usage, (float)i);
+        if (i == 65) {
+            opt_f32_clear(&s.gpu_usage);
+        } else {
+            opt_f32_set(&s.gpu_usage, 50);
+        }
+        sys_history_push(&h, &s);
+    }
+    assert(h.count == SYS_HISTORY_LEN);
+    assert(sys_history_get(&h, SYS_SERIES_CPU, 0, &v) && near(v, 10));    /* oldest held */
+    assert(sys_history_get(&h, SYS_SERIES_CPU, 59, &v) && near(v, 69));   /* newest */
+    assert(!sys_history_get(&h, SYS_SERIES_CPU, 60, &v));
+    assert(!sys_history_get(&h, SYS_SERIES_GPU, 55, &v));                  /* the gap */
+    assert(sys_history_get(&h, SYS_SERIES_GPU, 54, &v));
+    assert(!sys_history_get(&h, SYS_SERIES_DOWN, 59, &v));                 /* never valid */
+}
+
+/* ---- the session, against a scripted transport ---- */
+
+#define QMAX 16
+
+typedef struct {
+    bool connected, closed;
+    char in[QMAX][PCLINK_MAX_MSG + 8];
+    size_t in_len[QMAX];
+    int  in_head, in_tail;
+    char out[QMAX][256];
+    int  out_n;
+    uint32_t now;
+} fake_t;
+
+static bool f_connected(void *c) { return ((fake_t *)c)->connected; }
+
+static size_t f_recv(void *c, char *buf, size_t cap)
+{
+    fake_t *f = c;
+    if (f->in_head == f->in_tail) {
+        return 0;
+    }
+    size_t n = f->in_len[f->in_head];
+    if (n > cap) {
+        n = cap;
+    }
+    memcpy(buf, f->in[f->in_head], n);
+    f->in_head = (f->in_head + 1) % QMAX;
+    return n;
+}
+
+static bool f_send(void *c, const char *m, size_t len)
+{
+    fake_t *f = c;
+    if (!f->connected || f->out_n >= QMAX) {
+        return false;
+    }
+    snprintf(f->out[f->out_n++], sizeof f->out[0], "%.*s", (int)len, m);
+    return true;
+}
+
+static void f_close(void *c)
+{
+    fake_t *f = c;
+    f->closed = true;
+    f->connected = false;
+}
+
+static uint32_t f_now(void *c) { return ((fake_t *)c)->now; }
+
+static void push(fake_t *f, const char *msg)
+{
+    size_t n = strlen(msg);
+    memcpy(f->in[f->in_tail], msg, n);
+    f->in_len[f->in_tail] = n;
+    f->in_tail = (f->in_tail + 1) % QMAX;
+}
+
+static bool only_good(void *user, const char *token) { (void)user; return strcmp(token, "good") == 0; }
+
+static void setup(fake_t *f, hal_pclink_t *io, hal_clock_t *clk, store_t *st, telemetry_t *body, pclink_t *l,
+                  pclink_verify_fn_t verify)
+{
+    *f = (fake_t){.connected = true};
+    *io = (hal_pclink_t){.ctx = f, .connected = f_connected, .recv = f_recv, .send = f_send, .close = f_close};
+    *clk = (hal_clock_t){.ctx = f, .now_ms = f_now};
+    store_init(st, nullptr);
+    assert(store_bind(st, STORE_SYS, body, sizeof *body, TELEMETRY_STALE_AFTER_MS));
+    pclink_init(l, &(pclink_cfg_t){.io = io, .clock = clk, .store = st, .device_version = "9.9", .verify = verify});
+}
+
+static void test_session(void)
+{
+    static fake_t f;
+    static hal_pclink_t io;
+    static hal_clock_t clk;
+    static store_t st;
+    static telemetry_t body, got;
+    static pclink_t l;
+    store_info_t info;
+
+    /* Handshake, then samples reach the store. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    f.now = 1000;
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"agent\":\"a\",\"pc\":\"BOX\",\"token\":\"good\"}");
+    push(&f, "{\"t\":\"sys\",\"seq\":1,\"cpu\":{\"load\":33},\"net\":{\"down_bytes_s\":2000000}}");
+    assert(pclink_run(&l));
+    assert(l.linked && strcmp(l.pc_name, "BOX") == 0);
+    assert(f.out_n == 1 && pclink_msg_type(f.out[0], strlen(f.out[0])) == PCLINK_MSG_WELCOME);
+    pclink_welcome_t w;
+    assert(pclink_parse_welcome(f.out[0], strlen(f.out[0]), &w) && w.interval_ms == 1000 && strcmp(w.device, "9.9") == 0);
+    assert(store_read(&st, STORE_SYS, &got, sizeof got, 1000, &info));
+    assert(info.src == SRC_LIVE && info.freshness == REC_FRESH);
+    assert(near(got.cpu_usage.v, 33) && near(got.net_rx.v, 2.0f) && got.received && got.last_update_ms == 1000);
+    assert(got.hist.count == 1);
+
+    /* Samples before hello are not trusted; a second sample builds history and counts a lost one. */
+    f.now = 2000;
+    push(&f, "{\"t\":\"sys\",\"seq\":3,\"cpu\":{\"load\":44}}");
+    assert(pclink_run(&l));
+    assert(l.samples == 2 && l.lost_samples == 1);
+    assert(store_read(&st, STORE_SYS, &got, sizeof got, 2000, &info) && got.hist.count == 2);
+    float v;
+    assert(sys_history_get(&got.hist, SYS_SERIES_CPU, 0, &v) && near(v, 33));
+    assert(sys_history_get(&got.hist, SYS_SERIES_CPU, 1, &v) && near(v, 44));
+    assert(!got.net_rx.valid);   /* the second sample had none */
+
+    /* A new interval is sent to the agent. */
+    f.out_n = 0;
+    pclink_set_interval(&l, 0);
+    assert(pclink_run(&l));
+    assert(f.out_n == 1 && pclink_parse_welcome(f.out[0], strlen(f.out[0]), &w) && w.interval_ms == 0);
+
+    /* Ping is answered. */
+    f.out_n = 0;
+    push(&f, "{\"t\":\"ping\"}");
+    assert(pclink_run(&l));
+    assert(f.out_n == 1 && pclink_msg_type(f.out[0], strlen(f.out[0])) == PCLINK_MSG_PONG);
+
+    /* Silence: a ping after 10 s, the link closed after 15 s. The record just goes stale on its own. */
+    f.out_n = 0;
+    f.now = 2000 + 10'500;
+    assert(pclink_run(&l));
+    assert(f.out_n == 1 && pclink_msg_type(f.out[0], strlen(f.out[0])) == PCLINK_MSG_PING && !f.closed);
+    f.now = 2000 + 15'500;
+    assert(pclink_run(&l));
+    assert(f.closed && !l.linked);
+    assert(store_read(&st, STORE_SYS, &got, sizeof got, f.now, &info) && info.freshness != REC_FRESH);
+
+    /* Reconnect: a new session needs a new hello, and the history carries on. */
+    f.connected = true;
+    f.closed = false;
+    f.now = 30'000;
+    push(&f, "{\"t\":\"sys\",\"cpu\":{\"load\":1}}");
+    assert(pclink_run(&l));
+    assert(!l.linked && l.bad_messages > 0);
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"token\":\"good\"}");
+    push(&f, "{\"t\":\"sys\",\"seq\":0,\"cpu\":{\"load\":55}}");
+    assert(pclink_run(&l));
+    assert(l.linked && l.cur.hist.count == 3 && l.lost_samples == 1);
+
+    /* Wrong token: an error, then the link is closed. Nothing is published. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"token\":\"bad\"}");
+    push(&f, "{\"t\":\"sys\",\"cpu\":{\"load\":9}}");
+    assert(pclink_run(&l));
+    assert(f.closed && !l.linked && f.out_n == 1);
+    assert(strstr(f.out[0], "\"auth\"") != nullptr);
+    assert(!store_read(&st, STORE_SYS, &got, sizeof got, 0, &info) && info.src == SRC_NONE);
+
+    /* Wrong version, then the older one is accepted. */
+    setup(&f, &io, &clk, &st, &body, &l, nullptr);
+    push(&f, "{\"t\":\"hello\",\"proto\":7,\"token\":\"x\"}");
+    assert(pclink_run(&l));
+    assert(f.closed && strstr(f.out[0], "\"proto\"") != nullptr);
+    setup(&f, &io, &clk, &st, &body, &l, nullptr);
+    push(&f, "{\"t\":\"hello\",\"proto\":0,\"token\":\"x\"}");
+    assert(pclink_run(&l));
+    assert(l.linked);
+
+    /* A message over the limit closes the link. */
+    setup(&f, &io, &clk, &st, &body, &l, nullptr);
+    f.in_len[0] = PCLINK_MAX_MSG + 1;
+    memset(f.in[0], 'x', PCLINK_MAX_MSG + 1);
+    f.in_tail = 1;
+    assert(pclink_run(&l));
+    assert(f.closed);
+
+    /* Nobody connected: nothing happens, and the job still reports success. */
+    setup(&f, &io, &clk, &st, &body, &l, nullptr);
+    f.connected = false;
+    assert(pclink_run(&l) && !l.linked && f.out_n == 0);
+}
+
+int main(void)
+{
+    test_samples();
+    test_parse_rules();
+    test_builders();
+    test_history();
+    test_session();
+    puts("test_pclink: ok");
+    return 0;
+}

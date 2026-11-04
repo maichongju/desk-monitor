@@ -19,15 +19,6 @@ const lv_image_dsc_t icon_pin_24 = {
     .data = icon_pin_24_map,
 };
 
-alignas(4) static const uint8_t icon_pin_26_map[] = {
-#embed "icon_pin_26.bin"
-};
-const lv_image_dsc_t icon_pin_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_pin_26_map,
-};
-
 alignas(4) static const uint8_t icon_temp_20_map[] = {
 #embed "icon_temp_20.bin"
 };
@@ -44,15 +35,6 @@ const lv_image_dsc_t icon_temp_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_temp_24_map,
-};
-
-alignas(4) static const uint8_t icon_temp_26_map[] = {
-#embed "icon_temp_26.bin"
-};
-const lv_image_dsc_t icon_temp_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_temp_26_map,
 };
 
 alignas(4) static const uint8_t icon_aup_20_map[] = {
@@ -73,15 +55,6 @@ const lv_image_dsc_t icon_aup_24 = {
     .data = icon_aup_24_map,
 };
 
-alignas(4) static const uint8_t icon_aup_26_map[] = {
-#embed "icon_aup_26.bin"
-};
-const lv_image_dsc_t icon_aup_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_aup_26_map,
-};
-
 alignas(4) static const uint8_t icon_adn_20_map[] = {
 #embed "icon_adn_20.bin"
 };
@@ -98,15 +71,6 @@ const lv_image_dsc_t icon_adn_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_adn_24_map,
-};
-
-alignas(4) static const uint8_t icon_adn_26_map[] = {
-#embed "icon_adn_26.bin"
-};
-const lv_image_dsc_t icon_adn_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_adn_26_map,
 };
 
 alignas(4) static const uint8_t icon_sunrise_20_map[] = {
@@ -127,15 +91,6 @@ const lv_image_dsc_t icon_sunrise_24 = {
     .data = icon_sunrise_24_map,
 };
 
-alignas(4) static const uint8_t icon_sunrise_26_map[] = {
-#embed "icon_sunrise_26.bin"
-};
-const lv_image_dsc_t icon_sunrise_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_sunrise_26_map,
-};
-
 alignas(4) static const uint8_t icon_sunset_20_map[] = {
 #embed "icon_sunset_20.bin"
 };
@@ -152,15 +107,6 @@ const lv_image_dsc_t icon_sunset_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_sunset_24_map,
-};
-
-alignas(4) static const uint8_t icon_sunset_26_map[] = {
-#embed "icon_sunset_26.bin"
-};
-const lv_image_dsc_t icon_sunset_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_sunset_26_map,
 };
 
 alignas(4) static const uint8_t icon_moonrise_20_map[] = {
@@ -181,15 +127,6 @@ const lv_image_dsc_t icon_moonrise_24 = {
     .data = icon_moonrise_24_map,
 };
 
-alignas(4) static const uint8_t icon_moonrise_26_map[] = {
-#embed "icon_moonrise_26.bin"
-};
-const lv_image_dsc_t icon_moonrise_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_moonrise_26_map,
-};
-
 alignas(4) static const uint8_t icon_moonset_20_map[] = {
 #embed "icon_moonset_20.bin"
 };
@@ -206,15 +143,6 @@ const lv_image_dsc_t icon_moonset_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_moonset_24_map,
-};
-
-alignas(4) static const uint8_t icon_moonset_26_map[] = {
-#embed "icon_moonset_26.bin"
-};
-const lv_image_dsc_t icon_moonset_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_moonset_26_map,
 };
 
 alignas(4) static const uint8_t icon_drop_20_map[] = {
@@ -235,15 +163,6 @@ const lv_image_dsc_t icon_drop_24 = {
     .data = icon_drop_24_map,
 };
 
-alignas(4) static const uint8_t icon_drop_26_map[] = {
-#embed "icon_drop_26.bin"
-};
-const lv_image_dsc_t icon_drop_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_drop_26_map,
-};
-
 alignas(4) static const uint8_t icon_sunuv_20_map[] = {
 #embed "icon_sunuv_20.bin"
 };
@@ -260,15 +179,6 @@ const lv_image_dsc_t icon_sunuv_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_sunuv_24_map,
-};
-
-alignas(4) static const uint8_t icon_sunuv_26_map[] = {
-#embed "icon_sunuv_26.bin"
-};
-const lv_image_dsc_t icon_sunuv_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_sunuv_26_map,
 };
 
 alignas(4) static const uint8_t icon_wind_20_map[] = {
@@ -289,15 +199,6 @@ const lv_image_dsc_t icon_wind_24 = {
     .data = icon_wind_24_map,
 };
 
-alignas(4) static const uint8_t icon_wind_26_map[] = {
-#embed "icon_wind_26.bin"
-};
-const lv_image_dsc_t icon_wind_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_wind_26_map,
-};
-
 alignas(4) static const uint8_t icon_clock_20_map[] = {
 #embed "icon_clock_20.bin"
 };
@@ -314,15 +215,6 @@ const lv_image_dsc_t icon_clock_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_clock_24_map,
-};
-
-alignas(4) static const uint8_t icon_clock_26_map[] = {
-#embed "icon_clock_26.bin"
-};
-const lv_image_dsc_t icon_clock_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_clock_26_map,
 };
 
 alignas(4) static const uint8_t icon_check_20_map[] = {
@@ -343,15 +235,6 @@ const lv_image_dsc_t icon_check_24 = {
     .data = icon_check_24_map,
 };
 
-alignas(4) static const uint8_t icon_check_26_map[] = {
-#embed "icon_check_26.bin"
-};
-const lv_image_dsc_t icon_check_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_check_26_map,
-};
-
 alignas(4) static const uint8_t icon_close_20_map[] = {
 #embed "icon_close_20.bin"
 };
@@ -368,15 +251,6 @@ const lv_image_dsc_t icon_close_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_close_24_map,
-};
-
-alignas(4) static const uint8_t icon_close_26_map[] = {
-#embed "icon_close_26.bin"
-};
-const lv_image_dsc_t icon_close_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_close_26_map,
 };
 
 alignas(4) static const uint8_t icon_wifi_20_map[] = {
@@ -397,15 +271,6 @@ const lv_image_dsc_t icon_wifi_24 = {
     .data = icon_wifi_24_map,
 };
 
-alignas(4) static const uint8_t icon_wifi_26_map[] = {
-#embed "icon_wifi_26.bin"
-};
-const lv_image_dsc_t icon_wifi_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_wifi_26_map,
-};
-
 alignas(4) static const uint8_t icon_home_20_map[] = {
 #embed "icon_home_20.bin"
 };
@@ -422,15 +287,6 @@ const lv_image_dsc_t icon_home_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_home_24_map,
-};
-
-alignas(4) static const uint8_t icon_home_26_map[] = {
-#embed "icon_home_26.bin"
-};
-const lv_image_dsc_t icon_home_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_home_26_map,
 };
 
 alignas(4) static const uint8_t icon_trend_20_map[] = {
@@ -451,15 +307,6 @@ const lv_image_dsc_t icon_trend_24 = {
     .data = icon_trend_24_map,
 };
 
-alignas(4) static const uint8_t icon_trend_26_map[] = {
-#embed "icon_trend_26.bin"
-};
-const lv_image_dsc_t icon_trend_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_trend_26_map,
-};
-
 alignas(4) static const uint8_t icon_pages_20_map[] = {
 #embed "icon_pages_20.bin"
 };
@@ -476,15 +323,6 @@ const lv_image_dsc_t icon_pages_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_pages_24_map,
-};
-
-alignas(4) static const uint8_t icon_pages_26_map[] = {
-#embed "icon_pages_26.bin"
-};
-const lv_image_dsc_t icon_pages_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_pages_26_map,
 };
 
 alignas(4) static const uint8_t icon_sd_20_map[] = {
@@ -505,15 +343,6 @@ const lv_image_dsc_t icon_sd_24 = {
     .data = icon_sd_24_map,
 };
 
-alignas(4) static const uint8_t icon_sd_26_map[] = {
-#embed "icon_sd_26.bin"
-};
-const lv_image_dsc_t icon_sd_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_sd_26_map,
-};
-
 alignas(4) static const uint8_t icon_info_20_map[] = {
 #embed "icon_info_20.bin"
 };
@@ -530,15 +359,6 @@ const lv_image_dsc_t icon_info_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_info_24_map,
-};
-
-alignas(4) static const uint8_t icon_info_26_map[] = {
-#embed "icon_info_26.bin"
-};
-const lv_image_dsc_t icon_info_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_info_26_map,
 };
 
 alignas(4) static const uint8_t icon_back_20_map[] = {
@@ -559,15 +379,6 @@ const lv_image_dsc_t icon_back_24 = {
     .data = icon_back_24_map,
 };
 
-alignas(4) static const uint8_t icon_back_26_map[] = {
-#embed "icon_back_26.bin"
-};
-const lv_image_dsc_t icon_back_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_back_26_map,
-};
-
 alignas(4) static const uint8_t icon_chev_20_map[] = {
 #embed "icon_chev_20.bin"
 };
@@ -584,15 +395,6 @@ const lv_image_dsc_t icon_chev_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_chev_24_map,
-};
-
-alignas(4) static const uint8_t icon_chev_26_map[] = {
-#embed "icon_chev_26.bin"
-};
-const lv_image_dsc_t icon_chev_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_chev_26_map,
 };
 
 alignas(4) static const uint8_t icon_bksp_20_map[] = {
@@ -613,15 +415,6 @@ const lv_image_dsc_t icon_bksp_24 = {
     .data = icon_bksp_24_map,
 };
 
-alignas(4) static const uint8_t icon_bksp_26_map[] = {
-#embed "icon_bksp_26.bin"
-};
-const lv_image_dsc_t icon_bksp_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_bksp_26_map,
-};
-
 alignas(4) static const uint8_t icon_shift_20_map[] = {
 #embed "icon_shift_20.bin"
 };
@@ -638,15 +431,6 @@ const lv_image_dsc_t icon_shift_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_shift_24_map,
-};
-
-alignas(4) static const uint8_t icon_shift_26_map[] = {
-#embed "icon_shift_26.bin"
-};
-const lv_image_dsc_t icon_shift_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_shift_26_map,
 };
 
 alignas(4) static const uint8_t icon_gear_20_map[] = {
@@ -667,15 +451,6 @@ const lv_image_dsc_t icon_gear_24 = {
     .data = icon_gear_24_map,
 };
 
-alignas(4) static const uint8_t icon_gear_26_map[] = {
-#embed "icon_gear_26.bin"
-};
-const lv_image_dsc_t icon_gear_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_gear_26_map,
-};
-
 alignas(4) static const uint8_t icon_plus_20_map[] = {
 #embed "icon_plus_20.bin"
 };
@@ -692,15 +467,6 @@ const lv_image_dsc_t icon_plus_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_plus_24_map,
-};
-
-alignas(4) static const uint8_t icon_plus_26_map[] = {
-#embed "icon_plus_26.bin"
-};
-const lv_image_dsc_t icon_plus_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_plus_26_map,
 };
 
 alignas(4) static const uint8_t icon_reload_20_map[] = {
@@ -721,15 +487,6 @@ const lv_image_dsc_t icon_reload_24 = {
     .data = icon_reload_24_map,
 };
 
-alignas(4) static const uint8_t icon_reload_26_map[] = {
-#embed "icon_reload_26.bin"
-};
-const lv_image_dsc_t icon_reload_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_reload_26_map,
-};
-
 alignas(4) static const uint8_t icon_lock_20_map[] = {
 #embed "icon_lock_20.bin"
 };
@@ -746,15 +503,6 @@ const lv_image_dsc_t icon_lock_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_lock_24_map,
-};
-
-alignas(4) static const uint8_t icon_lock_26_map[] = {
-#embed "icon_lock_26.bin"
-};
-const lv_image_dsc_t icon_lock_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_lock_26_map,
 };
 
 alignas(4) static const uint8_t icon_eye_20_map[] = {
@@ -775,15 +523,6 @@ const lv_image_dsc_t icon_eye_24 = {
     .data = icon_eye_24_map,
 };
 
-alignas(4) static const uint8_t icon_eye_26_map[] = {
-#embed "icon_eye_26.bin"
-};
-const lv_image_dsc_t icon_eye_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_eye_26_map,
-};
-
 alignas(4) static const uint8_t icon_cpu_20_map[] = {
 #embed "icon_cpu_20.bin"
 };
@@ -800,15 +539,6 @@ const lv_image_dsc_t icon_cpu_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_cpu_24_map,
-};
-
-alignas(4) static const uint8_t icon_cpu_26_map[] = {
-#embed "icon_cpu_26.bin"
-};
-const lv_image_dsc_t icon_cpu_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_cpu_26_map,
 };
 
 alignas(4) static const uint8_t icon_gpu_20_map[] = {
@@ -829,15 +559,6 @@ const lv_image_dsc_t icon_gpu_24 = {
     .data = icon_gpu_24_map,
 };
 
-alignas(4) static const uint8_t icon_gpu_26_map[] = {
-#embed "icon_gpu_26.bin"
-};
-const lv_image_dsc_t icon_gpu_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_gpu_26_map,
-};
-
 alignas(4) static const uint8_t icon_down_20_map[] = {
 #embed "icon_down_20.bin"
 };
@@ -854,15 +575,6 @@ const lv_image_dsc_t icon_down_24 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
     .data_size = 576,
     .data = icon_down_24_map,
-};
-
-alignas(4) static const uint8_t icon_down_26_map[] = {
-#embed "icon_down_26.bin"
-};
-const lv_image_dsc_t icon_down_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_down_26_map,
 };
 
 alignas(4) static const uint8_t icon_upl_20_map[] = {
@@ -883,15 +595,6 @@ const lv_image_dsc_t icon_upl_24 = {
     .data = icon_upl_24_map,
 };
 
-alignas(4) static const uint8_t icon_upl_26_map[] = {
-#embed "icon_upl_26.bin"
-};
-const lv_image_dsc_t icon_upl_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_upl_26_map,
-};
-
 alignas(4) static const uint8_t icon_eyex_20_map[] = {
 #embed "icon_eyex_20.bin"
 };
@@ -910,13 +613,157 @@ const lv_image_dsc_t icon_eyex_24 = {
     .data = icon_eyex_24_map,
 };
 
-alignas(4) static const uint8_t icon_eyex_26_map[] = {
-#embed "icon_eyex_26.bin"
+alignas(4) static const uint8_t icon_mem_20_map[] = {
+#embed "icon_mem_20.bin"
 };
-const lv_image_dsc_t icon_eyex_26 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 26, .h = 26, .stride = 26},
-    .data_size = 676,
-    .data = icon_eyex_26_map,
+const lv_image_dsc_t icon_mem_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_mem_20_map,
+};
+
+alignas(4) static const uint8_t icon_mem_24_map[] = {
+#embed "icon_mem_24.bin"
+};
+const lv_image_dsc_t icon_mem_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_mem_24_map,
+};
+
+alignas(4) static const uint8_t icon_vram_20_map[] = {
+#embed "icon_vram_20.bin"
+};
+const lv_image_dsc_t icon_vram_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_vram_20_map,
+};
+
+alignas(4) static const uint8_t icon_vram_24_map[] = {
+#embed "icon_vram_24.bin"
+};
+const lv_image_dsc_t icon_vram_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_vram_24_map,
+};
+
+alignas(4) static const uint8_t icon_disk_20_map[] = {
+#embed "icon_disk_20.bin"
+};
+const lv_image_dsc_t icon_disk_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_disk_20_map,
+};
+
+alignas(4) static const uint8_t icon_disk_24_map[] = {
+#embed "icon_disk_24.bin"
+};
+const lv_image_dsc_t icon_disk_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_disk_24_map,
+};
+
+alignas(4) static const uint8_t icon_power_20_map[] = {
+#embed "icon_power_20.bin"
+};
+const lv_image_dsc_t icon_power_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_power_20_map,
+};
+
+alignas(4) static const uint8_t icon_power_24_map[] = {
+#embed "icon_power_24.bin"
+};
+const lv_image_dsc_t icon_power_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_power_24_map,
+};
+
+alignas(4) static const uint8_t icon_ping_20_map[] = {
+#embed "icon_ping_20.bin"
+};
+const lv_image_dsc_t icon_ping_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_ping_20_map,
+};
+
+alignas(4) static const uint8_t icon_ping_24_map[] = {
+#embed "icon_ping_24.bin"
+};
+const lv_image_dsc_t icon_ping_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_ping_24_map,
+};
+
+alignas(4) static const uint8_t icon_speed_20_map[] = {
+#embed "icon_speed_20.bin"
+};
+const lv_image_dsc_t icon_speed_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_speed_20_map,
+};
+
+alignas(4) static const uint8_t icon_speed_24_map[] = {
+#embed "icon_speed_24.bin"
+};
+const lv_image_dsc_t icon_speed_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_speed_24_map,
+};
+
+alignas(4) static const uint8_t icon_net_20_map[] = {
+#embed "icon_net_20.bin"
+};
+const lv_image_dsc_t icon_net_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_net_20_map,
+};
+
+alignas(4) static const uint8_t icon_net_24_map[] = {
+#embed "icon_net_24.bin"
+};
+const lv_image_dsc_t icon_net_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_net_24_map,
+};
+
+alignas(4) static const uint8_t icon_pc_20_map[] = {
+#embed "icon_pc_20.bin"
+};
+const lv_image_dsc_t icon_pc_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_pc_20_map,
+};
+
+alignas(4) static const uint8_t icon_pc_24_map[] = {
+#embed "icon_pc_24.bin"
+};
+const lv_image_dsc_t icon_pc_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_pc_24_map,
+};
+
+alignas(4) static const uint8_t icon_pc_64_map[] = {
+#embed "icon_pc_64.bin"
+};
+const lv_image_dsc_t icon_pc_64 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 64, .h = 64, .stride = 64},
+    .data_size = 4096,
+    .data = icon_pc_64_map,
 };
 
 alignas(4) static const uint8_t glyph_clear_day_0_map[] = {

@@ -3,10 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "mock_agent.h"
 #include "weather_presets.h"
 
 constexpr int PANEL_W = 460;
-constexpr int PANEL_H = 452;
+constexpr int PANEL_H = 580;
 
 static const lv_color_t COL_BG = LV_COLOR_MAKE(0x1B, 0x1F, 0x27);
 static const lv_color_t COL_TEXT = LV_COLOR_MAKE(0xE6, 0xEA, 0xF0);
@@ -17,7 +18,7 @@ static const lv_color_t COL_ACCENT = LV_COLOR_MAKE(0x4F, 0xC3, 0xF7);
 static struct {
     sim_ctl_t *ctl;
     lv_obj_t  *live, *mock;
-    lv_obj_t  *place, *preset, *offline;
+    lv_obj_t  *place, *preset, *offline, *pc;
     lv_obj_t  *place_row, *preset_row;
 } pn;
 
@@ -29,6 +30,7 @@ static void refresh(void)
     lv_obj_set_state(pn.mock, LV_STATE_CHECKED, c->mock);
     lv_dropdown_set_selected(pn.place, (uint32_t)c->place);
     lv_dropdown_set_selected(pn.preset, (uint32_t)c->preset);
+    lv_dropdown_set_selected(pn.pc, (uint32_t)c->pc_mode);
     lv_obj_set_state(pn.offline, LV_STATE_CHECKED, c->offline);
     lv_obj_set_state(pn.place, LV_STATE_DISABLED, c->mock);
     lv_obj_set_state(pn.offline, LV_STATE_DISABLED, c->mock);
@@ -54,6 +56,12 @@ static void on_preset(lv_event_t *e)
 {
     pn.ctl->preset = (int)lv_dropdown_get_selected(lv_event_get_target_obj(e));
     pn.ctl->changed = true;
+}
+
+static void on_pc(lv_event_t *e)
+{
+    pn.ctl->pc_mode = (int)lv_dropdown_get_selected(lv_event_get_target_obj(e));
+    pn.ctl->pc_changed = true;
 }
 
 static void on_offline(lv_event_t *e)
@@ -188,6 +196,18 @@ lv_display_t *sim_panel_create(sim_ctl_t *ctl)
 
     label(scr, "Live source fetches Open-Meteo for the place.\nMock shows a canned record and ignores the network.",
           &lv_font_montserrat_14, COL_DIM);
+
+    label(scr, "PC", &lv_font_montserrat_24, COL_TEXT);
+    char modes[200];
+    n = 0;
+    modes[0] = '\0';
+    for (int i = 0; i < MOCK_AGENT_MODE_COUNT; i++) {
+        n += (size_t)snprintf(modes + n, sizeof modes - n, "%s%s", i ? "\n" : "", mock_agent_mode_label((agent_mode_t)i));
+    }
+    lv_obj_t *pc_row = row(scr, "Agent");
+    pn.pc = dropdown(pc_row, modes, on_pc);
+    lv_dropdown_set_dir(pn.pc, LV_DIR_TOP);   /* at the bottom of the window, so the list opens upward */
+    label(scr, "Absent is the PC switched off.\nSilent connects and then says nothing.", &lv_font_montserrat_14, COL_DIM);
 
     refresh();
     return disp;

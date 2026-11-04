@@ -1,0 +1,5 @@
+{ "t": "sys", "seq": 7,
+  "cpu":  { "load": 12.5 },
+  "ram":  { "used_gb": 9.1, "total_gb": 31.9 },
+  "net":  { "down_bytes_s": 420000, "up_bytes_s": 38000 },
+  "disks": [ { "id": "C:", "used_pct": 62, "total_gb": 953 } ] }

@@ -47,7 +47,7 @@ Fonts are bitmap files, one per size and weight, so each extra size or weight co
 | 24 px | regular | Latin text |
 | 20 px | regular | Latin text |
 
-Icon sizes follow the same discipline: UI icons are drawn from icon fonts at 20 px and 24 px only. Large display numbers elsewhere (the Home clock, the System gauge numbers) are digits-only fonts and are budgeted separately. Anything beyond this (extra languages, extra sizes) is SD-card content with a built-in fallback. A full Chinese set is not small (roughly 1 MB or more per size and weight, an estimate), so it would live on the SD card.
+Icon sizes follow the same discipline: UI icons are drawn from icon fonts at 20 px and 24 px only. Large display numbers (the Home clock at 206 px, and the hero numbers and System gauge numbers at 112 px) are digits-only fonts and are budgeted separately. Anything beyond this (extra languages, extra sizes) is SD-card content with a built-in fallback. A full Chinese set is not small (roughly 1 MB or more per size and weight, an estimate), so it would live on the SD card.
 
 Rough size estimates (4 bits per pixel, about width x height / 2 bytes per glyph, before any compression; real numbers come from the font converter once the firmware exists):
 

@@ -8,7 +8,8 @@
 #include <time.h>
 
 #include "clock_sim.h"
-#include "fake_telemetry.h"
+#include "mock_agent.h"
+#include "pclink.h"
 #include "hal_sim.h"
 #include "http_sim.h"
 #include "log_sim.h"
@@ -58,18 +59,14 @@ static bool time_provider(void *user)
     return store_publish(user, STORE_TIME, &t, sizeof t, SRC_LIVE, sim_now());
 }
 
-static struct {
-    store_t         *store;
-    fake_telemetry_t fake;
-    telemetry_t      sample;
-} fake_sys;
+/* The PC link: the device code (pclink) talks to a mock agent through hal_pclink_t, as it will to the real one. */
+static mock_agent_t mock_pc;
+static pclink_t     pc_link;
 
-static bool sys_provider(void *user)
+static bool sim_pc_token(void *user, const char *token)
 {
     (void)user;
-    fake_step(&fake_sys.fake, &fake_sys.sample, sim_now());
-    return store_publish(fake_sys.store, STORE_SYS, &fake_sys.sample, sizeof fake_sys.sample, SRC_LIVE,
-                         sim_now());
+    return strcmp(token, MOCK_AGENT_TOKEN) == 0;
 }
 
 /* ---- --swipe-test: drag left, then right, through the real mouse path (SDL events into LVGL's
@@ -555,12 +552,13 @@ int main(int argc, char **argv)
 
     static sched_t sched;
     sched_init(&sched, nullptr);
-    fake_init(&fake_sys.fake);
-    telemetry_init(&fake_sys.sample);
-    fake_sys.store = &store;
+    mock_agent_init(&mock_pc, hal_sim_clock(), (agent_mode_t)ctl.pc_mode);   /* Live; the controls window changes it */
+    pclink_init(&pc_link, &(pclink_cfg_t){.io = &mock_pc.io, .clock = hal_sim_clock(), .store = &store,
+                                          .device_version = "sim", .verify = sim_pc_token});
+    telemetry_init(&pc_link.cur);
     int time_job = sched_add(&sched, &(sched_spec_t){.name = "time", .run = time_provider, .user = &store,
                                                      .period_ms = 1'000}, sim_now());
-    int sys_job = sched_add(&sched, &(sched_spec_t){.name = "sys", .run = sys_provider, .period_ms = 1'000},
+    int sys_job = sched_add(&sched, &(sched_spec_t){.name = "sys", .run = pclink_run, .user = &pc_link, .period_ms = 250},
                             sim_now());
     static weather_fetch_t weather;
     weather_fetch_init(&weather, hal_sim_http(), hal_sim_clock(), &store, &PLACE_DEFAULT);
@@ -692,6 +690,11 @@ int main(int argc, char **argv)
         } else if (ctl.mock && (int32_t)(now - next_mock) >= 0) {
             publish_mock(&store, ctl.preset);   /* keep the mock record fresh like a fetch would */
             next_mock = now + weather_max_age_ms / 2;
+        }
+        if (ctl.pc_changed) {   /* the mock PC agent: live, absent, ... */
+            ctl.pc_changed = false;
+            mock_agent_set_mode(&mock_pc, (agent_mode_t)ctl.pc_mode);
+            LOG_I("mock PC agent: %s", mock_agent_mode_label((agent_mode_t)ctl.pc_mode));
         }
         sched_step(&sched, sim_now());
         if ((int32_t)(now - next_ui_tick) >= 0) {   /* the UI polls the store about 4 times a second */

@@ -1,4 +1,4 @@
-/* Simulator only: a second window with the test controls (data source, place, mock preset, network).
+/* Simulator only: a second window with the test controls (weather source, place, mock preset, network; the mock PC agent).
  * It never touches the dashboard's screen; it only edits a sim_ctl_t that the main loop applies, so
  * the dashboard window stays exactly what the device would show. */
 #ifndef SIM_PANEL_H
@@ -12,6 +12,8 @@ typedef struct {
     int  preset;    /* mock source: index into weather_preset() */
     bool offline;   /* every HTTP request fails */
     bool changed;   /* set by the panel, cleared by whoever applies the change */
+    int  pc_mode;       /* what the mock PC agent does: an agent_mode_t (mock_agent.h) */
+    bool pc_changed;    /* like `changed`, but for the PC only, so it does not restart the weather */
 } sim_ctl_t;
 
 /* Opens the window and returns its display, or nullptr. The default display stays the dashboard's.

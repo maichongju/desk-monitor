@@ -1,0 +1,6 @@
+{ "t": "sys", "seq": 9,
+  "cpu":  { "load": 40, "temp": 300 },
+  "gpu":  { "load": 140, "temp": 60 },
+  "ram":  { "used_gb": 40, "total_gb": 32 },
+  "net":  { "down_bytes_s": 1000000, "up_bytes_s": 100000 },
+  "disks": [ { "id": "C:", "used_pct": 62, "total_gb": 953 }, { "id": "D:", "used_pct": -5, "total_gb": 1863 } ] }

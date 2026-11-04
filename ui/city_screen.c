@@ -179,7 +179,7 @@ static void on_go(void *user)
 
 static void build_keyboard(lv_obj_t *parent)
 {
-    keyboard_cfg_t cfg = {.key_font = FONT_TEXT, .small_font = FONT_LABEL, .icon_px = 24, .text = COL_TEXT,
+    keyboard_cfg_t cfg = {.key_font = FONT_TEXT, .small_font = FONT_LABEL, .text = COL_TEXT,
                           .dim = COL_DIM, .before_space = ',', .after_space = '.', .shift_labels = true,
                           .on_char = on_char, .on_back = on_back, .on_go = on_go};
     cs.kb = keyboard_build(&cs.board, parent, MARGIN, KB_Y, &cfg);

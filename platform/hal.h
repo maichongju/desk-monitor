@@ -153,6 +153,23 @@ typedef struct hal_wifi {
     void (*status)(void *ctx, hal_wifi_status_t *out);
 } hal_wifi_t;
 
+/* The PC link: a message pipe to the PC agent (design: architecture.md section 4.3, protocol/README.md). On the
+ * board it is the WebSocket server at /ws; the simulator has a mock agent. Nothing blocks; core/pclink.c polls it,
+ * does the handshake and parses the messages, so both builds run the same code from here up. One message is one
+ * JSON text. */
+typedef struct hal_pclink {
+    void *ctx;
+    /* True while an agent is connected. A new connection starts a new session (the agent sends `hello` first). */
+    bool (*connected)(void *ctx);
+    /* Copies the next waiting message into `buf` (no terminator) and returns its length, or 0 when none is
+     * waiting. A message longer than `cap` is discarded and the call returns `cap`, so the caller can tell. */
+    size_t (*recv)(void *ctx, char *buf, size_t cap);
+    /* Sends one message to the agent. False when there is no connection or the send failed. */
+    bool (*send)(void *ctx, const char *msg, size_t len);
+    /* Drops the connection (bad token, wrong version, silence). The agent reconnects by itself. */
+    void (*close)(void *ctx);
+} hal_pclink_t;
+
 #ifdef __cplusplus
 }
 #endif

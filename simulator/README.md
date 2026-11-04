@@ -91,5 +91,5 @@ The simulator does not prove anything about the real device:
 - It does not reproduce the panel's 90-degree rotation (the panel is 452x1280 native, shown as 1280x452); it simply opens a 1280x452 window.
 - Mouse input is a stand-in for the touch controller: no multi-touch, no touch latency or noise.
 - The "missing value" marker is an em dash only if the font has the glyph. LVGL's built-in Montserrat fonts do not, so `--` is shown. A real em dash needs a custom font.
-- No protocol or networking code is exercised yet. The System record is fed by `fake_telemetry.c`.
+- The PC link is real code on a mock transport: `mock_agent.c` sits behind `hal_pclink_t` and sends the protocol's JSON (hello, then `sys` at the interval the device asks for), which `core/pclink.c` parses as it will on the board. The PC section of the controls window picks what the mock does while running (Live by default): No GPU, Minimal, Bad values, Slow, Silent, or Absent, which is the PC switched off. Leaving Absent makes the agent connect again with a new handshake. The WebSocket itself is not exercised.
 - The scheduler runs from the main loop (the simulator has no task support in its HAL), so the board's separate `net` task is not exercised.

@@ -21,7 +21,6 @@ typedef struct keyboard keyboard_t;
 typedef struct {
     const lv_font_t *key_font;     /* letters and the two fixed keys */
     const lv_font_t *small_font;   /* the "?123" and "abc" key */
-    int              icon_px;      /* shift, backspace and check: 24 or 26 */
     lv_color_t       text, dim;    /* key text, and the dim "?123" */
     char             before_space, after_space;   /* the two fixed keys either side of the space bar */
     bool             shift_labels; /* shift changes the letters on the keys (and the characters sent) to capitals */

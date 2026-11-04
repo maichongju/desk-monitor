@@ -141,6 +141,7 @@ Small interfaces, one implementation each for ESP and the simulator:
 | Interface | ESP | Simulator |
 | --- | --- | --- |
 | `hal_http_get(url, headers, cb)` | esp_http_client with cert bundle | libcurl, same TLS stack on the PC |
+| `hal_pclink` (`hal.h`: connected, recv, send, close, all polled) | the WebSocket server at `/ws` | `simulator/mock_agent.c`, a mock agent that speaks the protocol (the simulator's controls window switches it between live, absent and the other modes) |
 | `hal_ws_server` | esp_http_server WebSocket | small embedded server |
 | `hal_kv` (settings) | NVS | JSON file |
 | `hal_fs` | FATFS on SD and data partition | host folder |
@@ -190,15 +191,7 @@ Every message is `{ "t": "<type>", ... }`.
 
 **Telemetry sample.** Every field is optional; an absent field is a missing value, never 0. Units fixed in the schema.
 
-```json
-{ "t": "sys", "seq": 1042,
-  "cpu":  { "load": 23.5, "temp": 61.0, "clock_ghz": 4.6, "power_w": 48.2, "tdp_w": 125, "cores": [12,30,8,44] },
-  "gpu":  { "load": 12.0, "temp": 48.0, "vram_used_gb": 3.2, "vram_total_gb": 12, "power_w": 70, "name": "RTX ..." },
-  "ram":  { "used_gb": 14.2, "total_gb": 32 },
-  "net":  { "down_mbps": 41.3, "up_mbps": 2.1, "ping_ms": 14 },
-  "disks":[ { "id": "C:", "used_pct": 72, "total_gb": 953 } ],
-  "disk_io": { "read_mbps": 12, "write_mbps": 3 } }
-```
+The exact fields, units, ranges and handshake (`hello`, `welcome`, `error`) are defined in [../protocol/README.md](../protocol/README.md), with a JSON schema and sample messages next to it. Rates are bytes per second, GB means 2^30 bytes, and the device builds the 60 second trends itself.
 
 Rules: the device ignores unknown fields (forward compatible), drops values outside sane ranges (negative, load over 100, NaN), and builds the `sys` record from what is present. `seq` lets the device notice dropped samples. If the agent loses a sensor mid-run it just stops sending that field and the block disappears on the device (design: PC data is optional). When the link drops, the whole `sys` record goes stale, then the System page content and the Home PC line are dropped after 15 s (existing `TELEMETRY_OFFLINE_AFTER_MS`).
 

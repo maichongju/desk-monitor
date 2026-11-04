@@ -90,7 +90,7 @@ static lv_obj_t *text_at(lv_obj_t *parent, const lv_font_t *font, lv_color_t col
 static lv_obj_t *icon(lv_obj_t *parent, icon_t id, int px, lv_color_t color)
 {
     lv_obj_t *img = lv_image_create(parent);
-    lv_image_set_src(img, px == 26 ? icons_26[id] : px == 24 ? icons_24[id] : icons_20[id]);
+    lv_image_set_src(img, px == 24 ? icons_24[id] : icons_20[id]);
     lv_obj_set_style_image_recolor(img, color, 0);
     lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
     return img;
@@ -271,7 +271,7 @@ static void on_go(void *user)
 
 static void build_keyboard(lv_obj_t *parent)
 {
-    keyboard_cfg_t cfg = {.key_font = FONT_KEY, .small_font = FONT_KEY_SM, .icon_px = 26, .text = MIST, .dim = DIM,
+    keyboard_cfg_t cfg = {.key_font = FONT_TEXT, .small_font = FONT_LABEL, .text = MIST, .dim = DIM,
                           .before_space = '.', .after_space = '-', .shift_labels = false,
                           .on_char = on_char, .on_back = on_back, .on_go = on_go};
     as.kb = keyboard_build(&as.board, parent, MARGIN, KB_Y, &cfg);
@@ -404,12 +404,12 @@ lv_obj_t *stock_add_screen_build(lv_obj_t *parent, settings_t *settings, stock_a
     lv_obj_t *tx = box(as.field, 0, 16, 1100, 30);
     lv_obj_set_flex_flow(tx, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(tx, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    as.field_text = text(tx, FONT_KEY, MIST, "");
+    as.field_text = text(tx, FONT_TEXT, MIST, "");
     as.caret = box(tx, 0, 0, 2, 30);
     lv_obj_set_style_bg_color(as.caret, COL_COOL, 0);
     lv_obj_set_style_bg_opa(as.caret, LV_OPA_COVER, 0);
     lv_obj_set_style_margin_left(as.caret, 2, 0);
-    as.field_hint = text(as.field, FONT_KEY, COL_FAINT, "Symbol or company name");
+    as.field_hint = text(as.field, FONT_TEXT, COL_FAINT, "Symbol or company name");
     lv_obj_set_pos(as.field_hint, 0, 16);
     as.count = text(as.field, FONT_LABEL, DIM, "");
     lv_obj_align(as.count, LV_ALIGN_TOP_RIGHT, 0, 20);

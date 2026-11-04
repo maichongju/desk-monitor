@@ -1,0 +1,6 @@
+{ "t": "sys", "seq": 8,
+  "cpu":  { "load": 30, "temp": 52, "clock_ghz": 4.2, "power_w": 41, "tdp_w": 65 },
+  "ram":  { "used_gb": 6.4, "total_gb": 16 },
+  "net":  { "name": "Wi-Fi", "down_bytes_s": 1200000, "up_bytes_s": 90000, "ping_ms": 22 },
+  "disks": [ { "id": "C:", "used_pct": 44, "total_gb": 476 } ],
+  "disk_io": { "read_bytes_s": 2000000, "write_bytes_s": 500000 } }

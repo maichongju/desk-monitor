@@ -114,7 +114,7 @@ static void key_text(keyboard_t *kb, int i, const lv_font_t *font, lv_color_t co
 static void key_icon(keyboard_t *kb, int i, icon_t id, lv_color_t color)
 {
     lv_obj_t *img = kb->keys[i].img = lv_image_create(kb->keys[i].obj);
-    lv_image_set_src(img, kb->cfg.icon_px == 26 ? icons_26[id] : icons_24[id]);
+    lv_image_set_src(img, icons_24[id]);
     lv_obj_set_style_image_recolor(img, color, 0);
     lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
     lv_obj_center(img);

@@ -66,3 +66,32 @@ opt_f32_t telemetry_ram_percent(const telemetry_t *s)
     }
     return r;
 }
+
+void sys_history_push(sys_history_t *h, const telemetry_t *s)
+{
+    const opt_f32_t *src[SYS_SERIES_COUNT] = {
+        [SYS_SERIES_CPU] = &s->cpu_usage, [SYS_SERIES_GPU] = &s->gpu_usage,
+        [SYS_SERIES_DOWN] = &s->net_rx,   [SYS_SERIES_UP] = &s->net_tx,
+    };
+    for (size_t k = 0; k < SYS_SERIES_COUNT; k++) {
+        h->v[k][h->head] = src[k]->valid ? src[k]->v : NAN;
+    }
+    h->head = (uint8_t)((h->head + 1) % SYS_HISTORY_LEN);
+    if (h->count < SYS_HISTORY_LEN) {
+        h->count++;
+    }
+}
+
+bool sys_history_get(const sys_history_t *h, sys_series_t series, size_t i, float *out)
+{
+    if (series >= SYS_SERIES_COUNT || i >= h->count) {
+        return false;
+    }
+    size_t oldest = (h->head + SYS_HISTORY_LEN - h->count) % SYS_HISTORY_LEN;
+    float v = h->v[series][(oldest + i) % SYS_HISTORY_LEN];
+    if (isnan(v)) {
+        return false;
+    }
+    *out = v;
+    return true;
+}

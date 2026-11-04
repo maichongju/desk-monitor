@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sys.schema.json",
+  "title": "PC link sys sample, proto 1",
+  "description": "Describes a valid sample. A receiver does not reject a whole sample for one bad field: it drops that field (see README.md).",
+  "type": "object",
+  "required": ["t"],
+  "properties": {
+    "t": { "const": "sys" },
+    "seq": { "type": "integer", "minimum": 0 },
+    "cpu": {
+      "type": "object",
+      "properties": {
+        "load":      { "type": "number", "minimum": 0, "maximum": 100 },
+        "temp":      { "type": "number", "minimum": 0, "maximum": 150 },
+        "clock_ghz": { "type": "number", "minimum": 0, "maximum": 10 },
+        "power_w":   { "type": "number", "minimum": 0, "maximum": 1500 },
+        "tdp_w":     { "type": "number", "exclusiveMinimum": 0, "maximum": 1500 }
+      }
+    },
+    "gpu": {
+      "type": "object",
+      "properties": {
+        "name":          { "type": "string", "maxLength": 31 },
+        "load":          { "type": "number", "minimum": 0, "maximum": 100 },
+        "temp":          { "type": "number", "minimum": 0, "maximum": 150 },
+        "clock_ghz":     { "type": "number", "minimum": 0, "maximum": 10 },
+        "vram_used_gb":  { "type": "number", "minimum": 0, "maximum": 1024 },
+        "vram_total_gb": { "type": "number", "exclusiveMinimum": 0, "maximum": 1024 }
+      }
+    },
+    "ram": {
+      "type": "object",
+      "properties": {
+        "used_gb":  { "type": "number", "minimum": 0 },
+        "total_gb": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "net": {
+      "type": "object",
+      "properties": {
+        "name":         { "type": "string", "maxLength": 23 },
+        "down_bytes_s": { "type": "number", "minimum": 0, "maximum": 1e10 },
+        "up_bytes_s":   { "type": "number", "minimum": 0, "maximum": 1e10 },
+        "ping_ms":      { "type": "number", "minimum": 0, "maximum": 5000 }
+      }
+    },
+    "disks": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["id", "used_pct", "total_gb"],
+        "properties": {
+          "id":       { "type": "string", "minLength": 1, "maxLength": 7 },
+          "used_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+          "total_gb": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "disk_io": {
+      "type": "object",
+      "properties": {
+        "read_bytes_s":  { "type": "number", "minimum": 0, "maximum": 1e10 },
+        "write_bytes_s": { "type": "number", "minimum": 0, "maximum": 1e10 }
+      }
+    }
+  }
+}

@@ -41,13 +41,9 @@ FONTS = [
     ("font_light_206", 206, 200, [ord(c) for c in "-0123456789:"]),
     ("font_light_30", 30, 300, [ord(c) for c in " %-.0123456789CF"] + [0xB0]),
     # The Home date line and the AM or PM beside the clock: letters and digits only.
-    ("font_regular_30", 30, 400, [ord(c) for c in " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"]),
+    ("font_regular_30", 30, 400, [ord(c) for c in " 0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"]),
     ("font_regular_24", 24, 400, ASCII),
     ("font_regular_20", 20, 400, ASCII),
-    # The on-screen keyboard and its field (docs/mockups/stocks.html, as the Wi-Fi password page): 26 for keys and
-    # typed text, 22 for the "?123" and "abc" keys.
-    ("font_regular_26", 26, 400, ASCII),
-    ("font_regular_22", 22, 400, [ord(c) for c in "?123abc"]),
 ]
 
 
@@ -385,9 +381,24 @@ ICONS = {
     "down": [("stroke", "M12 4v14M6 12l6 6 6-6")],
     "upl": [("stroke", "M12 20V6M6 12l6-6 6 6")],
     "eyex": [("stroke", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"), ("ring", (12, 12, 3)), ("stroke", "M4 4l16 16")],
+    # The System page (docs/mockups/system.html).
+    "mem": [("stroke", "M4 7h16a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 20 16H4a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 4 7z"),
+            ("stroke", "M6 10v3M10 10v3M14 10v3M18 10v3M6 16v3M10 16v3M14 16v3M18 16v3")],
+    "vram": [("stroke", "M4.5 6h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"),
+             ("stroke", "M6 9.5v4M10 9.5v4M14 9.5v4M18 9.5v4M5 20h14")],
+    "disk": [("stroke", "M20 6c0 1.66-3.58 3-8 3S4 7.66 4 6s3.58-3 8-3 8 1.34 8 3z"),
+             ("stroke", "M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3")],
+    "power": [("stroke", "M13 3L5 14h6l-1 7 8-11h-6z")],
+    "ping": [("stroke", "M3 12h4l2-6 4 12 2-6h6")],
+    "speed": [("stroke", "M4 17a8 8 0 1 1 16 0M12 17l4-5")],
+    "net": [("stroke", "M7 17V7M4 10l3-3 3 3M17 7v10M14 14l3 3 3-3")],
+    "pc": [("stroke", "M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"), ("stroke", "M9 20h6M12 16v4")],
 }
 
-ICON_SIZES = (20, 24, 26)   # 26 for the keyboard keys
+ICON_SIZES = (20, 24)
+
+# Icons drawn at one large size only: name -> pixels. The page empty states use these (icon_<name>_<px>).
+BIG_ICONS = {"pc": 64}
 
 
 def draw_icon(parts, px):
@@ -415,6 +426,10 @@ def build_icons():
             alpha = draw_icon(parts, px)
             (OUT / f"{sym}.bin").write_bytes(alpha.tobytes())
             names.append((sym, px, px * px))
+    for name, px in BIG_ICONS.items():
+        sym = f"icon_{name}_{px}"
+        (OUT / f"{sym}.bin").write_bytes(draw_icon(ICONS[name], px).tobytes())
+        names.append((sym, px, px * px))
     return names
 
 
