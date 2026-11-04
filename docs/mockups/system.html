@@ -367,12 +367,12 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .kb{position:absolute;left:36px;right:36px;top:158px;display:flex;flex-direction:column;gap:6px}
 .kb.dim{opacity:.35}
 .kr{display:flex;gap:6px;height:62px}
-.key{flex:1;border-radius:8px;background:rgba(233,236,245,.08);display:flex;align-items:center;justify-content:center;font-size:26px;color:var(--mist)}
-.key.sp{background:rgba(233,236,245,.04);color:var(--dim);font-size:22px}
+.key{flex:1;border-radius:8px;background:rgba(233,236,245,.08);display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--mist)}
+.key.sp{background:rgba(233,236,245,.04);color:var(--dim);font-size:20px}
 .key.go{background:var(--cool);color:#06101c}
 .key .ic{width:26px;height:26px}
 .kf{position:absolute;left:36px;right:36px;top:48px;display:flex;gap:16px}
-.fld{flex:1;min-width:0;height:64px;border-bottom:2px solid var(--line);display:flex;align-items:center;gap:14px;font-size:26px}
+.fld{flex:1;min-width:0;height:64px;border-bottom:2px solid var(--line);display:flex;align-items:center;gap:14px;font-size:24px}
 .fld.on{border-bottom-color:var(--cool)}
 .fld>.ic{width:24px;height:24px;color:var(--dim)}
 .fld .tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;display:flex;align-items:center}
@@ -630,7 +630,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .rgw{position:relative;width:250px;height:250px;margin:0 auto}
 .rgw svg{position:absolute;inset:0}
 .rgw .nn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
-.rgw .nn{font-size:84px}.rgw .nn u{font-size:24px;margin-left:4px}
+.rgw .nn{font-size:112px}.rgw .nn u{font-size:24px;margin-left:4px}
 .bar6{height:6px;border-radius:3px;background:var(--line);position:relative}
 .bar6 i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;display:block}
 .seg2{display:flex;gap:4px;height:8px}.seg2 i{flex:1;border-radius:2px;background:var(--line);display:block}
@@ -890,7 +890,7 @@ function B(x,y,w,h,html){return '<div class="b" style="left:'+x*CW+'px;top:'+y*C
 /* blocks */
 function barRow(b){return '<div class="ho" style="height:auto;font-size:20px;margin-bottom:6px;gap:8px">'+I(b.icon)+b.label+'</div><div class="bar6" style="margin-bottom:16px'+(b.hide?';visibility:hidden':'')+'"><i style="width:'+b.pct+'%;background:'+hex(lc(b.pct))+'"></i></div>'}
 function foot(o){return '<div style="margin-top:auto">'+(o.bar?barRow(o.bar):'')+(o.chip||chips(o))+'</div>'}
-function ring(o){return hdr(o.icon,o.name)+'<div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0">'+ringSvg(o.load,210,'0')+'</div>'+foot(o)}
+function ring(o){return hdr(o.icon,o.name)+'<div style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0">'+ringSvg(o.load,244,'0')+'</div>'+foot(o)}
 function numcol(o){var c=lc(o.load);return hdr(o.icon,o.name)+'<div class="nn" style="margin-top:6px">'+o.load+'<u>%</u></div><div style="display:flex;flex:1;min-height:0;margin:14px 0 18px">'+graph(o.series,hex(c),true)+'</div>'+foot(o).replace('margin-top:auto','')}
 function memcol(){return numcol(MEM)}
 function memring(){return ring(MEM)}
