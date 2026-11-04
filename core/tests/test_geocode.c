@@ -3,7 +3,6 @@
 #include <string.h>
 
 #include "place/geocode.h"
-#include "hal_sim.h"
 
 /* ---- fake network: the next reply, or a failure ---- */
 

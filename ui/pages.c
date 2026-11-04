@@ -3,7 +3,6 @@
 #include "home_page.h"
 #include "stocks_page.h"
 #include "system_page.h"
-#include "theme.h"
 #include "weather_page.h"
 
 static const struct {

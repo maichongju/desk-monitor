@@ -2,7 +2,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "hal_sim.h"
 #include "base/scheduler.h"
 #include "weather/weather_fetch.h"
 

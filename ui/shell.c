@@ -10,6 +10,8 @@
 #include "theme.h"
 #include "layout.h"
 
+#define SHELL_PAGE_COUNT PAGE_COUNT   /* Home, System, Stocks, Weather; see pages.h */
+
 /* Geometry for the 1280x452 landscape screen (design.md, top bar). */
 #define TAP           48          /* icon tap area, at least 48 px */
 #define DOT_D         7           /* mockup.css .dots */

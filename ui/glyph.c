@@ -1,6 +1,5 @@
 #include "glyph.h"
 
-#include <string.h>
 
 typedef struct {
     lv_obj_t           *obj;

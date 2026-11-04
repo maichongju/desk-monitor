@@ -3,7 +3,6 @@
 #include <string.h>
 
 #include "place/city_search.h"
-#include "hal_sim.h"
 
 static struct {
     hal_http_result_t result;

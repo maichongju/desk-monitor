@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "clockfmt.h"
+#include "pages.h"
 #include "shell.h"
 #include "stock_add_screen.h"
 #include "stocks/stocks_fetch.h"

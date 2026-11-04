@@ -1,0 +1,6 @@
+# clangd (the VS Code "clangd" extension) finds compile_commands.json only in the project root or in build/.
+# The simulator build keeps it in build/simulator, so without this file clangd has no include paths and reports
+# "file not found" for headers in core/, platform/ and ui/assets/, and does not understand the C23 constexpr constants.
+# Configure the simulator once (cmake -S simulator -B build/simulator -G Ninja) to create the file.
+CompileFlags:
+  CompilationDatabase: build/simulator

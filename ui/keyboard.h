@@ -6,7 +6,6 @@
 #define KEYBOARD_H
 
 #include "lvgl.h"
-#include "theme.h"
 
 #ifdef __cplusplus
 extern "C" {

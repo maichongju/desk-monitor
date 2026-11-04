@@ -2,6 +2,9 @@
 
 #include <ctype.h>
 
+#include "assets.h"
+#include "theme.h"
+
 #define KEY_H       62
 #define KEY_GAP     6
 #define COL_GO_ICON lv_color_hex(0x06101C)

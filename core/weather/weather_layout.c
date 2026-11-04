@@ -1,6 +1,5 @@
 #include "weather/weather_layout.h"
 
-#include <string.h>
 
 int wl_width(wl_block_t b)
 {

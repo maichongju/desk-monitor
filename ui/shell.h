@@ -4,15 +4,12 @@
 #define SHELL_H
 
 #include "lvgl.h"
-#include "pages.h"
 #include "settings.h"
 #include "base/store.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#define SHELL_PAGE_COUNT PAGE_COUNT   /* Home, System, Stocks, Weather; see pages.h */
 
 /* Builds the shell under `parent`. `settings` and `store` must outlive the UI; the shell reads
  * settings, changes them only through settings_set(), and listens for changes made by anyone else.
@@ -22,10 +19,10 @@ void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store);
 /* Call about 4 times a second: updates the top bar clock (from STORE_TIME) and each page's state. */
 void shell_tick(uint32_t now_ms);
 
-/* Index of the page on screen (0..SHELL_PAGE_COUNT-1). */
+/* Index of the page on screen (0 to the last swipe page, see pages.h). */
 int shell_page(void);
 
-/* Jump to page 0..SHELL_PAGE_COUNT-1 without animation (used by screenshots and tests). */
+/* Jump to a swipe page (0 to the last, see pages.h) without animation (used by screenshots and tests). */
 void shell_show_page(int index);
 
 /* A full-screen sub-page of a page (the Add stock screen) takes over the bar: the back arrow and `title` replace the
