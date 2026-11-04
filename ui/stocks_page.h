@@ -5,8 +5,8 @@
 
 #include "lvgl.h"
 #include "settings.h"
-#include "stock_search.h"
-#include "store.h"
+#include "stocks/stock_search.h"
+#include "base/store.h"
 
 #ifdef __cplusplus
 extern "C" {

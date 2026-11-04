@@ -5,7 +5,7 @@
 
 #include "assets.h"
 #include "lvgl.h"
-#include "weather.h"
+#include "weather/weather.h"
 
 #ifdef __cplusplus
 extern "C" {

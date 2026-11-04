@@ -9,7 +9,7 @@
 #include "records.h"
 #include "theme.h"
 #include "layout.h"
-#include "weather.h"
+#include "weather/weather.h"
 
 /* Geometry inside the tile (LAYOUT_SCREEN_W x 452). The root is the LAYOUT_SCREEN_W x 412 area under the top bar; the mockup puts a
  * 36 px margin on the sides, 6 px above and 20 px below, and a 500 px weather column on the right. */

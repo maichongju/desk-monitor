@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "stock_search.h"
+#include "stocks/stock_search.h"
 
 static struct {
     hal_http_result_t result;

@@ -8,7 +8,7 @@
 
 #include "lvgl.h"
 #include "settings.h"
-#include "stock_search.h"
+#include "stocks/stock_search.h"
 
 #ifdef __cplusplus
 extern "C" {

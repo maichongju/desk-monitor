@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "telemetry.h"
+#include "system/telemetry.h"
 
 int main(void)
 {

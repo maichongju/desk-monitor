@@ -2,8 +2,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "scheduler.h"
-#include "stocks_fetch.h"
+#include "base/scheduler.h"
+#include "stocks/stocks_fetch.h"
 
 /* ---- fake network: replies by URL ---- */
 

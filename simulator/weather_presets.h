@@ -4,8 +4,8 @@
 #ifndef WEATHER_PRESETS_H
 #define WEATHER_PRESETS_H
 
-#include "place.h"
-#include "weather.h"
+#include "place/place.h"
+#include "weather/weather.h"
 
 typedef struct {
     const char *name;

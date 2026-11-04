@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "openmeteo.h"
+#include "weather/openmeteo.h"
 
 /* A reply as Open-Meteo sends it (Toronto, 2026-11-02 13:30 local, trimmed to what the URL asks for),
  * with a moonset of null as happens on some days. */

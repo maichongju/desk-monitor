@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "pclink.h"
+#include "system/pclink.h"
 
 #ifndef PROTOCOL_DIR
 #error "PROTOCOL_DIR must point at the protocol folder"

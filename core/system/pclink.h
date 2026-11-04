@@ -1,0 +1,109 @@
+/* The PC link (protocol/README.md): message parsing and building, and the device-side session that polls a
+ * hal_pclink_t, does the handshake and publishes each sample to the store. Pure C, no LVGL; the transport
+ * (WebSocket on the board, a mock agent in the simulator) sits behind hal_pclink_t. */
+#ifndef PCLINK_H
+#define PCLINK_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "hal.h"
+#include "base/store.h"
+#include "system/telemetry.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+constexpr int      PCLINK_PROTO = 1;
+constexpr size_t   PCLINK_MAX_MSG = 4096;
+constexpr uint32_t PCLINK_PING_AFTER_MS = 10'000;   /* silence before a ping */
+constexpr uint32_t PCLINK_DEAD_AFTER_MS = 15'000;   /* silence before the link is closed */
+constexpr uint32_t PCLINK_DEFAULT_INTERVAL_MS = 1'000;
+
+typedef enum : uint8_t {
+    PCLINK_MSG_UNKNOWN,   /* not an object, no "t", or a type this version does not know */
+    PCLINK_MSG_HELLO,
+    PCLINK_MSG_WELCOME,
+    PCLINK_MSG_ERROR,
+    PCLINK_MSG_SYS,
+    PCLINK_MSG_PING,
+    PCLINK_MSG_PONG
+} pclink_msg_t;
+
+pclink_msg_t pclink_msg_type(const char *text, size_t len);
+
+/* ---- sys ---- */
+
+/* Reads a `sys` sample into `out`. Every value field is replaced: what the sample lacks, or has out of range,
+ * becomes missing. The bookkeeping (history, received, last_update_ms) is kept. `*seq`, when given, gets the
+ * sample's counter or -1. False when the message is unusable as a whole (not a `sys` object, over
+ * PCLINK_MAX_MSG); `out` is then untouched. */
+[[nodiscard]] bool pclink_parse_sys(const char *text, size_t len, telemetry_t *out, int64_t *seq);
+
+/* ---- handshake ---- */
+
+typedef struct {
+    int  proto;
+    char agent[24];
+    char pc[32];
+    char token[65];
+} pclink_hello_t;
+
+typedef struct {
+    int      proto;
+    char     device[24];
+    uint32_t interval_ms;   /* 0 = pause */
+} pclink_welcome_t;
+
+[[nodiscard]] bool pclink_parse_hello(const char *text, size_t len, pclink_hello_t *out);
+[[nodiscard]] bool pclink_parse_welcome(const char *text, size_t len, pclink_welcome_t *out);
+
+/* Each builder returns the length written (and terminates the text), or 0 when `cap` is too small. */
+size_t pclink_build_hello(char *buf, size_t cap, const pclink_hello_t *h);
+size_t pclink_build_welcome(char *buf, size_t cap, const pclink_welcome_t *w);
+size_t pclink_build_error(char *buf, size_t cap, const char *code, const char *msg);   /* "auth", "proto", "busy" */
+size_t pclink_build_ping(char *buf, size_t cap);
+size_t pclink_build_pong(char *buf, size_t cap);
+
+/* ---- session ---- */
+
+typedef bool (*pclink_verify_fn_t)(void *user, const char *token);
+
+typedef struct {
+    const hal_pclink_t *io;
+    const hal_clock_t  *clock;
+    store_t            *store;
+    const char         *device_version;   /* sent in `welcome` */
+    pclink_verify_fn_t  verify;           /* nullptr accepts any token (simulator only) */
+    void               *verify_user;
+} pclink_cfg_t;
+
+typedef struct {
+    pclink_cfg_t cfg;
+    telemetry_t  cur;          /* the latest sample plus the history */
+    uint32_t     interval_ms;
+    bool         linked;       /* handshake done */
+    bool         was_connected;
+    bool         welcome_due;
+    uint32_t     last_rx_ms, last_tx_ms;
+    int64_t      last_seq;
+    char         pc_name[32];
+    char         rx[PCLINK_MAX_MSG + 1];   /* the message being handled */
+    uint32_t     samples, bad_messages, lost_samples;   /* counters for the log */
+} pclink_t;
+
+void pclink_init(pclink_t *l, const pclink_cfg_t *cfg);
+
+/* Tells the agent how often to send (0 pauses). Sent with the next run when linked, and on every new link. */
+void pclink_set_interval(pclink_t *l, uint32_t interval_ms);
+
+/* Scheduler job: handles every waiting message, then the silence timers. Always returns true, since a PC that
+ * is not there is normal, not a failure to back off from. Call about 4 times a second. */
+bool pclink_run(void *self);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

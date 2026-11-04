@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 
-#include "store.h"
+#include "base/store.h"
 
 typedef struct {
     int   a;

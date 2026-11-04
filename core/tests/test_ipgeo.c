@@ -3,8 +3,8 @@
 #include <string.h>
 
 #include "hal_sim.h"
-#include "ipgeo.h"
-#include "scheduler.h"
+#include "place/ipgeo.h"
+#include "base/scheduler.h"
 
 /* ---- fake network: the next reply, or a failure ---- */
 

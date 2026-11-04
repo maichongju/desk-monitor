@@ -6,7 +6,7 @@
 
 #include "lvgl.h"
 #include "settings.h"
-#include "store.h"
+#include "base/store.h"
 
 #ifdef __cplusplus
 extern "C" {

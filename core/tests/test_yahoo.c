@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "yahoo.h"
+#include "stocks/yahoo.h"
 
 /* A day reply shaped like Yahoo's for AAPL on Monday 2026-11-02 (all times New York, UTC-5): the
  * regular close 338.32 against Friday's 344.63, an overnight price of 329.06, and a few 5-minute points

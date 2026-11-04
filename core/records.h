@@ -3,7 +3,7 @@
 #ifndef RECORDS_H
 #define RECORDS_H
 
-#include "telemetry.h"
+#include "system/telemetry.h"
 
 #ifdef __cplusplus
 extern "C" {

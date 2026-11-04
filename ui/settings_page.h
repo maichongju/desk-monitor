@@ -3,7 +3,7 @@
 #ifndef SETTINGS_PAGE_H
 #define SETTINGS_PAGE_H
 
-#include "city_search.h"
+#include "place/city_search.h"
 #include "lvgl.h"
 #include "settings.h"
 #include "wifi.h"

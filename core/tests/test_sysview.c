@@ -2,7 +2,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "sysview.h"
+#include "system/sysview.h"
 
 static void capacity(float pct, float total, const char *want)
 {

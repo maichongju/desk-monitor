@@ -4,7 +4,7 @@
 #ifndef STOCKS_PRESETS_H
 #define STOCKS_PRESETS_H
 
-#include "stocks.h"
+#include "stocks/stocks.h"
 
 constexpr int STOCKS_PRESET_COUNT = 5;
 

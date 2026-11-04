@@ -34,6 +34,19 @@ Status: draft for review, written 2026-11-02 once the page mockups were complete
 
 `core/` holds the portable logic (today: PC telemetry state, records and freshness, settings, clock formatting, logging); the data store, providers and scheduler grow into it. `ui/` holds the LVGL code. Rule: nothing above `platform/` includes an ESP-IDF or SDL header. Everything below the UI is plain C (C23) with no LVGL, so it has unit tests.
 
+Inside `core/`, modules sit in folders by what they are about, and include each other with the folder in the path (`#include "weather/weather.h"`). A folder may include only the folders listed here, and `ui/` and `platform/` may include any of them:
+
+| Folder | Holds | May include |
+| --- | --- | --- |
+| `base/` | `json`, `logger`, `rec`, `scheduler`, `store` | nothing outside `base/` |
+| `place/` | `place`, `geocode`, `ipgeo`, `city_search` | `base/` |
+| `stocks/` | `stocks`, `yahoo`, `stocks_fetch`, `stock_search` | `base/`, `place/` |
+| `system/` | `telemetry`, `pclink`, `sysview` | `base/` |
+| `weather/` | `weather`, `openmeteo`, `weather_layout`, `weather_fetch` | `base/`, `place/`, `settings` |
+| top level | `settings`, `records`, `clockfmt`, `home`, `wifi` | any folder |
+
+`settings` and `records` sit at the top level because they gather types from several folders (`settings` holds a place and the watchlist, `records` holds the telemetry record). A new module goes in the folder of its subject; a folder needs two or more modules.
+
 ### 2.1 Data store
 
 One in-memory **store** holds every data item the UI can show, each as a typed record with a freshness stamp. This is the "data names" idea from design.md section 3.
@@ -121,7 +134,7 @@ The `display` module owns brightness (PWM, applied immediately while the slider 
 
 ### 2.7 Logging
 
-`core/logger` is the one way any module reports what it is doing. Modules call `LOG_E`, `LOG_W`, `LOG_I` or `LOG_D` with a printf-style message; they never call `printf` or `ESP_LOGx`.
+`core/base/logger` is the one way any module reports what it is doing. Modules call `LOG_E`, `LOG_W`, `LOG_I` or `LOG_D` with a printf-style message; they never call `printf` or `ESP_LOGx`.
 
 - **Component tag.** Each `.c` file that logs declares its component once with `#define LOG_TAG "net"` before using the macros. The tag is the module name, so a typo cannot invent a new component, and a file without `LOG_TAG` does not compile. Sinks receive the tag, and levels can be set per tag.
 - **Call site (optional).** Building with `-DLOGGER_SOURCE_LOCATION=1` prepends `file.c:123` to every message. It is off by default because the file name strings cost flash.

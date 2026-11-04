@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 
-#include "rec.h"
+#include "base/rec.h"
 
 int main(void)
 {

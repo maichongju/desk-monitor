@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <string.h>
 
-#include "json.h"
+#include "base/json.h"
 
 #define P(s) json_parse(s, strlen(s))
 

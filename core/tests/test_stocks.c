@@ -2,8 +2,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "stocks.h"
-#include "yahoo.h"
+#include "stocks/stocks.h"
+#include "stocks/yahoo.h"
 
 static void price(int32_t cents, const char *want)
 {

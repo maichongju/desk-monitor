@@ -2,7 +2,7 @@
 #include <string.h>
 
 #include "hal_sim.h"
-#include "weather.h"
+#include "weather/weather.h"
 
 static opt_i16_t v(int x)
 {

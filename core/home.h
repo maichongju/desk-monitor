@@ -7,7 +7,7 @@
 #include <stddef.h>
 
 #include "records.h"
-#include "weather.h"
+#include "weather/weather.h"
 
 #ifdef __cplusplus
 extern "C" {

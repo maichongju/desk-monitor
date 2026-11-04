@@ -6,7 +6,7 @@
 #include "clockfmt.h"
 #include "shell.h"
 #include "stock_add_screen.h"
-#include "stocks_fetch.h"
+#include "stocks/stocks_fetch.h"
 #include "stocks_style.h"
 #include "theme.h"
 #include "layout.h"

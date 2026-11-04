@@ -3,8 +3,8 @@
 #include <string.h>
 
 #include "hal_sim.h"
-#include "scheduler.h"
-#include "weather_fetch.h"
+#include "base/scheduler.h"
+#include "weather/weather_fetch.h"
 
 /* ---- fake network: the next reply, or a failure ---- */
 

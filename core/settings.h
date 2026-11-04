@@ -8,8 +8,8 @@
 #include <stdint.h>
 
 #include "hal.h"
-#include "place.h"
-#include "stocks.h"
+#include "place/place.h"
+#include "stocks/stocks.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -6,7 +6,7 @@
 
 #include "city_screen.h"
 #include "clockfmt.h"
-#include "place.h"
+#include "place/place.h"
 #include "theme.h"
 #include "layout.h"
 #include "wifi_page.h"

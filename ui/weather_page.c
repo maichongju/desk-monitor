@@ -5,11 +5,11 @@
 
 #include "clockfmt.h"
 #include "glyph.h"
-#include "place.h"
+#include "place/place.h"
 #include "theme.h"
 #include "layout.h"
-#include "weather.h"
-#include "weather_layout.h"
+#include "weather/weather.h"
+#include "weather/weather_layout.h"
 
 /* Geometry inside the tile (LAYOUT_SCREEN_W x 412, the area under the top bar). The mockup is LAYOUT_SCREEN_W x 452 with a
  * 40 px bar, a 36 px side margin and two columns 4.4 : 7.6. */

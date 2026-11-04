@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "pclink.h"
+#include "system/pclink.h"
 
 constexpr uint32_t SLOW_INTERVAL_MS = 8'000;
 constexpr uint32_t RECONNECT_AFTER_MS = 2'000;   /* the agent comes back this long after being dropped */

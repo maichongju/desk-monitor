@@ -1,12 +1,12 @@
 # Portable core logic. No LVGL, no platform headers except platform/hal.h.
-add_library(telemetry STATIC telemetry.c)
+add_library(telemetry STATIC system/telemetry.c)
 target_include_directories(telemetry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if(NOT MSVC)
   target_link_libraries(telemetry PUBLIC m)
 endif()
 
-add_library(dash_core STATIC rec.c store.c scheduler.c settings.c clockfmt.c home.c logger.c
-            json.c pclink.c sysview.c weather.c openmeteo.c weather_layout.c weather_fetch.c ipgeo.c geocode.c place.c city_search.c stocks.c yahoo.c stocks_fetch.c stock_search.c wifi.c)
+add_library(dash_core STATIC base/rec.c base/store.c base/scheduler.c settings.c clockfmt.c home.c base/logger.c
+            base/json.c system/pclink.c system/sysview.c weather/weather.c weather/openmeteo.c weather/weather_layout.c weather/weather_fetch.c place/ipgeo.c place/geocode.c place/place.c place/city_search.c stocks/stocks.c stocks/yahoo.c stocks/stocks_fetch.c stocks/stock_search.c wifi.c)
 target_include_directories(dash_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../platform)
 target_link_libraries(dash_core PUBLIC telemetry)
 

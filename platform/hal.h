@@ -154,7 +154,7 @@ typedef struct hal_wifi {
 } hal_wifi_t;
 
 /* The PC link: a message pipe to the PC agent (design: architecture.md section 4.3, protocol/README.md). On the
- * board it is the WebSocket server at /ws; the simulator has a mock agent. Nothing blocks; core/pclink.c polls it,
+ * board it is the WebSocket server at /ws; the simulator has a mock agent. Nothing blocks; core/system/pclink.c polls it,
  * does the handshake and parses the messages, so both builds run the same code from here up. One message is one
  * JSON text. */
 typedef struct hal_pclink {

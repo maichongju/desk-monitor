@@ -4,10 +4,10 @@
 #include <string.h>
 
 #include "records.h"
-#include "sysview.h"
+#include "system/sysview.h"
 #include "theme.h"
 #include "layout.h"
-#include "weather.h"
+#include "weather/weather.h"
 
 /* Geometry inside the tile. The root is the LAYOUT_SCREEN_W x 412 area under the top bar. The page is an 8 x 4 grid of 151 x 94
  * cells; each of the four columns is 2 cells wide, with 20 px of air on its right, so its content is 282 px wide. */

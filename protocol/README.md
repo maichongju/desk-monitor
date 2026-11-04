@@ -2,7 +2,7 @@
 
 What the PC agent and the device say to each other over the WebSocket at `/ws`. The wider network API (REST, settings, pairing) is in [../docs/architecture.md](../docs/architecture.md) section 4; this folder is the exact definition of the PC telemetry part. The firmware parser tests and the agent tests are meant to read the files in `samples/`.
 
-Current version: `proto` = 1. Status: the device side is implemented in `core/pclink.c` and tested against `samples/` (`core/tests/test_pclink.c`). The transport is `hal_pclink_t`; until the WebSocket server and the Windows agent exist, the simulator's mock agent (`simulator/mock_agent.c`) speaks this protocol. The agent is not written yet.
+Current version: `proto` = 1. Status: the device side is implemented in `core/system/pclink.c` and tested against `samples/` (`core/tests/test_pclink.c`). The transport is `hal_pclink_t`; until the WebSocket server and the Windows agent exist, the simulator's mock agent (`simulator/mock_agent.c`) speaks this protocol. The agent is not written yet.
 
 ## Rules
 
@@ -72,7 +72,7 @@ Notes:
 
 1. A field outside its valid range or of the wrong type is dropped by itself (treated as missing); the rest of the sample is still used. A `disks` entry missing any of its three fields is dropped. A message that is not valid JSON, has no `t`, or has a `sys` that is not an object is dropped whole and counted.
 2. A `used` above its `total` drops both (RAM, VRAM).
-3. The result replaces the `sys` record in the store and marks it fresh. Freshness is as in `core/telemetry.h`: fresh under 5 s, stale up to 15 s, then the System page content and the Home PC line are dropped.
+3. The result replaces the `sys` record in the store and marks it fresh. Freshness is as in `core/system/telemetry.h`: fresh under 5 s, stale up to 15 s, then the System page content and the Home PC line are dropped.
 4. For the 60 second trends the device keeps its own ring of the last 60 values of CPU load, GPU load, download and upload, one per received sample. The agent never sends history. After a reconnect the trend continues where it was; the gap is not filled.
 
 ### Samples
