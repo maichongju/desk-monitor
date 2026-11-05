@@ -57,7 +57,19 @@ endif()
 target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui ${REPO_ROOT}/ui/assets)
 target_link_libraries(dash_ui PUBLIC dash_core lvgl)
 
-add_executable(dash_sim main.c sim_panel.c weather_presets.c stocks_presets.c)
+# The web page (web/index.html) is compiled into the simulator as bytes, so it runs from any folder.
+# The board stores the same file gzipped in its flash data partition.
+set(DASH_WEB_PAGE ${REPO_ROOT}/web/index.html)
+file(READ ${DASH_WEB_PAGE} DASH_WEB_HEX HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," DASH_WEB_BYTES "${DASH_WEB_HEX}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/web_page.c.tmp
+     "const unsigned char web_page[] = {${DASH_WEB_BYTES}0};
+const unsigned long web_page_len = sizeof web_page - 1;
+")
+file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/web_page.c.tmp ${CMAKE_CURRENT_BINARY_DIR}/web_page.c ONLY_IF_DIFFERENT)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DASH_WEB_PAGE})
+
+add_executable(dash_sim main.c sim_panel.c weather_presets.c stocks_presets.c ${CMAKE_CURRENT_BINARY_DIR}/web_page.c)
 target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_agent)
 target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
 

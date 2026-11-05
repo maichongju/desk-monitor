@@ -32,6 +32,8 @@
 #include "stocks_page.h"
 #include "stocks_presets.h"
 #include "weather/weather_fetch.h"
+#include "webapi.h"
+#include "websrv_sim.h"
 #include "weather_page.h"
 #include "weather_presets.h"
 #include "wifi.h"
@@ -76,6 +78,16 @@ static void dev_refr_ready(lv_event_t *e)
 static uint32_t sim_now(void)
 {
     return hal_sim_clock()->now_ms(hal_sim_clock()->ctx);
+}
+
+/* The web page (web/index.html, compiled in by CMake) and the glue between the socket server and the API. The
+ * server is polled from the main loop, so a request runs on the UI thread like a touch does. */
+extern const unsigned char web_page[];
+extern const unsigned long web_page_len;
+
+static int web_handler(void *ctx, const char *method, const char *path, const char *body, size_t body_len, char *out, size_t cap)
+{
+    return webapi_handle(ctx, method, path, body, body_len, SDL_GetTicks(), out, cap);
 }
 
 /* The time record: the PC's clock, or the manual clock (Settings > Time & place > Clock) when that is chosen.
@@ -460,6 +472,7 @@ int main(int argc, char **argv)
     const char *shot_path = nullptr;
     const char *settings_path = "sim_settings.ini";
     const char *log_path = nullptr;   /* default: dash_sim.log next to the executable */
+    int web_port = 8080;              /* the web page, on localhost only; 0 turns it off */
     bool log_debug = true;   /* the simulator is a debugging tool; --quiet drops the debug lines */
     uint32_t shot_after_ms = 1500, exit_after_ms = 0;
     int page = 0;
@@ -552,6 +565,8 @@ int main(int argc, char **argv)
             swipe_test = true;
         } else if (!strcmp(argv[i], "--settings-file") && i + 1 < argc) {
             settings_path = argv[++i];
+        } else if (!strcmp(argv[i], "--web-port") && i + 1 < argc) {
+            web_port = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--log-file") && i + 1 < argc) {
             log_path = argv[++i];
         } else if (!strcmp(argv[i], "--debug")) {
@@ -569,7 +584,7 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--stocks-edit] [--stocks-add [text]] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -734,6 +749,15 @@ int main(int argc, char **argv)
     stock_search_init(&stock_find, hal_sim_http(), hal_sim_worker_runner());
     stocks_page_set_search(&stock_find);
     stocks_page_on_select(on_stock_selected, &stocks_link);
+    static websrv_t web;
+    web.listener = -1;
+    if (web_port > 0 && web_port < 65536) {
+        if (websrv_open(&web, (uint16_t)web_port, (const char *)web_page, web_page_len, web_handler, &settings)) {
+            LOG_I("web page: http://localhost:%d/", web_port);
+        } else {
+            LOG_W("cannot open the web page on port %d", web_port);
+        }
+    }
     shell_show_page(page);
     stocks_page_select(stock_select);
     if (stocks_edit) {
@@ -798,6 +822,7 @@ int main(int argc, char **argv)
             next_ui_tick = now + 250;
         }
         settings_tick(&settings, now);
+        websrv_poll(&web, now);
 #ifdef DASH_DEV_BUILD
         devstats_tick(&g_dev, sim_now());
 #endif
@@ -836,6 +861,7 @@ int main(int argc, char **argv)
     }
 
     settings_flush(&settings);
+    websrv_close(&web);
     LOG_I("exit");
     SDL_DelEventWatch(event_watch, nullptr);
     /* lv_display_delete() deletes the sys/top/bottom layers, which are not in the display's screen list, so

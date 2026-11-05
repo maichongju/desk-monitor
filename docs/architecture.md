@@ -173,15 +173,17 @@ One schema, three clients (browser, PC agent, later USB). JSON text messages. Ve
 ### 4.1 Transport and auth
 
 - Device advertises `dashboard.local` (mDNS) and a service `_deskdash._tcp`. HTTP on port 80, WebSocket at `/ws`.
-- **Pairing:** first setup creates a random token shown on the device screen once (Settings, About) and entered in the web page or agent. The device stores only a hash. Every REST call sends `Authorization: Bearer <token>`; the WebSocket sends it in its first message. Wrong token: 401 and a 2 s delay; five failures in a minute lock the API for a minute (starting values).
-- Plain HTTP on a home LAN in v1. The token is therefore sniffable on that LAN; accepted for owner-only use, and noted in About. HTTPS with a self-signed certificate is a later option (open decision 5).
+- **No login in v1** (decided 2026-11-04). Anyone on the home network can open the page and change what it exposes; the earlier token pairing (hash on the device, `Authorization: Bearer`, lockout) is dropped. Secrets stay write-only, and v1 exposes none. The PC agent's WebSocket (section 4.3) still needs its own pairing before M3.
+- Plain HTTP on a home LAN in v1. HTTPS with a self-signed certificate is a later option (open decision 5).
 
 ### 4.2 REST (web page)
 
+The page edits one setting in v1, the stocks watchlist (`st.list`); everything else stays touch-only, and the user decided it should stay that way. Settings are flat dotted keys, the same names as the key table in `settings.c`. The logic is `core/webapi.c`, one function from request to status and JSON, so the simulator's server and `esp_http_server` are thin adapters.
+
 | Method and path | Purpose |
 | --- | --- |
-| `GET /api/state` | settings (secrets masked), device info, provider status |
-| `PATCH /api/settings/<group>` | partial update, validated by `settings_set` |
+| `GET /api/state` | the watchlist, its limit, protocol and firmware version |
+| `PATCH /api/settings` | `{"st.list": [...]}` replaces the whole list; a bad symbol, a duplicate or too many gives 400 and changes nothing |
 | `GET /api/stocks/search?q=` | provider symbol search, used by Add stock |
 | `PUT /api/keys/<name>` | set an API key (write-only) |
 | `GET /api/assets` | pack list and state |
@@ -215,6 +217,8 @@ The JSON schema and sample messages live in `protocol/` and are used by both the
 Find the device by mDNS (fall back to the last good address, then a typed address), connect, send `hello`, then stream. Reconnect with 1 s to 30 s backoff. Sampling follows the device's wanted interval so the agent can idle when the device screen is off (`welcome.interval_ms` = 0 means "pause").
 
 ## 5. Web page
+
+**Built (v1).** `web/index.html` is one self-contained file (inline CSS and JS, about 7 KB, light and dark by the browser's setting) that edits the stocks watchlist only (add, remove, reorder), with Save and Revert; it re-reads the device every 5 s while nothing is being edited. The simulator serves it from `platform/sim/websrv_sim.c`, a small non-blocking socket server (no library, polled from the main loop, listening on `localhost:8080` only; `--web-port n` changes it, 0 turns it off). CMake compiles the page into the simulator, so it runs from any folder. The board will serve the same file from flash with `esp_http_server` behind the same `webapi_handle`. Not built: symbol search on the page, the sections below.
 
 Static single-page app, gzip, stored in the flash data partition (about 100 to 200 KB budget, starting estimate), no external CDN so it works offline. Sections: Overview (live state, provider status), Stocks (watchlist, key, source), Place and units, Display, Pages, Assets, Weather layout editor (drag and resize, later), About. It talks only to section 4. Plain HTML, CSS and small vanilla JS; no framework or build step unless it proves necessary.
 
@@ -257,7 +261,9 @@ Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8
 | M3 PC link (deferred, no PC yet) | System page on fake telemetry first; protocol and agent MVP later | simulator first |
 | M4 Stocks | Yahoo provider, Stocks page, watchlist editing, Settings category | simulator first |
 
-M4 status: Yahoo provider, refresh job, watchlist and refresh settings in the store, the Stocks page (list and detail, five market states), the add-stock screen and the Settings Stocks category are built and run in the simulator. Still open: remove and reorder on the page, loading and stale states.
+M4 status: Yahoo provider, refresh job, watchlist and refresh settings in the store, the Stocks page (list and detail, five market states), the add-stock screen and the Settings Stocks category are built and run in the simulator. Remove and reorder (edit mode) and the loading and stale states are built too.
+
+M5 status: the web page's API is `core/webapi.c` (section 4.2): one pure handler, tested on the PC. v1 exposes the stocks watchlist only and has no login.
 
 | M5 Settings and web page | all Settings categories, Wi-Fi keyboard, web page and token pairing | partly |
 | M6 Assets | SD packs, Assets screens, Reload | yes |

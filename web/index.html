@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk Dashboard</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1c2026; --dim: #6b7380; --line: #e1e4e9;
+    --accent: #2f6fed; --accent-text: #ffffff; --bad: #d23b3b; --ok: #1f9d55;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171b; --card: #1d2127; --text: #e8ebef; --dim: #8f98a5; --line: #2c323a;
+      --accent: #5b8def; --accent-text: #0e1116; --bad: #ef6b6b; --ok: #4cc27f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; }
+  .ver { color: var(--dim); font-size: 13px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 12px; }
+  ul { list-style: none; margin: 0 0 12px; padding: 0; }
+  li { display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  li:last-child { border-bottom: 0; }
+  .sym { flex: 1; font-weight: 600; letter-spacing: .02em; }
+  .empty { color: var(--dim); padding: 8px 0 12px; }
+  button { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line);
+           border-radius: 8px; min-width: 40px; min-height: 40px; padding: 0 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--dim); }
+  button:disabled { opacity: .35; cursor: default; }
+  button.icon { padding: 0; }
+  button.remove { color: var(--bad); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  .add { display: flex; gap: 8px; }
+  input[type=text] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+                              border-radius: 8px; min-height: 40px; padding: 0 12px; }
+  input[type=text] { flex: 1; min-width: 0; }
+  input[type=text]:not(:placeholder-shown) { text-transform: uppercase; }
+  .bar { display: flex; align-items: center; gap: 12px; }
+  #msg { flex: 1; font-size: 14px; color: var(--dim); }
+  #msg.bad { color: var(--bad); }
+  #msg.ok { color: var(--ok); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Desk Dashboard</h1>
+    <span class="ver" id="ver"></span>
+  </header>
+
+  <section aria-labelledby="h-list">
+    <h2 id="h-list">Watchlist</h2>
+    <ul id="list"></ul>
+    <form class="add" id="add" autocomplete="off">
+      <input type="text" id="sym" maxlength="11" placeholder="Symbol, for example AAPL or RY.TO" aria-label="Symbol to add" spellcheck="false">
+      <button type="submit" id="addbtn">Add</button>
+    </form>
+  </section>
+
+  <div class="bar">
+    <span id="msg" role="status" aria-live="polite"></span>
+    <button id="revert" disabled>Revert</button>
+    <button id="save" class="primary" disabled>Save</button>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SYMBOL = /^[A-Za-z0-9.\-^]{1,11}$/;
+
+let server = null;                   // last state from the device
+let draft = null;                    // what the page shows: { list }
+let busy = false;
+
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const dirty = () => server && draft && !same(draft.list, server.settings["st.list"]);
+
+function say(text, kind) {
+  const m = $("msg");
+  m.textContent = text || "";
+  m.className = kind || "";
+}
+
+function render() {
+  const max = server.limits["st.list"].max;
+  const ul = $("list");
+  ul.replaceChildren();
+  if (draft.list.length === 0) {
+    const e = document.createElement("li");
+    e.className = "empty";
+    e.textContent = "No stocks in the watchlist";
+    ul.append(e);
+  }
+  draft.list.forEach((s, i) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    name.className = "sym";
+    name.textContent = s;
+    li.append(name,
+      btn("icon", "↑", `Move ${s} up`, i === 0, () => move(i, -1)),
+      btn("icon", "↓", `Move ${s} down`, i === draft.list.length - 1, () => move(i, 1)),
+      btn("icon remove", "×", `Remove ${s}`, false, () => { draft.list.splice(i, 1); render(); }));
+    ul.append(li);
+  });
+  const full = draft.list.length >= max;
+  $("sym").disabled = full;
+  $("addbtn").disabled = full;
+  $("sym").placeholder = full ? `The list is full (${max})` : "Symbol, for example AAPL or RY.TO";
+
+  const d = dirty();
+  $("save").disabled = busy || !d;
+  $("revert").disabled = busy || !d;
+}
+
+function btn(cls, text, label, disabled, fn) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = cls;
+  b.textContent = text;
+  b.setAttribute("aria-label", label);
+  b.disabled = disabled;
+  b.onclick = fn;
+  return b;
+}
+
+function move(i, d) {
+  const j = i + d;
+  [draft.list[i], draft.list[j]] = [draft.list[j], draft.list[i]];
+  render();
+}
+
+function adopt(state) {
+  server = state;
+  draft = { list: [...state.settings["st.list"]] };
+  $("ver").textContent = `v${state.version}`;
+  render();
+}
+
+async function api(method, path, body) {
+  const r = await fetch(path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+  let data = null;
+  try { data = await r.json(); } catch { /* not JSON */ }
+  return { ok: r.ok, status: r.status, data };
+}
+
+async function load(quiet) {
+  try {
+    const r = await api("GET", "/api/state");
+    if (!r.ok) throw new Error(String(r.status));
+    adopt(r.data);
+    if (!quiet) say("");
+  } catch {
+    say("Cannot reach the dashboard", "bad");
+  }
+}
+
+async function save() {
+  const body = { "st.list": draft.list };
+  busy = true; render();
+  try {
+    const r = await api("PATCH", "/api/settings", body);
+    if (r.ok) { adopt(r.data); say("Saved", "ok"); }
+    else if (r.data && r.data.error === "bad_value") say("Not saved: the list has a symbol the device does not accept", "bad");
+    else say("Not saved", "bad");
+  } catch {
+    say("Cannot reach the dashboard", "bad");
+  }
+  busy = false; render();
+}
+
+$("add").onsubmit = (e) => {
+  e.preventDefault();
+  const s = $("sym").value.trim().toUpperCase();
+  if (!s) return;
+  if (!SYMBOL.test(s)) { say("A symbol has letters, digits, . - or ^ only", "bad"); return; }
+  if (draft.list.includes(s)) { say(`${s} is already in the list`, "bad"); return; }
+  draft.list.push(s);
+  $("sym").value = "";
+  say("");
+  render();
+};
+$("save").onclick = save;
+$("revert").onclick = () => { adopt(server); say(""); };
+
+load();
+// The device can change too (touch screen); pick that up while nothing is being edited.
+setInterval(() => { if (!busy && !dirty()) load(true); }, 5000);
+</script>
+</body>
+</html>
