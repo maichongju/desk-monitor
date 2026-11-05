@@ -2,7 +2,7 @@
 
 What the PC agent and the device say to each other over the WebSocket at `/ws`. The wider network API (REST, settings, pairing) is in [../docs/architecture.md](../docs/architecture.md) section 4; this folder is the exact definition of the PC telemetry part. The firmware parser tests and the agent tests are meant to read the files in `samples/`.
 
-Current version: `proto` = 1. Status: the device side is implemented in `core/system/pclink.c` and tested against `samples/` (`core/tests/test_pclink.c`). The transport is `hal_pclink_t`. The simulator has both ends of it: a mock agent (`simulator/mock_agent.c`, the default) and a real WebSocket at `ws://localhost:8080/ws` (`platform/sim/websrv_sim.c`, started with `--pc-link ws`), so any client that speaks this protocol can drive the System page. The Windows agent is not written yet.
+Current version: `proto` = 1. Status: the device side is implemented in `core/system/pclink.c` (messages and sessions) and `core/system/pairing.c` (pairing), tested against `samples/` (`core/tests/test_pclink.c`, `core/tests/test_pairing.c`). The transport is `hal_pclink_t`. The simulator has both ends of it: a mock agent (`simulator/mock_agent.c`, the default) and a real WebSocket at `ws://localhost:8080/ws` (`platform/sim/websrv_sim.c`, started with `--pc-link ws`), so any client that speaks this protocol can drive the System page. The agent is `pc-agent/` (Go, console only for now); its tests check every sample it sends against `sys.schema.json`.
 
 ## Rules
 
@@ -15,13 +15,38 @@ Current version: `proto` = 1. Status: the device side is implemented in `core/sy
 
 | Direction | `t` | Fields |
 | --- | --- | --- |
-| agent to device | `hello` | `proto` (int), `agent` (version string), `pc` (computer name, max 31 chars), `token` (optional, ignored in v1) |
-| device to agent | `welcome` | `proto`, `device` (firmware version string), `interval_ms` |
-| device to agent | `error` | `code` (`proto`, `busy`; `auth` is kept for a later login), `msg` (short text); the device closes the link after it |
+| agent to device | `hello` | `proto` (int), `agent` (version string), `pc` (computer name, max 31 chars), `token` (optional: the token from pairing; leave it out when not paired) |
+| device to agent | `welcome` | `proto`, `device` (firmware version string), `interval_ms`, `access` (`"telemetry"` or `"full"`; absent means `"telemetry"`) |
+| device to agent | `error` | `code` (`proto`, `busy`, `auth`, `pair`), `msg` (short text); the device closes the link after it |
+| agent to device | `pair` | `code` (the 6 digits on the device's screen, **as text**, so leading zeros survive), `pc` (computer name) |
+| device to agent | `paired` | `token` (32 hex characters), `device` (firmware version); the device closes the link after it |
 | agent to device | `sys` | one telemetry sample, below |
 | either | `ping`, `pong` | no fields; send `ping` after 10 s of silence and answer with `pong`; 15 s of silence closes the link |
 
-`hello` must be the first message. v1 has no login (architecture.md 4.1), so the device accepts any `hello`; the optional `token` field is kept so a login can be added later without changing `proto`. A new WebSocket replaces the current one. The device accepts its own `proto` and one older. `welcome.interval_ms` is how often the agent sends `sys`: 1000 by default, and **0 means pause**. The device may send `welcome` again with a new interval at any time. The agent sends one `sys` right after `welcome`, then follows the interval, and never sends faster than it.
+A connection starts with either `hello` or `pair`, never both. `hello` needs no login: without a `token` the device links with `access: "telemetry"` and takes samples. With a `token` that is right, `access` is `"full"` (anything beyond telemetry, such as settings, needs it); with one that is wrong, the device answers `error` `auth` and closes, so the agent knows it must pair again (see Pairing below). A new WebSocket replaces the current one. The device accepts its own `proto` and one older.
+
+## Pairing
+
+Telemetry needs no login. Anything more needs a **token**, which the device hands out once after the owner shows they are at the device.
+
+1. On the device, Settings > PC > Pair a PC opens a pairing window and shows a 6-digit code.
+2. The agent connects and sends `pair` with that code and its computer name, as the first message of a connection of its own.
+3. If the code is right, the device makes a random token, answers `paired` with it, and closes. It keeps only a hash of the token and the PC's name. If the code is wrong or no window is open, it answers `error` with code `pair` (`msg` says which) and closes.
+4. The agent saves the token and sends it in `hello` from then on. No code is needed again.
+
+| Rule | Value |
+| --- | --- |
+| Code | 6 digits, random, shown only on the device's screen, never logged by the device |
+| Window | 120 s from when it was opened; opening it again gives a new code |
+| Wrong codes | 3, then the window closes (even the right code is then refused) |
+| Token | 32 hex characters (128 random bits), sent once in `paired` |
+| Kept on the device | the first 128 bits of SHA-256 of the token text, and the PC's name |
+| PCs | one at a time; pairing again replaces the token, so the old one stops working |
+| Forgetting | Forget in Settings > PC on the device removes it; `pc-agent unpair` removes the agent's copy |
+
+The code only *authorises* a pairing; the token is not derived from it. Six digits fall to an offline guess in seconds, so the device judges every try itself and limits them.
+
+What this does and does not protect: a web page in the owner's browser cannot pair or link (the WebSocket refuses any request that carries an `Origin` other than its own page), and a device on the network cannot pair without the code or link with full access without the token. It does **not** hide the traffic: the connection is plain WebSocket on the home network, so someone listening on that network while pairing, or later, can read the token. Someone on the network can also use up the three tries in a window (the owner opens a new one), and can drop a paired agent's link by connecting without a token, since a new connection replaces the old one. HTTPS or a key-exchange pairing would close the first of these later without changing the messages. `welcome.interval_ms` is how often the agent sends `sys`: 1000 by default, and **0 means pause**. The device may send `welcome` again with a new interval at any time. The agent sends one `sys` right after `welcome`, then follows the interval, and never sends faster than it.
 
 `settings`, `patch` and `status` share the same socket and are defined in architecture.md 4.3; they do not affect telemetry.
 
@@ -79,7 +104,9 @@ Notes:
 
 | File | Shows |
 | --- | --- |
-| `hello.json`, `welcome.json` | the handshake |
+| `hello.json`, `hello-unpaired.json` | the handshake from the agent: with a token, and without one (telemetry only) |
+| `welcome.json`, `welcome-telemetry.json` | the device's answer with `access` `full` and `telemetry` |
+| `pair.json`, `paired.json`, `error-pair.json` | pairing: the agent's code, the device's token, and a refusal |
 | `sys-full.json` | everything present, two drives |
 | `sys-minimal.json` | Windows counters only, no sensor driver: CPU load, RAM, network without ping, one drive |
 | `sys-no-gpu.json` | no `gpu` block: the GPU slot is left out of the page |

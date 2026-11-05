@@ -80,12 +80,30 @@ static void test_samples(void)
     load("hello.json");
     assert(pclink_msg_type(file, file_len) == PCLINK_MSG_HELLO);
     assert(pclink_parse_hello(file, file_len, &h));
-    assert(h.proto == 1 && strcmp(h.pc, "DESKTOP") == 0 && strcmp(h.agent, "0.1.0") == 0);
+    assert(h.proto == 1 && strcmp(h.pc, "DESKTOP") == 0 && strcmp(h.agent, "0.2.0") == 0);
+    assert(strcmp(h.token, "00112233445566778899aabbccddeeff") == 0);
+    load("hello-unpaired.json");
+    assert(pclink_parse_hello(file, file_len, &h) && h.token[0] == '\0');
     pclink_welcome_t w;
     load("welcome.json");
     assert(pclink_msg_type(file, file_len) == PCLINK_MSG_WELCOME);
     assert(pclink_parse_welcome(file, file_len, &w));
-    assert(w.proto == 1 && w.interval_ms == 1000 && strcmp(w.device, "0.1.0") == 0);
+    assert(w.proto == 1 && w.interval_ms == 1000 && strcmp(w.device, "0.1.0") == 0 && w.full);
+    load("welcome-telemetry.json");
+    assert(pclink_parse_welcome(file, file_len, &w) && !w.full);
+
+    /* Pairing samples. */
+    pclink_pair_t p;
+    load("pair.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_PAIR && pclink_parse_pair(file, file_len, &p));
+    assert(strcmp(p.code, "040896") == 0 && strcmp(p.pc, "DESKTOP") == 0);   /* the leading zero is kept */
+    load("paired.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_PAIRED);
+    char built[160];
+    size_t n = pclink_build_paired(built, sizeof built, "00112233445566778899aabbccddeeff", "0.1.0");
+    assert(n > 0 && strstr(file, "\"token\": \"00112233445566778899aabbccddeeff\"") != nullptr);   /* same fields as the sample */
+    load("error-pair.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_ERROR && strstr(file, "\"pair\"") != nullptr);
 }
 
 /* ---- parsing rules ---- */
@@ -173,7 +191,34 @@ static void test_builders(void)
     snprintf(w.device, sizeof w.device, "1.2.3");
     n = pclink_build_welcome(buf, sizeof buf, &w);
     pclink_welcome_t wb;
-    assert(n > 0 && pclink_parse_welcome(buf, n, &wb) && wb.interval_ms == 0 && strcmp(wb.device, "1.2.3") == 0);
+    assert(n > 0 && pclink_parse_welcome(buf, n, &wb) && wb.interval_ms == 0 && strcmp(wb.device, "1.2.3") == 0 && !wb.full);
+    assert(strstr(buf, "\"access\":\"telemetry\"") != nullptr);
+    w.full = true;
+    n = pclink_build_welcome(buf, sizeof buf, &w);
+    assert(strstr(buf, "\"access\":\"full\"") != nullptr && pclink_parse_welcome(buf, n, &wb) && wb.full);
+    /* A welcome from a device that predates access levels, or with an unknown one, is telemetry only. */
+    const char *old = "{\"t\":\"welcome\",\"proto\":1,\"device\":\"1.0\",\"interval_ms\":1000}";
+    assert(pclink_parse_welcome(old, strlen(old), &wb) && !wb.full);
+    const char *odd = "{\"t\":\"welcome\",\"proto\":1,\"interval_ms\":1000,\"access\":\"root\"}";
+    assert(pclink_parse_welcome(odd, strlen(odd), &wb) && !wb.full);
+
+    /* pair and paired. */
+    pclink_pair_t pr = {};
+    snprintf(pr.code, sizeof pr.code, "123456");
+    snprintf(pr.pc, sizeof pr.pc, "MY \"PC\"");
+    n = pclink_build_pair(buf, sizeof buf, &pr);
+    pclink_pair_t prb;
+    assert(n > 0 && pclink_msg_type(buf, n) == PCLINK_MSG_PAIR && pclink_parse_pair(buf, n, &prb));
+    assert(strcmp(prb.code, "123456") == 0 && strcmp(prb.pc, "MY \"PC\"") == 0);
+    const char *nocode = "{\"t\":\"pair\",\"pc\":\"BOX\"}";
+    assert(!pclink_parse_pair(nocode, strlen(nocode), &prb));
+    const char *numcode = "{\"t\":\"pair\",\"code\":123456}";
+    assert(!pclink_parse_pair(numcode, strlen(numcode), &prb));   /* the code is text: leading zeros matter */
+    const char *longcode = "{\"t\":\"pair\",\"code\":\"123456789012345678901234567890\"}";
+    assert(pclink_parse_pair(longcode, strlen(longcode), &prb) && strlen(prb.code) == sizeof prb.code - 1);
+    n = pclink_build_paired(buf, sizeof buf, "00112233445566778899aabbccddeeff", "9.9");
+    assert(pclink_msg_type(buf, n) == PCLINK_MSG_PAIRED);
+    assert(strcmp(buf, "{\"t\":\"paired\",\"token\":\"00112233445566778899aabbccddeeff\",\"device\":\"9.9\"}") == 0);
 
     n = pclink_build_error(buf, sizeof buf, "auth", "wrong token");
     assert(pclink_msg_type(buf, n) == PCLINK_MSG_ERROR);
@@ -309,6 +354,7 @@ static void test_session(void)
     assert(f.out_n == 1 && pclink_msg_type(f.out[0], strlen(f.out[0])) == PCLINK_MSG_WELCOME);
     pclink_welcome_t w;
     assert(pclink_parse_welcome(f.out[0], strlen(f.out[0]), &w) && w.interval_ms == 1000 && strcmp(w.device, "9.9") == 0);
+    assert(w.full && pclink_full_access(&l));   /* a token that verified */
     assert(store_read(&st, STORE_SYS, &got, sizeof got, 1000, &info));
     assert(info.src == SRC_LIVE && info.freshness == REC_FRESH);
     assert(near(got.cpu_usage.v, 33) && near(got.net_rx.v, 2.0f) && got.received && got.last_update_ms == 1000);
@@ -392,6 +438,110 @@ static void test_session(void)
     assert(pclink_run(&l) && !l.linked && f.out_n == 0);
 }
 
+/* ---- access levels and pairing ---- */
+
+static pairing_result_t g_pair_answer;
+static char             g_pair_code[16], g_pair_pc[32];
+static int              g_pair_calls;
+
+static pairing_result_t fake_pair(void *user, const char *code, const char *pc, char *token, size_t cap)
+{
+    (void)user;
+    g_pair_calls++;
+    snprintf(g_pair_code, sizeof g_pair_code, "%s", code);
+    snprintf(g_pair_pc, sizeof g_pair_pc, "%s", pc);
+    if (g_pair_answer == PAIRING_OK) {
+        snprintf(token, cap, "00112233445566778899aabbccddeeff");
+    }
+    return g_pair_answer;
+}
+
+static void test_access_and_pairing(void)
+{
+    static fake_t f;
+    static hal_pclink_t io;
+    static hal_clock_t clk;
+    static store_t st;
+    static telemetry_t body;
+    static pclink_t l;
+    pclink_welcome_t w;
+
+    /* No token: linked with telemetry access, and samples are taken. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"agent\":\"a\",\"pc\":\"BOX\"}");
+    push(&f, "{\"t\":\"sys\",\"cpu\":{\"load\":12}}");
+    assert(pclink_run(&l));
+    assert(l.linked && !l.full && !pclink_full_access(&l) && !f.closed);
+    assert(pclink_parse_welcome(f.out[0], strlen(f.out[0]), &w) && !w.full && l.samples == 1);
+
+    /* An empty token is the same as none. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"token\":\"\"}");
+    assert(pclink_run(&l) && l.linked && !l.full);
+
+    /* A token with no way to check it (verify not set): linked, but never full access. */
+    setup(&f, &io, &clk, &st, &body, &l, nullptr);
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"token\":\"anything\"}");
+    assert(pclink_run(&l) && l.linked && !l.full);
+
+    /* A stale token is refused, not quietly downgraded, so the agent can say it needs pairing again. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"token\":\"stale\"}");
+    assert(pclink_run(&l) && f.closed && !l.linked && strstr(f.out[0], "\"auth\"") != nullptr);
+
+    /* Full access ends with the link. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    f.now = 100;
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"token\":\"good\"}");
+    assert(pclink_run(&l) && pclink_full_access(&l));
+    f.connected = false;
+    assert(pclink_run(&l) && !pclink_full_access(&l));
+    f.connected = true;
+    push(&f, "{\"t\":\"hello\",\"proto\":1}");
+    assert(pclink_run(&l) && l.linked && !pclink_full_access(&l));   /* the next session starts without it */
+
+    /* Pairing, right code: `paired` carries the token, then the device closes. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    l.cfg.pair = fake_pair;
+    g_pair_answer = PAIRING_OK;
+    g_pair_calls = 0;
+    push(&f, "{\"t\":\"pair\",\"code\":\"123456\",\"pc\":\"OFFICE\"}");
+    assert(pclink_run(&l));
+    assert(g_pair_calls == 1 && strcmp(g_pair_code, "123456") == 0 && strcmp(g_pair_pc, "OFFICE") == 0);
+    assert(f.out_n == 1 && pclink_msg_type(f.out[0], strlen(f.out[0])) == PCLINK_MSG_PAIRED);
+    assert(strstr(f.out[0], "00112233445566778899aabbccddeeff") != nullptr && strstr(f.out[0], "\"9.9\"") != nullptr);
+    assert(f.closed && !l.linked);
+
+    /* Pairing, wrong code, and no window open: an error and a closed link, never a token. */
+    for (int k = 0; k < 2; k++) {
+        setup(&f, &io, &clk, &st, &body, &l, only_good);
+        l.cfg.pair = fake_pair;
+        g_pair_answer = k == 0 ? PAIRING_WRONG : PAIRING_CLOSED;
+        push(&f, "{\"t\":\"pair\",\"code\":\"000000\",\"pc\":\"X\"}");
+        assert(pclink_run(&l));
+        assert(f.out_n == 1 && pclink_msg_type(f.out[0], strlen(f.out[0])) == PCLINK_MSG_ERROR);
+        assert(strstr(f.out[0], "\"pair\"") != nullptr && strstr(f.out[0], "token") == nullptr);
+        assert(f.closed && !l.linked && !l.full);
+    }
+
+    /* A pair message after hello, a pair with no code, and pairing not offered at all: all refused. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    l.cfg.pair = fake_pair;
+    g_pair_answer = PAIRING_OK;
+    g_pair_calls = 0;
+    push(&f, "{\"t\":\"hello\",\"proto\":1}");
+    push(&f, "{\"t\":\"pair\",\"code\":\"123456\"}");
+    assert(pclink_run(&l));
+    assert(g_pair_calls == 0 && f.closed);
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    l.cfg.pair = fake_pair;
+    push(&f, "{\"t\":\"pair\"}");
+    assert(pclink_run(&l) && g_pair_calls == 0 && f.closed);
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    push(&f, "{\"t\":\"pair\",\"code\":\"123456\"}");
+    assert(pclink_run(&l) && f.closed && f.out_n == 1 && strstr(f.out[0], "\"proto\"") != nullptr);
+}
+
 int main(void)
 {
     test_samples();
@@ -399,6 +549,7 @@ int main(void)
     test_builders();
     test_history();
     test_session();
+    test_access_and_pairing();
     puts("test_pclink: ok");
     return 0;
 }

@@ -62,6 +62,14 @@ typedef struct hal_clock {
     int64_t (*unix_s)(void *ctx);
 } hal_clock_t;
 
+/* Cryptographically secure random bytes (esp_fill_random on the board, the operating system's generator in the
+ * simulator). Used for the pairing code and token. */
+typedef struct hal_random {
+    void *ctx;
+    /* Fills `buf` with `len` random bytes. False when the platform could not (callers then do not proceed). */
+    bool (*fill)(void *ctx, void *buf, size_t len);
+} hal_random_t;
+
 /* A short mutex. Code that takes an optional lock treats nullptr as "single threaded". */
 typedef struct hal_lock {
     void *ctx;

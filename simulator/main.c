@@ -12,6 +12,8 @@
 #include "layout.h"
 #include "manual_clock.h"
 #include "mock_agent.h"
+#include "random_sim.h"
+#include "system/pairing.h"
 #include "system/pclink.h"
 #include "version.h"
 #include "hal_sim.h"
@@ -469,6 +471,7 @@ int main(int argc, char **argv)
     const char *settings_path = "sim_settings.ini";
     const char *log_path = nullptr;   /* default: dash_sim.log next to the executable */
     bool pc_link_ws = false;          /* --pc-link ws: the real agent over the WebSocket instead of the mock */
+    bool pair_open = false;           /* --pair-open: start with the pairing window open (its code is logged) */
     int web_port = 8080;              /* the web page, on localhost only; 0 turns it off */
     bool log_debug = true;   /* the simulator is a debugging tool; --quiet drops the debug lines */
     uint32_t shot_after_ms = 1500, exit_after_ms = 0;
@@ -562,6 +565,8 @@ int main(int argc, char **argv)
             swipe_test = true;
         } else if (!strcmp(argv[i], "--settings-file") && i + 1 < argc) {
             settings_path = argv[++i];
+        } else if (!strcmp(argv[i], "--pair-open")) {
+            pair_open = true;
         } else if (!strcmp(argv[i], "--pc-link") && i + 1 < argc) {
             const char *which = argv[++i];
             if (!strcmp(which, "ws")) {
@@ -589,7 +594,7 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -624,6 +629,11 @@ int main(int argc, char **argv)
     static settings_t settings;
     hal_sim_kv_open(&kv, settings_path);
     settings_init(&settings, &kv.kv);
+    static pairing_t pairing;   /* which PC agent may do more than send numbers (settings_path keeps it across runs) */
+    pairing_init(&pairing, &(pairing_cfg_t){.kv = &kv.kv, .clock = hal_sim_clock(), .random = hal_sim_random()});
+    if (pair_open && pairing_open(&pairing)) {
+        LOG_I("pairing window open, code %s", pairing_code(&pairing));   /* the simulator may log it; the device never does */
+    }
 
     /* Data store and scheduler. The simulator has no tasks, so the main loop steps the scheduler. */
     static store_t store;
@@ -666,7 +676,9 @@ int main(int argc, char **argv)
     }
     mock_agent_init(&mock_pc, hal_sim_clock(), (agent_mode_t)ctl.pc_mode);   /* Live; the controls window changes it */
     pclink_init(&pc_link, &(pclink_cfg_t){.io = pc_link_ws ? websrv_pclink(&web) : &mock_pc.io, .clock = hal_sim_clock(),
-                                          .store = &store, .device_version = DASH_VERSION});   /* no login: any hello is accepted */
+                                          .store = &store, .device_version = DASH_VERSION,
+                                          .verify = pairing_verify, .verify_user = &pairing,
+                                          .pair = pairing_redeem, .pair_user = &pairing});
     if (pc_link_ws) {
         LOG_I("PC link: real agent over the WebSocket");
     }
@@ -764,6 +776,7 @@ int main(int argc, char **argv)
     wifi_init(&wifi, hal_sim_wifi(hal_sim_clock(), !wifi_off), &kv.kv);
     (void)wifi_restore(&wifi);
     settings_page_set_wifi(&wifi);
+    settings_page_set_pairing(&pairing, &pc_link);
     static stock_search_t stock_find;
     stock_search_init(&stock_find, hal_sim_http(), hal_sim_worker_runner());
     stocks_page_set_search(&stock_find);

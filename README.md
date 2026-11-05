@@ -13,7 +13,7 @@ A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 scr
 | `ui/` | LVGL UI: shell with top bar, swipe pages, brightness popup and Settings entry (pages are placeholders) | started |
 | `firmware/` | ESP-IDF project: board glue, display, network, storage, settings | empty |
 | `simulator/` | PC simulator (SDL) that runs `core/` and `ui/` | working: fake telemetry demo, see [simulator/README.md](simulator/README.md) |
-| `pc-agent/` | Windows Agent in C# that sends telemetry | empty |
+| `pc-agent/` | PC agent in Go (Windows first, Linux and macOS compile) that sends telemetry | console version works |
 | `ui-design/` | EEZ Studio project and export notes | empty |
 | `sdcard/` | Asset pack; its contents are copied to the SD card root | empty |
 | `protocol/` | PC link protocol: spec, JSON schema and sample messages for the firmware and agent tests | spec written; not implemented (the simulator uses mock telemetry) |

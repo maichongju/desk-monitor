@@ -1,0 +1,102 @@
+# PC agent
+
+A small program that runs on your computer and sends its CPU, memory, network and disk numbers to the desk dashboard, which shows them on the System page and the Home page.
+
+Written in Go. It builds for Windows, Linux and macOS from the same code; Windows is the one that has been run. It is a console program for now: no tray icon and no autostart yet.
+
+## What it sends
+
+| Block | Content |
+| --- | --- |
+| `cpu` | load in percent |
+| `ram` | used and total, in GB (2^30 bytes, as Task Manager shows) |
+| `net` | the main adapter (the one with the most traffic since boot) and its download and upload in bytes per second |
+| `disks` | fixed drives only, sorted by id, at most 8 |
+
+Anything the agent cannot read is left out of the message, never sent as 0. Not sent yet: CPU temperature, clock and power, GPU, ping. The exact message format is in [../protocol/README.md](../protocol/README.md).
+
+## Build and run
+
+You need [Go](https://go.dev/dl/) 1.27 or newer.
+
+```bash
+go build -o pc-agent
+./pc-agent --url ws://localhost:8080/ws
+```
+
+On Windows the file is `pc-agent.exe`. Stop it with Ctrl+C; it closes the link cleanly.
+
+| Command | What it does |
+| --- | --- |
+| `pc-agent` | runs the agent (the same as `pc-agent run`) |
+| `pc-agent pair` | pairs this PC with the device, see below |
+| `pc-agent unpair` | forgets the pairing on this PC |
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--url` | the paired device, else `ws://localhost:8080/ws` | WebSocket address of the device |
+| `--config` | `desk-monitor/pc-agent.json` in your user configuration folder | where the pairing is kept |
+| `--code` | asked for | `pair` only: the 6-digit code from the device |
+
+The sample interval is not an option: the device sets it in its `welcome` message, and can change it or pause the agent at any time.
+
+If the device is not there or drops the link, the agent keeps trying, waiting 1 second at first and up to 30 seconds between attempts. A new connection replaces the old one on the device.
+
+## Pairing
+
+An unpaired agent can send its numbers to the System page and nothing more. Pairing gives it a token, which is what lets it do more later (change settings). You pair once per PC:
+
+1. On the device open Settings > PC > Pair a PC. It shows a 6-digit code for two minutes.
+2. Run `pc-agent pair` and type the code (spaces and dashes are fine), or give it with `--code 123456`.
+3. The agent saves the token. From then on `pc-agent` sends it automatically and the log says `full access`.
+
+Three wrong codes close the window on the device; open a new one. Pairing another PC replaces the first. To remove a pairing use Forget in Settings > PC on the device (the agent then says it is sending telemetry only and to pair again) and `pc-agent unpair` on the PC.
+
+The token is saved in the config file in your user configuration folder (`%AppData%` on Windows, `~/.config` on Linux, `~/Library/Application Support` on macOS), readable by your user only, together with the address it belongs to: the agent never sends a token to a different address. The connection is plain WebSocket on your home network, so anyone listening on that network can read the token; see the protocol notes for what pairing does and does not protect.
+
+## Try it with the simulator
+
+In one terminal, start the simulator with the real WebSocket instead of its built-in mock agent, on the System page:
+
+```bash
+dash_sim --pc-link ws --page 1
+```
+
+In another, run the agent. The System page then shows this computer's numbers. Without `--pc-link ws` the simulator uses its mock agent and ignores the real one.
+
+To try pairing, start the simulator with `--pair-open`, which opens the pairing window at once and prints the code in its log (the real device never logs the code), or open it from Settings > PC in the window. Add `--settings-cat 8` to start on that screen. The simulator keeps the pairing in `sim_settings.ini` between runs, like the device does in flash.
+
+## Tests
+
+```bash
+go test ./...
+```
+
+The tests run the agent against a fake device and check every sample it sends against [../protocol/sys.schema.json](../protocol/sys.schema.json). One test reads the real machine and checks that too.
+
+## Cross-compiling
+
+```bash
+GOOS=linux GOARCH=amd64 go build -o pc-agent
+GOOS=darwin GOARCH=arm64 go build -o pc-agent
+```
+
+Both compile; neither has been run. On Linux and macOS the drive list may need a filter for removable media (`internal/metrics/fixed_other.go`).
+
+## Layout
+
+| Path | Job |
+| --- | --- |
+| `main.go` | the commands (`run`, `pair`, `unpair`), Ctrl+C, wiring |
+| `internal/metrics` | reads the machine into a `Sample` (`System`) |
+| `internal/link` | the protocol: the reconnecting session, and `Pair` |
+| `internal/config` | the saved device address and token |
+
+## Not done yet
+
+- Using the paired token for anything yet: the device does not have the settings messages (`settings`, `patch`) to offer, so `full access` changes nothing today.
+- The token in the system's credential store (DPAPI, Keychain, Secret Service) instead of a file.
+- Installing the agent (copy to a fixed folder, register autostart: Windows Run key, a launchd agent, a systemd user unit).
+- A tray icon.
+- CPU temperature and power (needs a kernel driver and administrator rights on Windows).
+- Finding the device without typing its address.

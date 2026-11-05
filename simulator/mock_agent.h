@@ -32,7 +32,6 @@ typedef struct {
     unsigned            rng;
 } mock_agent_t;
 
-#define MOCK_AGENT_TOKEN "sim-token"
 
 void mock_agent_init(mock_agent_t *a, const hal_clock_t *clock, agent_mode_t mode);
 

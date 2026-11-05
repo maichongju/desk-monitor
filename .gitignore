@@ -6,6 +6,8 @@ sdkconfig.old
 .env
 bin/
 obj/
+pc-agent/pc-agent
+pc-agent/pc-agent.exe
 .vscode/
 
 # Simulator

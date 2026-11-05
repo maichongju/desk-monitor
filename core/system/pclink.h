@@ -10,6 +10,7 @@
 
 #include "hal.h"
 #include "base/store.h"
+#include "system/pairing.h"
 #include "system/telemetry.h"
 
 #ifdef __cplusplus
@@ -29,7 +30,9 @@ typedef enum : uint8_t {
     PCLINK_MSG_ERROR,
     PCLINK_MSG_SYS,
     PCLINK_MSG_PING,
-    PCLINK_MSG_PONG
+    PCLINK_MSG_PONG,
+    PCLINK_MSG_PAIR,
+    PCLINK_MSG_PAIRED
 } pclink_msg_t;
 
 pclink_msg_t pclink_msg_type(const char *text, size_t len);
@@ -55,29 +58,46 @@ typedef struct {
     int      proto;
     char     device[24];
     uint32_t interval_ms;   /* 0 = pause */
+    bool     full;          /* access: true "full" (a paired agent), false "telemetry"; a welcome without it is telemetry */
 } pclink_welcome_t;
+
+/* The first message of a pairing connection, sent instead of hello (protocol/README.md, "Pairing"). */
+typedef struct {
+    char code[16];   /* longer text is cut, so it never matches the 6 digits */
+    char pc[32];
+} pclink_pair_t;
 
 [[nodiscard]] bool pclink_parse_hello(const char *text, size_t len, pclink_hello_t *out);
 [[nodiscard]] bool pclink_parse_welcome(const char *text, size_t len, pclink_welcome_t *out);
+[[nodiscard]] bool pclink_parse_pair(const char *text, size_t len, pclink_pair_t *out);
 
 /* Each builder returns the length written (and terminates the text), or 0 when `cap` is too small. */
 size_t pclink_build_hello(char *buf, size_t cap, const pclink_hello_t *h);
 size_t pclink_build_welcome(char *buf, size_t cap, const pclink_welcome_t *w);
-size_t pclink_build_error(char *buf, size_t cap, const char *code, const char *msg);   /* "auth", "proto", "busy" */
+size_t pclink_build_pair(char *buf, size_t cap, const pclink_pair_t *p);
+size_t pclink_build_paired(char *buf, size_t cap, const char *token, const char *device);
+size_t pclink_build_error(char *buf, size_t cap, const char *code, const char *msg);   /* "auth", "pair", "proto", "busy" */
 size_t pclink_build_ping(char *buf, size_t cap);
 size_t pclink_build_pong(char *buf, size_t cap);
 
 /* ---- session ---- */
 
 typedef bool (*pclink_verify_fn_t)(void *user, const char *token);
+/* Redeems a pairing code (pairing_redeem has this shape); on success `token` holds the new token. */
+typedef pairing_result_t (*pclink_pair_fn_t)(void *user, const char *code, const char *pc, char *token, size_t cap);
 
 typedef struct {
     const hal_pclink_t *io;
     const hal_clock_t  *clock;
     store_t            *store;
-    const char         *device_version;   /* sent in `welcome` */
-    pclink_verify_fn_t  verify;           /* nullptr accepts any token (simulator only) */
+    const char         *device_version;   /* sent in `welcome` and `paired` */
+    /* Telemetry needs no login: a hello without a token links with telemetry access. A hello with a token must pass
+     * `verify` (a wrong one is refused with `auth`) and then has full access. With no `verify`, no token is
+     * ever checked, so nobody has full access. */
+    pclink_verify_fn_t  verify;
     void               *verify_user;
+    pclink_pair_fn_t    pair;             /* nullptr: pairing is not available, a `pair` message is refused */
+    void               *pair_user;
 } pclink_cfg_t;
 
 typedef struct {
@@ -85,6 +105,7 @@ typedef struct {
     telemetry_t  cur;          /* the latest sample plus the history */
     uint32_t     interval_ms;
     bool         linked;       /* handshake done */
+    bool         full;         /* the linked agent proved a paired token */
     bool         was_connected;
     bool         welcome_due;
     uint32_t     last_rx_ms, last_tx_ms;
@@ -95,6 +116,9 @@ typedef struct {
 } pclink_t;
 
 void pclink_init(pclink_t *l, const pclink_cfg_t *cfg);
+
+/* True while a paired agent is linked: the gate for anything beyond telemetry (reading and changing settings). */
+bool pclink_full_access(const pclink_t *l);
 
 /* Tells the agent how often to send (0 pauses). Sent with the next run when linked, and on every new link. */
 void pclink_set_interval(pclink_t *l, uint32_t interval_ms);

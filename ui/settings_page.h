@@ -7,6 +7,8 @@
 #include "place/city_search.h"
 #include "lvgl.h"
 #include "settings.h"
+#include "system/pairing.h"
+#include "system/pclink.h"
 #include "wifi.h"
 
 #ifdef __cplusplus
@@ -39,6 +41,10 @@ void settings_page_open_set_time(void);
 /* Gives the Wi-Fi category its connection (core/wifi.h). Without it (nullptr, the default) the category stays empty.
  * The host calls wifi_poll() itself. `wifi` must outlive the UI. */
 void settings_page_set_wifi(wifi_t *wifi);
+
+/* Gives the PC category its pairing (core/system/pairing.h) and, optionally, the link to show "Connected" from. Without a
+ * pairing (nullptr, the default) the category stays empty. Both must outlive the UI. */
+void settings_page_set_pairing(pairing_t *pairing, const pclink_t *link);
 
 /* Opens the Wi-Fi password screen for the listed network `ssid`, or the hidden-network screen when `ssid` is nullptr
  * or empty (screenshots and tests). Needs a connection from settings_page_set_wifi(). */

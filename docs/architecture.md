@@ -8,7 +8,7 @@ Status: draft for review, written 2026-11-02 once the page mockups were complete
  Internet                          Wi-Fi (LAN)                          PC (Windows)
  Open-Meteo, Yahoo,                +-------------------------+          +---------------+
  geo-IP, SNTP          <---HTTPS-->|   Device (ESP32-P4)     |<--WS---->|   PC agent    |
-                                   |   firmware              |  telemetry|  (C#, tray)  |
+                                   |   firmware              |  telemetry|  (Go, tray)  |
  Browser (any LAN PC)  <---HTTP--->|   web page + REST + WS  |  + control|               |
                                    +-----------+-------------+          +---------------+
                                                | SDMMC
@@ -116,7 +116,7 @@ One **settings struct** is the source of truth, kept in NVS (small values) with 
 | `stocks` | watchlist[8], extended hours, refresh | |
 | `layout` | weather blocks, system view and slot contents | short lists; invalid falls back to defaults |
 | `pages` | order, hidden pages | |
-| `auth` | web token hash | |
+| `pair` | hash of the paired PC agent's token, and that PC's name | not a `settings_set` group: kept in its own two keys (`pair.hash`, `pair.pc`) by `core/system/pairing.c`, written at once, never sent out |
 
 Mechanics: every change goes through `settings_set(group, patch)`, which validates (clamps and rejects unknown values), applies, notifies interested modules by group, and schedules a debounced NVS write (2 s). Touch, web page and PC agent all call this one function, so the three editors cannot disagree. Secrets are write-only through the API: the device answers "key set: yes/no", never the key. NVS is not encrypted in v1 (open decision 4).
 
@@ -173,7 +173,8 @@ One schema, three clients (browser, PC agent, later USB). JSON text messages. Ve
 ### 4.1 Transport and auth
 
 - Device advertises `dashboard.local` (mDNS) and a service `_deskdash._tcp`. HTTP on port 80, WebSocket at `/ws`.
-- **No login in v1** (decided 2026-11-04). Anyone on the home network can open the page and change what it exposes; the earlier token pairing (hash on the device, `Authorization: Bearer`, lockout) is dropped. Secrets stay write-only, and v1 exposes none. The PC agent's WebSocket (section 4.3) has no pairing either: any `hello` is accepted, and the `token` field in it is optional and ignored.
+- **The web page has no login** (decided 2026-11-04). Anyone on the home network can open the page and change what it exposes, which is the stocks watchlist only. Secrets stay write-only, and the page exposes none.
+- **The PC agent has two levels** (decided 2026-11-05, because the agent is meant to change settings, not only send numbers). Without a token it links as `telemetry`: it can feed the System page and nothing else, no login needed. With the token it got from **pairing** it links as `full`, which is the gate for reading and changing settings. Pairing is section 4.5.
 - Plain HTTP on a home LAN in v1. HTTPS with a self-signed certificate is a later option (open decision 5).
 
 ### 4.2 REST (web page)
@@ -196,8 +197,10 @@ Every message is `{ "t": "<type>", ... }`.
 
 | Direction | `t` | Content |
 | --- | --- | --- |
-| agent to device | `hello` | `proto`, agent version, PC name, `token` |
-| device to agent | `welcome` | `proto`, device version, wanted telemetry interval, accepted fields |
+| agent to device | `pair` | the 6-digit pairing code and the PC name, instead of `hello` (section 4.5) |
+| device to agent | `paired` | the new token, once (section 4.5) |
+| agent to device | `hello` | `proto`, agent version, PC name, `token` (optional: none means telemetry only) |
+| device to agent | `welcome` | `proto`, device version, wanted telemetry interval, `access` (`telemetry` or `full`) |
 | agent to device | `sys` | telemetry sample (below), every 1 s |
 | device to agent | `settings` | full settings (secrets masked) on connect and on change |
 | either | `patch` | same body as `PATCH /api/settings/<group>` |
@@ -216,6 +219,10 @@ The JSON schema and sample messages live in `protocol/` and are used by both the
 
 Find the device by mDNS (fall back to the last good address, then a typed address), connect, send `hello`, then stream. Reconnect with 1 s to 30 s backoff. Sampling follows the device's wanted interval so the agent can idle when the device screen is off (`welcome.interval_ms` = 0 means "pause").
 
+### 4.5 Pairing the PC agent
+
+The owner opens Settings > PC > Pair a PC on the device, which shows a 6-digit code for two minutes. The agent (`pc-agent pair`) sends it; if it is right the device makes a random 128-bit token, hands it over once, and keeps only a hash. The agent stores the token in its config file and sends it in `hello` from then on. Three wrong codes close the window. One PC is paired at a time, and Forget in Settings > PC removes it. The code only authorises a pairing and is not the token, because six digits would fall to an offline guess. The messages, limits and what this does and does not protect (plain WebSocket: the token can be read by someone listening on the home network) are in [../protocol/README.md](../protocol/README.md), "Pairing". Core: `core/system/pairing.c` (the window, the tries, the hash), `core/system/pclink.c` (the access level), `ui/pair_page.c` (the screen). Not built yet: using `full` access, since the `settings` and `patch` messages of section 4.3 do not exist yet.
+
 ## 5. Web page
 
 **Built (v1).** `web/index.html` is one self-contained file (inline CSS and JS, about 7 KB, light and dark by the browser's setting) that edits the stocks watchlist only (add, remove, reorder), with Save and Revert; it re-reads the device every 5 s while nothing is being edited. The simulator serves it from `platform/sim/websrv_sim.c`, a small non-blocking socket server (no library, polled from the main loop, listening on `localhost:8080` only; `--web-port n` changes it, 0 turns it off). CMake compiles the page into the simulator, so it runs from any folder. The board will serve the same file from flash with `esp_http_server` behind the same `webapi_handle`. Not built: symbol search on the page, the sections below.
@@ -224,7 +231,11 @@ Static single-page app, gzip, stored in the flash data partition (about 100 to 2
 
 ## 6. PC agent
 
-C# on .NET (current LTS), Windows only. Sensors via LibreHardwareMonitorLib; CPU temperature, real clock and power need its kernel driver, so the first run asks for administrator rights once, or the agent runs without those fields (design: optional). Components: `SensorReader` (polls to a snapshot), `DeviceLink` (section 4.4), `Config` (device address and token, in the user's profile folder, token protected with DPAPI), `Tray`. Form (tray only or window) is open decision 6. Autostart through a Startup shortcut, off by default.
+Go, in `pc-agent/`, one program for Windows, Linux and macOS (Windows is the first target). The same code reads CPU, memory, network and disks on all three through gopsutil, and one small binary needs no runtime installed. Packages: `internal/metrics` (a `Source` that returns one `Sample`, the real one is `System`) and `internal/link` (section 4.3 and `protocol/README.md`: hello, welcome, samples at the device's interval, ping/pong, reconnect with backoff from 1 s to 30 s). Commands: `pc-agent` runs it, `pc-agent pair` pairs with the device (section 4.5) and `pc-agent unpair` forgets the pairing on this PC. Options: `--url` (default: the paired device, else `ws://localhost:8080/ws`) and `--config` (where the pairing is kept; default `desk-monitor/pc-agent.json` in the user's configuration folder, readable by that user only). The device sets the sample interval. A token is only sent to the address it was issued for, and if the device no longer accepts it the agent carries on with telemetry only and says to pair again.
+
+Built (v1, console): CPU load, RAM, the main network adapter (most traffic since boot, so a VPN adapter does not take over when idle) and fixed drives; every sample is tested against `protocol/sys.schema.json`. Not built: CPU temperature, clock, power, GPU and ping (CPU temperature and power need a kernel driver and administrator rights on Windows; the best library for them, LibreHardwareMonitor, is .NET, so they would come from a small helper), autostart (Windows Run key, a launchd agent, a systemd user unit), the tray icon (form is open decision 6; GNOME shows no tray icons by default), finding the device without typing its address.
+
+Build and run: `go build -o pc-agent` in `pc-agent/` (`pc-agent.exe` on Windows), then `pc-agent --url ws://<device>:8080/ws`; `go test ./...` runs the tests. Cross-compile with `GOOS=linux` or `GOOS=darwin`; those two compile, but have not been run.
 
 ## 7. Memory and storage plan (assumptions, unconfirmed)
 
@@ -263,7 +274,7 @@ Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8
 
 M4 status: Yahoo provider, refresh job, watchlist and refresh settings in the store, the Stocks page (list and detail, five market states), the add-stock screen and the Settings Stocks category are built and run in the simulator. Remove and reorder (edit mode) and the loading and stale states are built too.
 
-M3 status: the device side is done in the simulator: the real WebSocket at `ws://localhost:8080/ws` carries the protocol into the same `pclink` code as the mock agent, so the Windows agent can be written against it. The agent itself is not started.
+M3 status: the device side is done in the simulator: the real WebSocket at `ws://localhost:8080/ws` carries the protocol into the same `pclink` code as the mock agent, so the agent could be written against it. The agent (`pc-agent/`, section 6) now exists as a console program and drives the System page in the simulator with real numbers from the PC; autostart and the tray are not done. Pairing (section 4.5) is built on both sides and works end to end in the simulator; the settings messages it would unlock are not built.
 
 M5 status: the web page's API is `core/webapi.c` (section 4.2): one pure handler, tested on the PC. v1 exposes the stocks watchlist only and has no login.
 

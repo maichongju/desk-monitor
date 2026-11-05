@@ -103,8 +103,7 @@ static size_t agent_recv(void *ctx, char *buf, size_t cap)
         a->hello_sent = true;
         pclink_hello_t h = {.proto = PCLINK_PROTO};
         snprintf(h.agent, sizeof h.agent, "mock");
-        snprintf(h.pc, sizeof h.pc, "SIMULATOR");
-        snprintf(h.token, sizeof h.token, "%s", MOCK_AGENT_TOKEN);
+        snprintf(h.pc, sizeof h.pc, "SIMULATOR");   /* no token: telemetry only, like an unpaired agent */
         char tmp[256];
         size_t n = pclink_build_hello(tmp, sizeof tmp, &h);
         if (n == 0 || n > cap) {

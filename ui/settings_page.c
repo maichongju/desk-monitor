@@ -10,6 +10,7 @@
 #include "theme.h"
 #include "version.h"
 #include "layout.h"
+#include "pair_page.h"
 #include "wifi_page.h"
 #include "wifi_screen.h"
 
@@ -41,6 +42,7 @@ typedef enum : uint8_t {
     CAT_STOCKS,
     CAT_PAGES,
     CAT_ASSETS,
+    CAT_PC,
     CAT_ABOUT,
     CAT_COUNT
 } cat_t;
@@ -57,6 +59,7 @@ static const struct {
     [CAT_STOCKS]  = {ICON_TREND, "Stocks"},
     [CAT_PAGES]   = {ICON_PAGES, "Pages"},
     [CAT_ASSETS]  = {ICON_SD, "Assets"},
+    [CAT_PC]      = {ICON_PC, "PC"},
     [CAT_ABOUT]   = {ICON_INFO, "About"},
 };
 
@@ -873,6 +876,9 @@ static void build_pane(void)
     if (sp.cat != CAT_WIFI) {
         wifi_page_leave();
     }
+    if (sp.cat != CAT_PC) {
+        pair_page_leave();
+    }
     switch (sp.cat) {
     case CAT_WIFI:
         if (wifi_page_ready()) {
@@ -887,6 +893,13 @@ static void build_pane(void)
     case CAT_HOME:    page_home(sp.pane); break;
     case CAT_STOCKS:  page_stocks(sp.pane); break;
     case CAT_PAGES:   page_pages(sp.pane); break;
+    case CAT_PC:
+        if (pair_page_ready()) {
+            pair_page_build(sp.pane);
+        } else {
+            page_empty(sp.pane, sp.cat);
+        }
+        break;
     case CAT_ABOUT:  page_about(sp.pane); break;
     default:          page_empty(sp.pane, sp.cat); break;
     }
@@ -1082,6 +1095,14 @@ void settings_page_set_wifi(wifi_t *wifi)
 {
     wifi_page_set_wifi(wifi);
     if (sp.cat == CAT_WIFI && sp.pane != nullptr) {
+        request_rebuild();
+    }
+}
+
+void settings_page_set_pairing(pairing_t *pairing, const pclink_t *link)
+{
+    pair_page_set(pairing, link);
+    if (sp.cat == CAT_PC && sp.pane != nullptr) {
         request_rebuild();
     }
 }
