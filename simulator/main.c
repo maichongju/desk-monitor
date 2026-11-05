@@ -678,7 +678,7 @@ int main(int argc, char **argv)
     pclink_init(&pc_link, &(pclink_cfg_t){.io = pc_link_ws ? websrv_pclink(&web) : &mock_pc.io, .clock = hal_sim_clock(),
                                           .store = &store, .device_version = DASH_VERSION,
                                           .verify = pairing_verify, .verify_user = &pairing,
-                                          .pair = pairing_redeem, .pair_user = &pairing});
+                                          .pair = pairing_redeem, .pair_user = &pairing, .settings = &settings});
     if (pc_link_ws) {
         LOG_I("PC link: real agent over the WebSocket");
     }

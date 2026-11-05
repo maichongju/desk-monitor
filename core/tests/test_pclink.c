@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "hal_sim.h"
 #include "system/pclink.h"
 
 #ifndef PROTOCOL_DIR
@@ -104,6 +105,34 @@ static void test_samples(void)
     assert(n > 0 && strstr(file, "\"token\": \"00112233445566778899aabbccddeeff\"") != nullptr);   /* same fields as the sample */
     load("error-pair.json");
     assert(pclink_msg_type(file, file_len) == PCLINK_MSG_ERROR && strstr(file, "\"pair\"") != nullptr);
+
+    /* Settings samples: the device's own parts must read what the samples say. */
+    load("get.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_GET);
+    load("settings.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_SETTINGS);
+    load("patched.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_PATCHED);
+    n = pclink_build_patched(built, sizeof built, 7, true, nullptr, nullptr);
+    assert(n > 0 && strstr(built, "\"id\":7") != nullptr && strstr(built, "\"ok\":true") != nullptr);
+    load("patched-error.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_PATCHED && strstr(file, "\"disp.sleep\"") != nullptr);
+    n = pclink_build_patched(built, sizeof built, 8, false, "bad_value", "\"disp.sleep\"");
+    assert(n > 0 && strstr(built, "\"error\":\"bad_value\"") != nullptr && strstr(built, "[\"disp.sleep\"]") != nullptr);
+
+    /* patch.json is a body the settings module accepts, applied to a fresh settings object. */
+    load("patch.json");
+    {
+        static hal_sim_kv_t kvs;
+        static settings_t   ss;
+        hal_sim_kv_open(&kvs, nullptr);
+        settings_init(&ss, &kvs.kv);
+        json_t body = json_get(json_parse(file, file_len), "settings");
+        assert(pclink_msg_type(file, file_len) == PCLINK_MSG_PATCH);
+        assert(settings_api_patch(&ss, body.p, body.n, 0, nullptr, 0) == SETTINGS_PATCH_OK);
+        int32_t bright = 0;
+        assert(settings_get(&ss, "disp.bright", &bright) && bright == 42 && settings_watch_count(&ss) == 2);
+    }
 }
 
 /* ---- parsing rules ---- */
@@ -166,7 +195,11 @@ static void test_parse_rules(void)
 
     /* Message types. */
     assert(pclink_msg_type("{\"t\":\"ping\"}", 12) == PCLINK_MSG_PING);
-    assert(pclink_msg_type("{\"t\":\"settings\"}", 16) == PCLINK_MSG_UNKNOWN);
+    assert(pclink_msg_type("{\"t\":\"settings\"}", 16) == PCLINK_MSG_SETTINGS);
+    assert(pclink_msg_type("{\"t\":\"get\"}", 11) == PCLINK_MSG_GET);
+    assert(pclink_msg_type("{\"t\":\"patch\"}", 13) == PCLINK_MSG_PATCH);
+    assert(pclink_msg_type("{\"t\":\"patched\"}", 15) == PCLINK_MSG_PATCHED);
+    assert(pclink_msg_type("{\"t\":\"reboot\"}", 14) == PCLINK_MSG_UNKNOWN);
     assert(pclink_msg_type("junk", 4) == PCLINK_MSG_UNKNOWN);
 }
 
@@ -272,7 +305,7 @@ typedef struct {
     char in[QMAX][PCLINK_MAX_MSG + 8];
     size_t in_len[QMAX];
     int  in_head, in_tail;
-    char out[QMAX][256];
+    char out[QMAX][4096];   /* a settings message is a few KB */
     int  out_n;
     uint32_t now;
 } fake_t;
@@ -542,6 +575,146 @@ static void test_access_and_pairing(void)
     assert(pclink_run(&l) && f.closed && f.out_n == 1 && strstr(f.out[0], "\"proto\"") != nullptr);
 }
 
+/* ---- settings over the link ---- */
+
+#include "hal_sim.h"
+
+static hal_sim_kv_t  g_kv;
+static settings_t    g_settings;
+
+/* A session whose pclink also has settings, with the token "good" paired. */
+static void setup_settings(fake_t *f, hal_pclink_t *io, hal_clock_t *clk, store_t *st, telemetry_t *body, pclink_t *l,
+                           bool with_settings)
+{
+    setup(f, io, clk, st, body, l, only_good);
+    hal_sim_kv_open(&g_kv, nullptr);
+    settings_init(&g_settings, &g_kv.kv);
+    pclink_init(l, &(pclink_cfg_t){.io = io, .clock = clk, .store = st, .device_version = "9.9", .verify = only_good,
+                                   .settings = with_settings ? &g_settings : nullptr});
+}
+
+static int32_t setting(const char *key)
+{
+    int32_t v = -1;
+    assert(settings_get(&g_settings, key, &v));
+    return v;
+}
+
+static bool is(const char *msg, const char *type)
+{
+    return pclink_msg_type(msg, strlen(msg)) == (!strcmp(type, "settings") ? PCLINK_MSG_SETTINGS : PCLINK_MSG_PATCHED);
+}
+
+static void test_settings_messages(void)
+{
+    static fake_t f;
+    static hal_pclink_t io;
+    static hal_clock_t clk;
+    static store_t st;
+    static telemetry_t body;
+    static pclink_t l;
+    const char *hello_full = "{\"t\":\"hello\",\"proto\":1,\"token\":\"good\"}";
+
+    /* A paired agent gets the settings right after welcome, in the same run. */
+    setup_settings(&f, &io, &clk, &st, &body, &l, true);
+    push(&f, hello_full);
+    assert(pclink_run(&l) && f.out_n == 2);
+    assert(pclink_msg_type(f.out[0], strlen(f.out[0])) == PCLINK_MSG_WELCOME && is(f.out[1], "settings"));
+    assert(strstr(f.out[1], "\"disp.bright\":80") != nullptr && strstr(f.out[1], "\"limits\"") != nullptr);
+    assert(strlen(f.out[1]) < PCLINK_MAX_MSG);
+    assert(!l.settings_due);
+
+    /* A patch is answered with the agent's id, then the new state follows; the device really changed. */
+    f.out_n = 0;
+    push(&f, "{\"t\":\"patch\",\"id\":7,\"settings\":{\"disp.bright\":42,\"u.temp\":2}}");
+    assert(pclink_run(&l) && f.out_n == 2);
+    assert(is(f.out[0], "patched") && strcmp(f.out[0], "{\"t\":\"patched\",\"id\":7,\"ok\":true}") == 0);
+    assert(is(f.out[1], "settings") && strstr(f.out[1], "\"disp.bright\":42") != nullptr);
+    assert(setting("disp.bright") == 42 && setting("u.temp") == 2);
+
+    /* One bad member: nothing changes, the answer names it, and no settings message is sent. */
+    f.out_n = 0;
+    push(&f, "{\"t\":\"patch\",\"id\":8,\"settings\":{\"disp.bright\":10,\"nope\":1}}");
+    assert(pclink_run(&l) && f.out_n == 1);
+    assert(strcmp(f.out[0], "{\"t\":\"patched\",\"id\":8,\"ok\":false,\"error\":\"bad_value\",\"keys\":[\"nope\"]}") == 0);
+    assert(setting("disp.bright") == 42);
+
+    /* The other failures, and an id is optional. */
+    f.out_n = 0;
+    push(&f, "{\"t\":\"patch\",\"id\":9,\"settings\":{}}");
+    push(&f, "{\"t\":\"patch\",\"id\":10}");
+    push(&f, "{\"t\":\"patch\",\"settings\":{\"disp.bright\":99999}}");
+    push(&f, "{\"t\":\"patch\",\"id\":-3,\"settings\":{\"disp.bright\":50}}");
+    assert(pclink_run(&l));
+    assert(strcmp(f.out[0], "{\"t\":\"patched\",\"id\":9,\"ok\":false,\"error\":\"empty\"}") == 0);
+    assert(strcmp(f.out[1], "{\"t\":\"patched\",\"id\":10,\"ok\":false,\"error\":\"bad_json\"}") == 0);
+    assert(strcmp(f.out[2], "{\"t\":\"patched\",\"ok\":false,\"error\":\"bad_value\",\"keys\":[\"disp.bright\"]}") == 0);
+    assert(strcmp(f.out[3], "{\"t\":\"patched\",\"ok\":true}") == 0 && setting("disp.bright") == 50);   /* a negative id counts as none */
+    assert(f.out_n == 5 && is(f.out[4], "settings"));
+
+    /* `get` asks for the state again. */
+    f.out_n = 0;
+    push(&f, "{\"t\":\"get\"}");
+    assert(pclink_run(&l) && f.out_n == 1 && is(f.out[0], "settings"));
+
+    /* A change made on the device reaches the agent; a burst of changes is one message. */
+    f.out_n = 0;
+    assert(settings_set(&g_settings, "disp.bright", 61, 1) == SET_OK && settings_set(&g_settings, "u.wind", 1, 1) == SET_OK);
+    assert(l.settings_due);
+    assert(pclink_run(&l) && f.out_n == 1 && strstr(f.out[0], "\"disp.bright\":61") != nullptr && strstr(f.out[0], "\"u.wind\":1") != nullptr);
+    f.out_n = 0;
+    assert(pclink_run(&l) && f.out_n == 0);   /* nothing more until something changes */
+
+    /* The patch changing nothing still gets the state back. */
+    push(&f, "{\"t\":\"patch\",\"id\":1,\"settings\":{\"disp.bright\":61}}");
+    assert(pclink_run(&l) && f.out_n == 2 && is(f.out[1], "settings"));
+
+    /* A telemetry-only agent: no settings sent, a patch is refused but the link stays and samples still count. */
+    setup_settings(&f, &io, &clk, &st, &body, &l, true);
+    push(&f, "{\"t\":\"hello\",\"proto\":1}");
+    assert(pclink_run(&l) && f.out_n == 1 && !l.settings_due);
+    f.out_n = 0;
+    push(&f, "{\"t\":\"patch\",\"id\":4,\"settings\":{\"disp.bright\":10}}");
+    push(&f, "{\"t\":\"get\"}");
+    push(&f, "{\"t\":\"sys\",\"cpu\":{\"load\":5}}");
+    assert(pclink_run(&l));
+    assert(f.out_n == 1 && strcmp(f.out[0], "{\"t\":\"patched\",\"id\":4,\"ok\":false,\"error\":\"not_paired\"}") == 0);
+    assert(setting("disp.bright") == 80 && !f.closed && l.linked && l.samples == 1);
+    settings_set(&g_settings, "disp.bright", 70, 1);   /* a device-side change is not sent to an unpaired agent either */
+    f.out_n = 0;
+    assert(pclink_run(&l) && f.out_n == 0);
+
+    /* Before hello a patch or get is a stray message. */
+    setup_settings(&f, &io, &clk, &st, &body, &l, true);
+    push(&f, "{\"t\":\"patch\",\"settings\":{\"disp.bright\":10}}");
+    push(&f, "{\"t\":\"get\"}");
+    assert(pclink_run(&l) && f.out_n == 0 && l.bad_messages == 2 && setting("disp.bright") == 80);
+
+    /* No settings given to pclink: a paired agent can link, but a patch is unsupported and nothing is sent. */
+    setup_settings(&f, &io, &clk, &st, &body, &l, false);
+    push(&f, hello_full);
+    assert(pclink_run(&l) && f.out_n == 1 && l.full);
+    f.out_n = 0;
+    push(&f, "{\"t\":\"patch\",\"id\":2,\"settings\":{\"disp.bright\":10}}");
+    push(&f, "{\"t\":\"get\"}");
+    assert(pclink_run(&l) && f.out_n == 1 && strstr(f.out[0], "\"unsupported\"") != nullptr);
+
+    /* A new link starts with a fresh state of "due": a change while nobody was linked is not replayed as a diff, the
+     * agent just receives the whole state on welcome. */
+    setup_settings(&f, &io, &clk, &st, &body, &l, true);
+    settings_set(&g_settings, "disp.bright", 33, 1);
+    push(&f, hello_full);
+    assert(pclink_run(&l) && f.out_n == 2 && strstr(f.out[1], "\"disp.bright\":33") != nullptr);
+
+    /* The builder: id and keys are optional, a failure without a code is still well formed. */
+    char buf[200];
+    size_t n = pclink_build_patched(buf, sizeof buf, -1, false, "bad_value", "\"a\",\"b\"");
+    assert(strcmp(buf, "{\"t\":\"patched\",\"ok\":false,\"error\":\"bad_value\",\"keys\":[\"a\",\"b\"]}") == 0 && n == strlen(buf));
+    assert(pclink_build_patched(buf, 10, 5, true, nullptr, nullptr) == 0);
+    n = pclink_build_patched(buf, sizeof buf, 0, true, nullptr, nullptr);
+    assert(strcmp(buf, "{\"t\":\"patched\",\"id\":0,\"ok\":true}") == 0 && n == strlen(buf));
+}
+
 int main(void)
 {
     test_samples();
@@ -550,6 +723,7 @@ int main(void)
     test_history();
     test_session();
     test_access_and_pairing();
+    test_settings_messages();
     puts("test_pclink: ok");
     return 0;
 }

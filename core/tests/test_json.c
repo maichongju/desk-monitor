@@ -57,6 +57,22 @@ int main(void)
     }
     assert(json_parse(deep_ok, strlen(deep_ok)).p != nullptr);
 
+    /* members in order, with names and values as views; the end and bad text stop it */
+    json_t obj = P("{ \"a\" : 1, \"b\":{\"x\":[1,2]}, \"c\" : \"s,}\" , \"d\":null }"), k, v;
+    const char *names[] = {"a", "b", "c", "d"};
+    const char *values[] = {"1", "{\"x\":[1,2]}", "\"s,}\"", "null"};
+    for (size_t i = 0; i < 4; i++) {
+        assert(json_member(obj, i, &k, &v));
+        assert(k.n == strlen(names[i]) && memcmp(k.p, names[i], k.n) == 0);
+        assert(v.n == strlen(values[i]) && memcmp(v.p, values[i], v.n) == 0);
+    }
+    assert(!json_member(obj, 4, &k, &v));
+    assert(!json_member(P("{}"), 0, &k, &v));
+    assert(!json_member(P("[1]"), 0, &k, &v) && !json_member((json_t){}, 0, &k, &v));
+    assert(json_member(P("{\"a\\\"b\":1}"), 0, &k, &v) && k.n == 4);   /* an escape stays as written */
+    assert(!json_member(P("{\"a\":1,}"), 1, &k, &v));                  /* a trailing comma ends it */
+    assert(!json_member((json_t){.p = "{\"a\":", .n = 5}, 0, &k, &v));   /* cut off */
+
     /* every prefix of a good document is either absent or whole, never a crash */
     const char *doc = "{\"a\":[1,{\"b\":\"c\"}],\"d\":2}";
     for (size_t n = 0; n <= strlen(doc); n++) {

@@ -1,0 +1,1 @@
+{ "t": "settings", "proto": 1, "version": "0.1.0", "settings": { "disp.bright": 80, "disp.sleep": 300, "u.temp": 0, "st.list": ["AAPL", "NVDA"] }, "limits": { "disp.bright": { "min": 5, "max": 100, "def": 80 }, "disp.sleep": { "min": 0, "max": 3600, "def": 300 }, "u.temp": { "min": 0, "max": 2, "def": 0 }, "st.list": { "max": 8 } } }

@@ -31,6 +31,8 @@ On Windows the file is `pc-agent.exe`. Stop it with Ctrl+C; it closes the link c
 | `pc-agent` | runs the agent (the same as `pc-agent run`) |
 | `pc-agent pair` | pairs this PC with the device, see below |
 | `pc-agent unpair` | forgets the pairing on this PC |
+| `pc-agent settings` | lists the device's settings with their ranges (needs a pairing) |
+| `pc-agent set key=value ...` | changes device settings, all or nothing (needs a pairing) |
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -49,6 +51,23 @@ An unpaired agent can send its numbers to the System page and nothing more. Pair
 1. On the device open Settings > PC > Pair a PC. It shows a 6-digit code for two minutes.
 2. Run `pc-agent pair` and type the code (spaces and dashes are fine), or give it with `--code 123456`.
 3. The agent saves the token. From then on `pc-agent` sends it automatically and the log says `full access`.
+
+## Changing the device's settings
+
+A paired agent can read and change every setting on the device except secrets (the Wi-Fi password, API keys). These are the same settings as the touch screen, and the device checks them the same way.
+
+```bash
+pc-agent settings                                   # every setting, with its range and default
+pc-agent set disp.bright=60 u.temp=2                # numbers
+pc-agent set 'st.list=["AAPL","RY.TO"]'             # the stocks watchlist
+pc-agent set 'loc.place={"name":"Oslo","country":"Norway","country_code":"NO","lat":59.91,"lon":10.75}' loc.auto=0
+```
+
+A value is JSON. **All or nothing:** if any setting is unknown, out of range or not a whole number, the device says which and changes nothing. A name that looks like a secret is simply an unknown setting. The names and ranges come from the device, so `pc-agent settings` is always right for the firmware you have.
+
+The device keeps one PC link, so these two commands connect in place of a running agent. Stop the agent first, or it reconnects and the two keep replacing each other. A settings screen inside the running agent is the planned way around that.
+
+## More about pairing
 
 Three wrong codes close the window on the device; open a new one. Pairing another PC replaces the first. To remove a pairing use Forget in Settings > PC on the device (the agent then says it is sending telemetry only and to pair again) and `pc-agent unpair` on the PC.
 
@@ -87,14 +106,14 @@ Both compile; neither has been run. On Linux and macOS the drive list may need a
 
 | Path | Job |
 | --- | --- |
-| `main.go` | the commands (`run`, `pair`, `unpair`), Ctrl+C, wiring |
+| `main.go`, `settings_cmd.go` | the commands (`run`, `pair`, `unpair`, `settings`, `set`), Ctrl+C, wiring |
 | `internal/metrics` | reads the machine into a `Sample` (`System`) |
-| `internal/link` | the protocol: the reconnecting session, and `Pair` |
+| `internal/link` | the protocol: the reconnecting session, `Pair`, and `Control` (read and patch settings) |
 | `internal/config` | the saved device address and token |
 
 ## Not done yet
 
-- Using the paired token for anything yet: the device does not have the settings messages (`settings`, `patch`) to offer, so `full access` changes nothing today.
+- A settings screen: a local page the running agent serves and opens in your browser, so telemetry and settings share the one device link. Until then, `pc-agent settings` and `pc-agent set` on the command line.
 - The token in the system's credential store (DPAPI, Keychain, Secret Service) instead of a file.
 - Installing the agent (copy to a fixed folder, register autostart: Windows Run key, a launchd agent, a systemd user unit).
 - A tray icon.

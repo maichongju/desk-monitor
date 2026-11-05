@@ -20,6 +20,10 @@ Current version: `proto` = 1. Status: the device side is implemented in `core/sy
 | device to agent | `error` | `code` (`proto`, `busy`, `auth`, `pair`), `msg` (short text); the device closes the link after it |
 | agent to device | `pair` | `code` (the 6 digits on the device's screen, **as text**, so leading zeros survive), `pc` (computer name) |
 | device to agent | `paired` | `token` (32 hex characters), `device` (firmware version); the device closes the link after it |
+| device to agent | `settings` | the device's settings and their limits (full access only), see Settings below |
+| agent to device | `get` | ask for `settings` again (full access only) |
+| agent to device | `patch` | `id` (optional whole number, echoed back), `settings` (an object of changes) (full access only) |
+| device to agent | `patched` | `id` (when one was sent), `ok`; on failure `error` and, for `bad_value`, `keys` |
 | agent to device | `sys` | one telemetry sample, below |
 | either | `ping`, `pong` | no fields; send `ping` after 10 s of silence and answer with `pong`; 15 s of silence closes the link |
 
@@ -49,6 +53,16 @@ The code only *authorises* a pairing; the token is not derived from it. Six digi
 What this does and does not protect: a web page in the owner's browser cannot pair or link (the WebSocket refuses any request that carries an `Origin` other than its own page), and a device on the network cannot pair without the code or link with full access without the token. It does **not** hide the traffic: the connection is plain WebSocket on the home network, so someone listening on that network while pairing, or later, can read the token. Someone on the network can also use up the three tries in a window (the owner opens a new one), and can drop a paired agent's link by connecting without a token, since a new connection replaces the old one. HTTPS or a key-exchange pairing would close the first of these later without changing the messages. `welcome.interval_ms` is how often the agent sends `sys`: 1000 by default, and **0 means pause**. The device may send `welcome` again with a new interval at any time. The agent sends one `sys` right after `welcome`, then follows the interval, and never sends faster than it.
 
 `settings`, `patch` and `status` share the same socket and are defined in architecture.md 4.3; they do not affect telemetry.
+
+## Settings
+
+A paired agent (`access: "full"`) can read and change every setting except secrets. A telemetry-only agent cannot: its `patch` is answered `error` `not_paired` and its `get` is ignored; the link stays up either way.
+
+- **State.** Right after `welcome` the device sends `settings`, and again whenever a setting changes on the device or through any editor (at most about four a second: a burst is one message), and whenever the agent sends `get`. Each one is the whole state: `settings` maps each key to its value, `limits` gives every integer key's `min`, `max` and `def`, and `st.list` has its `max` length. Under 4 KB, like every message.
+- **Keys.** The flat dotted names of the device's settings table (`disp.bright`, `u.temp`, `home.layout`, and so on; the `settings` message lists them all, with their ranges, so this file does not). Two more are not integers: `st.list`, an array of stock symbols, and `loc.place`, the place the weather is for, `{"name","region","country","country_code","lat","lon"}` (absent while the device has no place saved; `name`, `lat` and `lon` are required in a patch, a country code is two letters).
+- **Not here:** the Wi-Fi network and password, API keys and the pairing token (secrets are never sent and cannot be set), and anything that is not a stored setting (the manual clock's time, the order of pages).
+- **Patch.** `settings` holds the keys to change. **All or nothing:** the device checks every member first, and if any is not allowed it changes nothing and answers `ok: false`, `error` `bad_value`, `keys` naming each offender. A member is not allowed when its key is unknown or given twice, when an integer key's value is not a whole number inside its range (a string, `true` or `null` is not a number here), or when a list or place is invalid. Symbols in `st.list` are made upper case, a place's text is reduced to the letters the screen's fonts have, and both are checked as strictly as the touch screen would. Other errors: `bad_json` (no `settings` object), `empty` (an empty object), `not_paired`, `unsupported` (the device was built without settings). A good patch answers `ok: true`, then the new `settings` follows, also when nothing changed.
+- **Same door as the screen.** A patch goes through the same function as a touch on the device, so the two cannot disagree, and the device saves it the same way.
 
 ## The `sys` sample
 
@@ -107,6 +121,8 @@ Notes:
 | `hello.json`, `hello-unpaired.json` | the handshake from the agent: with a token, and without one (telemetry only) |
 | `welcome.json`, `welcome-telemetry.json` | the device's answer with `access` `full` and `telemetry` |
 | `pair.json`, `paired.json`, `error-pair.json` | pairing: the agent's code, the device's token, and a refusal |
+| `settings.json`, `get.json` | a (shortened) settings state and the request for it |
+| `patch.json`, `patched.json`, `patched-error.json` | a patch with an integer key, the list and a place, and the two kinds of answer |
 | `sys-full.json` | everything present, two drives |
 | `sys-minimal.json` | Windows counters only, no sensor driver: CPU load, RAM, network without ping, one drive |
 | `sys-no-gpu.json` | no `gpu` block: the GPU slot is left out of the page |

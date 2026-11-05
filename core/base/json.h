@@ -24,6 +24,11 @@ json_t json_parse(const char *text, size_t len);
 /* Member of an object, or an absent value. */
 json_t json_get(json_t obj, const char *key);
 
+/* Member `i` of an object, in text order: `*key` is the member's name without quotes (escapes are not resolved, so
+ * compare the view's bytes) and `*value` its value. False when there is no such member or the text is malformed
+ * before it. Lets a caller refuse names it does not know instead of silently ignoring them. */
+[[nodiscard]] bool json_member(json_t obj, size_t i, json_t *key, json_t *value);
+
 /* Element `i` of an array, or an absent value. */
 json_t json_at(json_t arr, size_t i);
 

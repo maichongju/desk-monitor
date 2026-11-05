@@ -3,6 +3,8 @@
 //	pc-agent [--url ws://host:8080/ws]          run the agent
 //	pc-agent pair [--url ...] [--code 123456]   pair with the device (code from Settings > PC on its screen)
 //	pc-agent unpair                             forget the saved pairing on this PC
+//	pc-agent settings                           show the device's settings (needs a pairing)
+//	pc-agent set key=value ...                  change device settings, all or nothing (needs a pairing)
 package main
 
 import (
@@ -43,8 +45,12 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		return runPair(args, in, out, errOut)
 	case "unpair":
 		return runUnpair(args, out, errOut)
+	case "settings":
+		return runSettings(args, out, errOut)
+	case "set":
+		return runSet(args, out, errOut)
 	default:
-		fmt.Fprintf(errOut, "unknown command %q; use run, pair or unpair\n", cmd)
+		fmt.Fprintf(errOut, "unknown command %q; use run, pair, unpair, settings or set\n", cmd)
 		return 2
 	}
 }

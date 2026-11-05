@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "base/json.h"
+#include "settings_api.h"
 #include "stocks/stocks.h"
 #include "version.h"
 
@@ -46,33 +47,6 @@ static int reply_state(const settings_t *s, char *out, size_t cap)
     return 200;
 }
 
-/* A watchlist: an array of valid, distinct symbols, at most STOCKS_MAX. Strict on purpose: the page
- * is told about a mistake instead of having symbols dropped without a word. */
-static bool read_list(json_t v, char syms[STOCKS_MAX][STOCK_SYMBOL_MAX], size_t *count)
-{
-    if (v.n == 0 || v.p[0] != '[') {
-        return false;
-    }
-    size_t n = json_len(v);
-    if (n > (size_t)STOCKS_MAX) {
-        return false;
-    }
-    for (size_t i = 0; i < n; i++) {
-        char raw[64];
-        if (!json_str(json_at(v, i), raw, sizeof raw) || strlen(raw) >= (size_t)STOCK_SYMBOL_MAX || !stocks_symbol_normalize(raw)) {
-            return false;
-        }
-        for (size_t k = 0; k < i; k++) {
-            if (strcmp(syms[k], raw) == 0) {
-                return false;
-            }
-        }
-        strcpy(syms[i], raw);
-    }
-    *count = n;
-    return true;
-}
-
 static int patch_settings(settings_t *s, const char *body, size_t body_len, uint32_t now_ms, char *out, size_t cap)
 {
     json_t obj = json_parse(body ? body : "", body ? body_len : 0);
@@ -85,7 +59,7 @@ static int patch_settings(settings_t *s, const char *body, size_t body_len, uint
     }
     char   syms[STOCKS_MAX][STOCK_SYMBOL_MAX];
     size_t count = 0;
-    if (!read_list(list, syms, &count)) {
+    if (!settings_api_read_list(list, syms, &count)) {
         snprintf(out, cap, "{\"error\":\"bad_value\",\"keys\":[\"" KEY_LIST "\"]}");
         return 400;
     }

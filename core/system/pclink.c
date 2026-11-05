@@ -1,3 +1,5 @@
+#define LOG_TAG "pclink"
+
 #include "system/pclink.h"
 
 #include <math.h>
@@ -5,6 +7,7 @@
 #include <string.h>
 
 #include "base/json.h"
+#include "base/logger.h"
 
 /* ---- reading ---- */
 
@@ -28,7 +31,9 @@ pclink_msg_t pclink_msg_type(const char *text, size_t len)
         pclink_msg_t type;
     } TYPES[] = {{"hello", PCLINK_MSG_HELLO}, {"welcome", PCLINK_MSG_WELCOME}, {"error", PCLINK_MSG_ERROR},
                  {"sys", PCLINK_MSG_SYS},     {"ping", PCLINK_MSG_PING},       {"pong", PCLINK_MSG_PONG},
-                 {"pair", PCLINK_MSG_PAIR},   {"paired", PCLINK_MSG_PAIRED}};
+                 {"pair", PCLINK_MSG_PAIR},   {"paired", PCLINK_MSG_PAIRED},
+                 {"get", PCLINK_MSG_GET},     {"settings", PCLINK_MSG_SETTINGS},
+                 {"patch", PCLINK_MSG_PATCH}, {"patched", PCLINK_MSG_PATCHED}};
     json_t r = root_of(text, len);
     char   t[16];
     if (!json_present(r) || !json_str(json_get(r, "t"), t, sizeof t)) {
@@ -237,6 +242,23 @@ size_t pclink_build_paired(char *buf, size_t cap, const char *token, const char 
     return finish(snprintf(buf, cap, "{\"t\":\"paired\",\"token\":\"%s\",\"device\":\"%s\"}", t, d), cap);
 }
 
+size_t pclink_build_patched(char *buf, size_t cap, int64_t id, bool ok, const char *error, const char *keys)
+{
+    char idpart[32] = "";
+    if (id >= 0) {
+        snprintf(idpart, sizeof idpart, "\"id\":%lld,", (long long)id);
+    }
+    if (ok) {
+        return finish(snprintf(buf, cap, "{\"t\":\"patched\",%s\"ok\":true}", idpart), cap);
+    }
+    char e[32];
+    escaped(e, sizeof e, error);
+    if (keys != nullptr && keys[0] != '\0') {   /* `keys` is already JSON: the settings module quoted and escaped each name */
+        return finish(snprintf(buf, cap, "{\"t\":\"patched\",%s\"ok\":false,\"error\":\"%s\",\"keys\":[%s]}", idpart, e, keys), cap);
+    }
+    return finish(snprintf(buf, cap, "{\"t\":\"patched\",%s\"ok\":false,\"error\":\"%s\"}", idpart, e), cap);
+}
+
 size_t pclink_build_error(char *buf, size_t cap, const char *code, const char *msg)
 {
     char c[24], m[96];
@@ -257,9 +279,18 @@ size_t pclink_build_pong(char *buf, size_t cap)
 
 /* ---- session ---- */
 
+static void on_settings_changed(const char *key, void *user)
+{
+    (void)key;
+    ((pclink_t *)user)->settings_due = true;   /* sent at the next run, so a burst of changes is one message */
+}
+
 void pclink_init(pclink_t *l, const pclink_cfg_t *cfg)
 {
     *l = (pclink_t){.cfg = *cfg, .interval_ms = PCLINK_DEFAULT_INTERVAL_MS, .last_seq = -1};
+    if (cfg->settings != nullptr && !settings_subscribe(cfg->settings, on_settings_changed, l)) {
+        LOG_W("no free settings listener: the agent will not hear changes made on the device");
+    }
 }
 
 void pclink_set_interval(pclink_t *l, uint32_t interval_ms)
@@ -319,7 +350,69 @@ static void on_hello(pclink_t *l, const char *msg, size_t n, uint32_t now)
     l->linked = true;
     l->full = full;
     l->last_seq = -1;
+    l->settings_due = full && l->cfg.settings != nullptr;   /* a paired agent gets the settings right after welcome */
     send_welcome(l, now);
+}
+
+static void send_settings(pclink_t *l, uint32_t now)
+{
+    l->settings_due = false;
+    size_t n = settings_api_state(l->cfg.settings, "settings", l->tx, sizeof l->tx);
+    send_msg(l, n, l->tx, now);
+}
+
+static void reply_patched(pclink_t *l, int64_t id, bool ok, const char *error, const char *keys, uint32_t now)
+{
+    char buf[320];
+    send_msg(l, pclink_build_patched(buf, sizeof buf, id, ok, error, keys), buf, now);
+}
+
+/* `get`: the settings again, on request. Only a paired agent gets them; for anyone else it is just a stray message. */
+static void on_get(pclink_t *l, uint32_t now)
+{
+    if (!l->linked || !l->full || l->cfg.settings == nullptr) {
+        l->bad_messages++;
+        return;
+    }
+    send_settings(l, now);
+}
+
+/* `patch`: change settings. A telemetry-only agent is told why and stays linked, since nothing it did was wrong for
+ * telemetry. The answer carries the agent's `id`; the new state follows as a `settings` message. */
+static void on_patch(pclink_t *l, const char *msg, size_t n, uint32_t now)
+{
+    if (!l->linked) {
+        l->bad_messages++;
+        return;
+    }
+    json_t  r = root_of(msg, n);
+    double  idv;
+    int64_t id = json_num(json_get(r, "id"), &idv) && idv >= 0 && idv < 9e15 ? (int64_t)idv : -1;
+    if (!l->full) {
+        reply_patched(l, id, false, "not_paired", nullptr, now);
+        return;
+    }
+    if (l->cfg.settings == nullptr) {
+        reply_patched(l, id, false, "unsupported", nullptr, now);
+        return;
+    }
+    json_t body = json_get(r, "settings");
+    char   bad[160];
+    switch (settings_api_patch(l->cfg.settings, body.p, body.n, now, bad, sizeof bad)) {
+    case SETTINGS_PATCH_OK:
+        reply_patched(l, id, true, nullptr, nullptr, now);
+        l->settings_due = true;   /* even when nothing changed: the agent gets the state it asked about */
+        break;
+    case SETTINGS_PATCH_BAD_JSON:
+        reply_patched(l, id, false, "bad_json", nullptr, now);
+        break;
+    case SETTINGS_PATCH_EMPTY:
+        reply_patched(l, id, false, "empty", nullptr, now);
+        break;
+    case SETTINGS_PATCH_BAD_VALUE:
+        reply_patched(l, id, false, "bad_value", bad, now);
+        break;
+    }
 }
 
 /* A pairing attempt is a connection of its own: `pair` instead of hello, one answer, then the device closes. */
@@ -410,6 +503,12 @@ bool pclink_run(void *self)
         case PCLINK_MSG_PAIR:
             on_pair(l, buf, n, now);
             break;
+        case PCLINK_MSG_GET:
+            on_get(l, now);
+            break;
+        case PCLINK_MSG_PATCH:
+            on_patch(l, buf, n, now);
+            break;
         case PCLINK_MSG_SYS:
             on_sys(l, buf, n, now);
             break;
@@ -431,6 +530,9 @@ bool pclink_run(void *self)
 
     if (l->linked && l->welcome_due) {
         send_welcome(l, now);
+    }
+    if (l->linked && l->full && l->settings_due && l->cfg.settings != nullptr) {
+        send_settings(l, now);
     }
     uint32_t quiet = now - l->last_rx_ms;
     if (quiet > PCLINK_DEAD_AFTER_MS) {

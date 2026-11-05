@@ -10,6 +10,8 @@
 
 #include "hal.h"
 #include "base/store.h"
+#include "settings.h"
+#include "settings_api.h"
 #include "system/pairing.h"
 #include "system/telemetry.h"
 
@@ -32,7 +34,11 @@ typedef enum : uint8_t {
     PCLINK_MSG_PING,
     PCLINK_MSG_PONG,
     PCLINK_MSG_PAIR,
-    PCLINK_MSG_PAIRED
+    PCLINK_MSG_PAIRED,
+    PCLINK_MSG_GET,        /* agent asks for the settings (full access only) */
+    PCLINK_MSG_SETTINGS,   /* the device's settings state */
+    PCLINK_MSG_PATCH,      /* agent changes settings (full access only) */
+    PCLINK_MSG_PATCHED     /* the device's answer to a patch */
 } pclink_msg_t;
 
 pclink_msg_t pclink_msg_type(const char *text, size_t len);
@@ -76,6 +82,10 @@ size_t pclink_build_hello(char *buf, size_t cap, const pclink_hello_t *h);
 size_t pclink_build_welcome(char *buf, size_t cap, const pclink_welcome_t *w);
 size_t pclink_build_pair(char *buf, size_t cap, const pclink_pair_t *p);
 size_t pclink_build_paired(char *buf, size_t cap, const char *token, const char *device);
+/* The answer to a patch. `id` is the agent's number, echoed (negative: none was given). On failure `error` is a code
+ * (bad_json, empty, bad_value, not_paired, unsupported) and `keys` the inside of a JSON array naming the offending
+ * settings (may be nullptr). */
+size_t pclink_build_patched(char *buf, size_t cap, int64_t id, bool ok, const char *error, const char *keys);
 size_t pclink_build_error(char *buf, size_t cap, const char *code, const char *msg);   /* "auth", "pair", "proto", "busy" */
 size_t pclink_build_ping(char *buf, size_t cap);
 size_t pclink_build_pong(char *buf, size_t cap);
@@ -98,6 +108,9 @@ typedef struct {
     void               *verify_user;
     pclink_pair_fn_t    pair;             /* nullptr: pairing is not available, a `pair` message is refused */
     void               *pair_user;
+    /* What a full-access agent reads and changes (core/settings_api.h). nullptr: it can do neither. pclink_init
+     * subscribes to it so the agent hears about changes made on the device. */
+    settings_t         *settings;
 } pclink_cfg_t;
 
 typedef struct {
@@ -106,6 +119,8 @@ typedef struct {
     uint32_t     interval_ms;
     bool         linked;       /* handshake done */
     bool         full;         /* the linked agent proved a paired token */
+    bool         settings_due; /* the settings changed (or the agent just linked): send the state at the next run */
+    char         tx[SETTINGS_API_STATE_MAX];   /* the settings message being built */
     bool         was_connected;
     bool         welcome_due;
     uint32_t     last_rx_ms, last_tx_ms;

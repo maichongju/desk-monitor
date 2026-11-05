@@ -125,6 +125,42 @@ json_t json_get(json_t obj, const char *key)
     return ABSENT;
 }
 
+bool json_member(json_t obj, size_t i, json_t *key, json_t *value)
+{
+    if (obj.p == nullptr || obj.n < 2 || obj.p[0] != '{') {
+        return false;
+    }
+    const char *end = obj.p + obj.n;
+    const char *p = skip_space(obj.p + 1, end);
+    for (size_t k = 0; p < end && *p == '"'; k++) {
+        const char *ke = skip_string(p, end);
+        if (ke == nullptr) {
+            return false;
+        }
+        const char *name = p + 1, *name_end = ke - 1;
+        p = skip_space(ke, end);
+        if (p >= end || *p != ':') {
+            return false;
+        }
+        p = skip_space(p + 1, end);
+        const char *ve = skip_value(p, end, 1);
+        if (ve == nullptr) {
+            return false;
+        }
+        if (k == i) {
+            *key = make(name, name_end);
+            *value = make(p, ve);
+            return true;
+        }
+        p = skip_space(ve, end);
+        if (p >= end || *p != ',') {
+            return false;
+        }
+        p = skip_space(p + 1, end);
+    }
+    return false;
+}
+
 json_t json_at(json_t arr, size_t i)
 {
     if (arr.p == nullptr || arr.n < 2 || arr.p[0] != '[') {
