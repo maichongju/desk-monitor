@@ -30,6 +30,7 @@ static struct {
     lv_obj_t   *bar, *dots_box;
     lv_obj_t   *back_btn, *title, *clock, *sun_btn, *gear_btn, *gear_dot;
     lv_obj_t   *popup, *slider, *pct;
+    lv_obj_t   *scrim;              /* full-screen tap catcher under the bar, up while the popup is */
     lv_obj_t   *settings_screen;
     lv_obj_t   *dim;
     lv_timer_t *popup_timer;
@@ -81,11 +82,17 @@ static void refresh_dim(void)
     lv_obj_set_style_bg_opa(ui.dim, (lv_opa_t)((100 - b) * 255 * 9 / 1000), 0);
 }
 
+static void popup_set_hidden(bool hidden)
+{
+    lv_obj_set_hidden(ui.popup, hidden);
+    lv_obj_set_hidden(ui.scrim, hidden);
+}
+
 static void popup_hide_cb(lv_timer_t *t)
 {
     (void)t;
     ui.popup_timer = NULL;   /* repeat count 1: LVGL deletes the timer itself */
-    lv_obj_set_hidden(ui.popup, true);
+    popup_set_hidden(true);
 }
 
 static void popup_arm(void)
@@ -101,10 +108,10 @@ static void popup_arm(void)
 void shell_show_brightness(bool on)
 {
     if (on) {
-        lv_obj_set_hidden(ui.popup, false);
+        popup_set_hidden(false);
         popup_arm();
     } else {
-        lv_obj_set_hidden(ui.popup, true);
+        popup_set_hidden(true);
         if (ui.popup_timer) {
             lv_timer_delete(ui.popup_timer);
             ui.popup_timer = NULL;
@@ -116,6 +123,13 @@ static void sun_clicked(lv_event_t *e)
 {
     (void)e;
     shell_show_brightness(lv_obj_is_hidden(ui.popup));
+}
+
+/* A tap anywhere outside the popup closes it. The scrim sits under the bar, so the sun and gear still work. */
+static void scrim_clicked(lv_event_t *e)
+{
+    (void)e;
+    shell_show_brightness(false);
 }
 
 static void slider_changed(lv_event_t *e)
@@ -338,6 +352,16 @@ static void build_settings(lv_obj_t *parent)
     lv_obj_set_hidden(ui.settings_screen, true);
 }
 
+static void build_scrim(lv_obj_t *parent)
+{
+    ui.scrim = plain(parent);
+    lv_obj_set_size(ui.scrim, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
+    lv_obj_set_pos(ui.scrim, 0, 0);
+    lv_obj_set_clickable(ui.scrim, true);
+    lv_obj_add_event_cb(ui.scrim, scrim_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_set_hidden(ui.scrim, true);
+}
+
 static void build_popup(lv_obj_t *parent)
 {
     ui.popup = plain(parent);
@@ -375,6 +399,7 @@ void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store)
 
     build_pages(parent);
     build_settings(parent);
+    build_scrim(parent);    /* above the pages and Settings, under the bar */
     build_bar(parent);      /* after the pages so the bar stays on top */
     build_popup(parent);
 
