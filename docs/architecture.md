@@ -6,7 +6,7 @@ Status: draft for review, written 2026-11-02 once the page mockups were complete
 
 ```
  Internet                          Wi-Fi (LAN)                          PC (Windows)
- Open-Meteo, Yahoo/Finnhub,        +-------------------------+          +---------------+
+ Open-Meteo, Yahoo,                +-------------------------+          +---------------+
  geo-IP, SNTP          <---HTTPS-->|   Device (ESP32-P4)     |<--WS---->|   PC agent    |
                                    |   firmware              |  telemetry|  (C#, tray)  |
  Browser (any LAN PC)  <---HTTP--->|   web page + REST + WS  |  + control|               |
@@ -83,7 +83,7 @@ A provider is a small module with `init`, `tick(now)` and a declared **descripto
 | `weather_openmeteo` | Open-Meteo forecast | `weather_*` | 15 to 30 min |
 | `ipgeo` | ipwho.is lookup of the network address (Location, Auto) | place for `weather_fetch` | daily, and on every Wi-Fi join |
 | `geocode` | Open-Meteo geocoding search (Location, Manual) | one request when the user submits a city | on demand |
-| `stocks_core` + `yahoo` / `finnhub` | see design.md "Stock providers" | `stock[]` | 1 min open, slower closed |
+| `stocks_core` + `yahoo` | see design.md "Stock providers" | `stock[]` | 1 min open, slower closed |
 | `pc_link` | WebSocket from the agent | `sys` | pushed, 1 s |
 
 Failure policy, the same for all: back off exponentially (30 s to 15 min), keep the last good record, mark stale, set the gear's coral dot only for conditions Settings can explain (no Wi-Fi, no SD, no key). A provider that fails never blocks another; each HTTP call has a hard timeout (10 s starting value).
@@ -113,7 +113,7 @@ One **settings struct** is the source of truth, kept in NVS (small values) with 
 | `units` | temperature, wind (each Auto or fixed) | thresholds are stored in km/h |
 | `display` | brightness, sleep after, auto turn-off window, bedside window and mode | |
 | `home` | layout, weather background, auto bedside | |
-| `stocks` | watchlist[8], source, extended hours, refresh | Finnhub key lives in its own NVS entry |
+| `stocks` | watchlist[8], extended hours, refresh | |
 | `layout` | weather blocks, system view and slot contents | short lists; invalid falls back to defaults |
 | `pages` | order, hidden pages | |
 | `auth` | web token hash | |
@@ -238,7 +238,7 @@ Assumes 16 MB flash and 32 MB PSRAM (confirm from the first boot log).
 | SD-pack fonts, themes, layouts | PSRAM | 8 MB cap |
 | Heap for TLS and JSON | PSRAM-backed | 1 to 2 MB |
 
-Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8 MB caps stay starting values and shrink first if the budget is tight. JSON from providers is parsed in a streaming or bounded way (Finnhub `stock/metric` is about 240 KB and Yahoo charts 13 to 28 KB): use a bounded reader that extracts the needed keys rather than building a full tree.
+Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8 MB caps stay starting values and shrink first if the budget is tight. JSON from providers is parsed in a streaming or bounded way (Yahoo charts are 13 to 28 KB): use a bounded reader that extracts the needed keys rather than building a full tree.
 
 ## 8. Testing
 
@@ -255,9 +255,9 @@ Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8
 | M1 Skeleton | `platform/` HAL, store, settings, scheduler, page container with swipe and top bar, runs in simulator and on the board | partly |
 | M2 Home and Weather | time, location, Open-Meteo provider, glyphs, Home both layouts, Weather page and slot picker | simulator first |
 | M3 PC link (deferred, no PC yet) | System page on fake telemetry first; protocol and agent MVP later | simulator first |
-| M4 Stocks | Yahoo provider, then Finnhub, Stocks page, watchlist editing, Settings category | simulator first |
+| M4 Stocks | Yahoo provider, Stocks page, watchlist editing, Settings category | simulator first |
 
-M4 status (2026-11-02): Yahoo provider, refresh job, watchlist and refresh settings in the store, and the Stocks page (list and detail, five market states) are built and run in the simulator. Still open: Finnhub, adding and removing stocks on the page, the Settings Stocks category, loading and stale states, device samples for the overnight line.
+M4 status: Yahoo provider, refresh job, watchlist and refresh settings in the store, the Stocks page (list and detail, five market states), the add-stock screen and the Settings Stocks category are built and run in the simulator. Still open: remove and reorder on the page, loading and stale states.
 
 | M5 Settings and web page | all Settings categories, Wi-Fi keyboard, web page and token pairing | partly |
 | M6 Assets | SD packs, Assets screens, Reload | yes |
@@ -269,7 +269,7 @@ The simulator-first order lets M2 to M4 proceed while the board is on its way. T
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
-| Yahoo blocks or changes the chart endpoint | Stocks lose series, extended hours, returns | provider interface and Finnhub fallback; PC agent could fetch and push |
+| Yahoo blocks or changes the chart endpoint | Stocks lose series, extended hours, returns | the provider interface allows another source; PC agent could fetch and push |
 | TLS RAM and heap fragmentation under long uptime | crashes after days | one HTTPS session at a time, PSRAM heap, soak test, watchdog reboot with reason logged |
 | SDIO shared by Wi-Fi and SD | stalls during card reads | cache what is on screen, never stream from the card |
 | esp_hosted 4-bit SDIO broken on this batch (vendor note) | slower Wi-Fi only | accept 1-bit; verify throughput is enough (it is, for small JSON) |

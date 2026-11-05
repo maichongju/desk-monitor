@@ -2,7 +2,7 @@
 
 A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 screen. It shows PC telemetry (CPU, GPU, RAM, network), time and weather, with themes and layouts loaded from a microSD card.
 
-**Status:** planning and hardware bring-up. Nothing here has been built or tested on the board yet.
+**Status:** Home, Weather, Stocks and System pages and most of Settings run in the PC simulator (core logic has host unit tests). The board is not in hand, so nothing has been built or tested on it yet.
 
 ## Parts
 
