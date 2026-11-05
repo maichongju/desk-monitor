@@ -12,6 +12,7 @@
 #include "manual_clock.h"
 #include "mock_agent.h"
 #include "system/pclink.h"
+#include "version.h"
 #include "hal_sim.h"
 #include "http_sim.h"
 #include "log_sim.h"
@@ -566,7 +567,7 @@ int main(int argc, char **argv)
     } else {
         LOG_W("cannot open log file %s", log_path);
     }
-    LOG_I("start, log file %s", log_path);
+    LOG_I("start, version %s, log file %s", DASH_VERSION, log_path);
 
     static hal_sim_kv_t kv;
     static settings_t settings;
@@ -595,7 +596,7 @@ int main(int argc, char **argv)
     sched_init(&sched, nullptr);
     mock_agent_init(&mock_pc, hal_sim_clock(), (agent_mode_t)ctl.pc_mode);   /* Live; the controls window changes it */
     pclink_init(&pc_link, &(pclink_cfg_t){.io = &mock_pc.io, .clock = hal_sim_clock(), .store = &store,
-                                          .device_version = "sim", .verify = sim_pc_token});
+                                          .device_version = DASH_VERSION, .verify = sim_pc_token});
     telemetry_init(&pc_link.cur);
     static manual_clock_t manual;
     manual_clock_init(&manual, hal_sim_clock());

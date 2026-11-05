@@ -1,4 +1,22 @@
 # Portable core logic. No LVGL, no platform headers except platform/hal.h.
+
+# One version number for every build, read from the VERSION file at the project root (MAJOR.MINOR.PATCH).
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION DASH_VERSION)
+string(STRIP "${DASH_VERSION}" DASH_VERSION)
+if(NOT DASH_VERSION MATCHES "^([0-9]+)\.([0-9]+)\.([0-9]+)$")
+  message(FATAL_ERROR "VERSION must read MAJOR.MINOR.PATCH, found '${DASH_VERSION}'")
+endif()
+set(DASH_VERSION_MAJOR ${CMAKE_MATCH_1})
+set(DASH_VERSION_MINOR ${CMAKE_MATCH_2})
+set(DASH_VERSION_PATCH ${CMAKE_MATCH_3})
+# Optional text for a dev or hotfix build, for example -DDASH_VERSION_SUFFIX=-dev. Empty for a normal build.
+set(DASH_VERSION_SUFFIX "" CACHE STRING "Text appended to the version, for example -dev or -fix1")
+if(NOT DASH_VERSION_SUFFIX MATCHES "^([-+][0-9A-Za-z.]+)?$")
+  message(FATAL_ERROR "DASH_VERSION_SUFFIX must start with - or + and use letters, digits and dots, found '${DASH_VERSION_SUFFIX}'")
+endif()
+set(DASH_VERSION "${DASH_VERSION}${DASH_VERSION_SUFFIX}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION)
+configure_file(version.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.h @ONLY)
 add_library(telemetry STATIC system/telemetry.c)
 target_include_directories(telemetry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if(NOT MSVC)
@@ -7,7 +25,8 @@ endif()
 
 add_library(dash_core STATIC base/rec.c base/store.c base/scheduler.c settings.c clockfmt.c home.c base/logger.c
             base/json.c system/pclink.c system/sysview.c weather/weather.c weather/openmeteo.c weather/weather_layout.c weather/weather_fetch.c place/ipgeo.c place/geocode.c place/place.c place/city_search.c stocks/stocks.c stocks/yahoo.c stocks/stocks_fetch.c stocks/stock_search.c wifi.c manual_clock.c)
-target_include_directories(dash_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../platform)
+target_include_directories(dash_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../platform
+                           ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(dash_core PUBLIC telemetry)
 
 # Unit tests (no LVGL, no SDL). Need enable_testing() in the top-level project and the
@@ -18,7 +37,7 @@ add_test(NAME telemetry COMMAND test_telemetry)
 
 foreach(t test_rec test_store test_scheduler test_settings test_clockfmt test_logger
          test_json test_weather test_openmeteo test_weather_layout test_weather_fetch test_ipgeo test_geocode test_city_search
-         test_pclink test_stocks test_yahoo test_stocks_fetch test_stock_search test_wifi test_home test_sysview test_manual_clock)
+         test_pclink test_stocks test_yahoo test_stocks_fetch test_stock_search test_wifi test_home test_sysview test_manual_clock test_version)
   add_executable(${t} tests/${t}.c)
   target_link_libraries(${t} PRIVATE dash_core dash_hal_sim)
   add_test(NAME ${t} COMMAND ${t})

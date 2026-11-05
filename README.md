@@ -19,6 +19,10 @@ A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 scr
 | `protocol/` | PC link protocol: spec, JSON schema and sample messages for the firmware and agent tests | spec written; not implemented (the simulator uses mock telemetry) |
 | `docs/` | Versions, hardware notes, test results, recovery steps | started |
 
+## Version
+
+The version is one line, `MAJOR.MINOR.PATCH`, in the `VERSION` file at this folder's root. CMake turns it into `version.h` (`DASH_VERSION`), which the simulator and the firmware share. It shows on Settings > About, goes out in the PC-link `welcome` message and is written to the log at start. Change the number there and rebuild; nothing else holds a copy. A dev or hotfix build adds text with `-DDASH_VERSION_SUFFIX=-dev` at configure time (`DASH_VERSION` then reads `0.1.0-dev`); the file and the numeric macros stay plain, so version checks ignore the suffix.
+
 ## Hardware
 
 - Board: ESP32-P4 AIBox (ESP32-P4 + ESP32-C5 for Wi-Fi), schematic "Esp32p4-Aibox" V1.0

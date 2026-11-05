@@ -8,6 +8,7 @@
 #include "clockfmt.h"
 #include "place/place.h"
 #include "theme.h"
+#include "version.h"
 #include "layout.h"
 #include "wifi_page.h"
 #include "wifi_screen.h"
@@ -30,9 +31,6 @@
 #define SLIDER_W    300
 
 #define DEG         "\xC2\xB0"
-#ifndef SETTINGS_FIRMWARE
-#define SETTINGS_FIRMWARE "dev"
-#endif
 
 typedef enum : uint8_t {
     CAT_WIFI,
@@ -855,7 +853,7 @@ static void page_about(lv_obj_t *pane)
     title(pane, "About");
     value_row(pane, "Web page", "dashboard.local");
     value_row(pane, "IP address", "-");
-    value_row(pane, "Firmware", SETTINGS_FIRMWARE);
+    value_row(pane, "Firmware", DASH_VERSION);
     value_row(pane, "SD card", "-");
     value_row(pane, "Weather data", "Open-Meteo.com, CC BY 4.0");
 }
