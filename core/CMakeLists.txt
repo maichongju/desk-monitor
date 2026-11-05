@@ -29,6 +29,14 @@ target_include_directories(dash_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_
                            ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(dash_core PUBLIC telemetry)
 
+# Developer build: adds the Developer page, its statistics and their store slot. A release build has none of it.
+# Turn it on with -DDASH_DEV_BUILD=ON; the define reaches every target that links dash_core.
+option(DASH_DEV_BUILD "Developer build: performance statistics and the Developer page" OFF)
+if(DASH_DEV_BUILD)
+  target_sources(dash_core PRIVATE system/devstats.c)
+  target_compile_definitions(dash_core PUBLIC DASH_DEV_BUILD=1)
+endif()
+
 # Unit tests (no LVGL, no SDL). Need enable_testing() in the top-level project and the
 # dash_hal_sim target from platform/sim.
 add_executable(test_telemetry tests/test_telemetry.c)
@@ -42,6 +50,12 @@ foreach(t test_rec test_store test_scheduler test_settings test_clockfmt test_lo
   target_link_libraries(${t} PRIVATE dash_core dash_hal_sim)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+if(DASH_DEV_BUILD)
+  add_executable(test_devstats tests/test_devstats.c)
+  target_link_libraries(test_devstats PRIVATE dash_core dash_hal_sim)
+  add_test(NAME test_devstats COMMAND test_devstats)
+endif()
 
 # The protocol samples are the shared test input of the firmware and the agent.
 target_compile_definitions(test_pclink PRIVATE PROTOCOL_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../protocol")

@@ -11,7 +11,11 @@ cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH REPO_ROOT)
 # Pinned LVGL release (same version the firmware will use).
 set(DASH_LVGL_TAG "v9.6.0" CACHE STRING "LVGL release tag")
 
-option(DASH_BUILD_SIM "Build the SDL simulator (OFF = only the unit tests, no SDL/LVGL)" ON)
+# The simulator never ships, so it is always a developer build (the Developer page and its statistics).
+# The firmware release build leaves this OFF; -DDASH_DEV_BUILD=OFF shows the release layout here.
+option(DASH_DEV_BUILD "Developer build: performance statistics and the Developer page" ON)
+
+option(DASH_BUILD_SIM"Build the SDL simulator (OFF = only the unit tests, no SDL/LVGL)" ON)
 
 if(NOT DASH_BUILD_SIM)
   enable_testing()
@@ -47,6 +51,9 @@ target_link_libraries(sim_agent PUBLIC dash_core)
 file(GLOB DASH_ASSET_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/ui/assets/*.c)
 add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/home_page.c ${REPO_ROOT}/ui/weather_page.c ${REPO_ROOT}/ui/stocks_page.c ${REPO_ROOT}/ui/system_page.c ${REPO_ROOT}/ui/stock_add_screen.c ${REPO_ROOT}/ui/settings_page.c ${REPO_ROOT}/ui/city_screen.c ${REPO_ROOT}/ui/wifi_page.c ${REPO_ROOT}/ui/wifi_screen.c ${REPO_ROOT}/ui/keyboard.c
             ${REPO_ROOT}/ui/glyph.c ${DASH_ASSET_SOURCES})
+if(DASH_DEV_BUILD)
+  target_sources(dash_ui PRIVATE ${REPO_ROOT}/ui/dev_page.c)
+endif()
 target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui ${REPO_ROOT}/ui/assets)
 target_link_libraries(dash_ui PUBLIC dash_core lvgl)
 

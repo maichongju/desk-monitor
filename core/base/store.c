@@ -102,6 +102,9 @@ const char *store_name(store_id_t id)
     static const char *const names[STORE_COUNT] = {
         [STORE_TIME] = "time",       [STORE_WEATHER] = "weather", [STORE_STOCKS] = "stocks",
         [STORE_SYS] = "sys",         [STORE_DEVICE] = "device",
+#ifdef DASH_DEV_BUILD
+        [STORE_DEV] = "dev",
+#endif
     };
     return id < STORE_COUNT ? names[id] : "?";
 }

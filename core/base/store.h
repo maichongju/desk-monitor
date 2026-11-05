@@ -21,6 +21,9 @@ typedef enum : uint8_t {
     STORE_STOCKS,
     STORE_SYS,
     STORE_DEVICE,
+#ifdef DASH_DEV_BUILD
+    STORE_DEV,      /* developer statistics (system/devstats.h); not in a release build */
+#endif
     STORE_COUNT
 } store_id_t;
 

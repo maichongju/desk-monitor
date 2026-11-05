@@ -7,6 +7,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "buildinfo.h"
 #include "clock_sim.h"
 #include "layout.h"
 #include "manual_clock.h"
@@ -35,6 +36,10 @@
 #include "weather_presets.h"
 #include "wifi.h"
 #include "wifi_sim.h"
+#ifdef DASH_DEV_BUILD
+#include "pages.h"
+#include "system/devstats.h"
+#endif
 
 constexpr int SIM_W = LAYOUT_SCREEN_W;
 constexpr int SIM_H = LAYOUT_SCREEN_H;
@@ -45,6 +50,26 @@ static uint32_t tick_cb(void)
 {
     return SDL_GetTicks();
 }
+
+#ifdef DASH_DEV_BUILD
+/* Developer statistics: LVGL says when a refresh starts and ends, and the time between is the render time. The
+ * simulator has no heap figure, so the Developer page shows a dash for memory here. */
+static devstats_t g_dev;
+static uint64_t   g_frame_start;
+
+static void dev_refr_start(lv_event_t *e)
+{
+    (void)e;
+    g_frame_start = SDL_GetPerformanceCounter();
+}
+
+static void dev_refr_ready(lv_event_t *e)
+{
+    (void)e;
+    uint64_t ticks = SDL_GetPerformanceCounter() - g_frame_start;
+    devstats_frame(&g_dev, (uint32_t)(ticks * 1'000'000 / SDL_GetPerformanceFrequency()));
+}
+#endif
 
 /* ---- stand-in providers: the real ones arrive with their milestones ---- */
 
@@ -567,7 +592,13 @@ int main(int argc, char **argv)
     } else {
         LOG_W("cannot open log file %s", log_path);
     }
-    LOG_I("start, version %s, log file %s", DASH_VERSION, log_path);
+    LOG_I("Smart Dashboard simulator, version %s, %s build", DASH_VERSION, DASH_BUILD_TYPE);
+    LOG_I("compiler %s, LVGL %d.%d.%d, SDL %d.%d.%d", DASH_COMPILER, LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR,
+          LVGL_VERSION_PATCH, SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL);
+    LOG_I("screen %dx%d, log file %s", SIM_W, SIM_H, log_path);
+#ifdef DASH_DEV_BUILD
+    LOG_I("developer build: the Developer page is the last swipe page (--page %d)", PAGE_DEV);
+#endif
 
     static hal_sim_kv_t kv;
     static settings_t settings;
@@ -582,6 +613,14 @@ int main(int argc, char **argv)
     static stocks_rec_t stocks_body;
     static uint8_t device_body[1];   /* its real body arrives with the device status work */
     store_init(&store, nullptr);
+#ifdef DASH_DEV_BUILD
+    static dev_rec_t dev_body;
+    if (!store_bind(&store, STORE_DEV, &dev_body, sizeof dev_body, 3 * DEV_PERIOD_MS)) {
+        LOG_E("cannot bind the developer record");
+        return 1;
+    }
+    devstats_init(&g_dev, &store, sim_now());
+#endif
     bool bound = store_bind(&store, STORE_TIME, &time_body, sizeof time_body, 3'000) &&
                  store_bind(&store, STORE_SYS, &sys_body, sizeof sys_body, TELEMETRY_STALE_AFTER_MS) &&
                  store_bind(&store, STORE_WEATHER, &weather_body, sizeof weather_body, weather_max_age_ms) &&
@@ -666,6 +705,10 @@ int main(int argc, char **argv)
 
     lv_display_t *disp = lv_sdl_window_create(SIM_W, SIM_H);
     lv_sdl_window_set_title(disp, "Smart Dashboard Simulator");
+#ifdef DASH_DEV_BUILD
+    lv_display_add_event_cb(disp, dev_refr_start, LV_EVENT_REFR_START, nullptr);
+    lv_display_add_event_cb(disp, dev_refr_ready, LV_EVENT_REFR_READY, nullptr);
+#endif
     lv_sdl_mouse_create();
     SDL_AddEventWatch(event_watch, nullptr);
     lv_display_t *panel_disp = panel ? sim_panel_create(&ctl) : nullptr;
@@ -755,6 +798,9 @@ int main(int argc, char **argv)
             next_ui_tick = now + 250;
         }
         settings_tick(&settings, now);
+#ifdef DASH_DEV_BUILD
+        devstats_tick(&g_dev, sim_now());
+#endif
         if ((int32_t)(now - next_wifi_poll) >= 0) {
             wifi_poll(&wifi);
             next_wifi_poll = now + 100;
