@@ -165,6 +165,9 @@ static void test_builders(void)
     assert(pclink_parse_hello(buf, n, &back));
     assert(strcmp(back.token, "tok\\en") == 0);   /* the reader keeps the letter after a backslash */
     assert(pclink_build_hello(buf, 10, &h) == 0);
+    /* The token is optional (v1 has no login): a hello without one is a good hello, with an empty token. */
+    const char *bare = "{\"t\":\"hello\",\"proto\":1,\"agent\":\"a\",\"pc\":\"BOX\"}";
+    assert(pclink_parse_hello(bare, strlen(bare), &back) && back.proto == 1 && back.token[0] == '\0' && strcmp(back.pc, "BOX") == 0);
 
     pclink_welcome_t w = {.proto = 1, .interval_ms = 0};
     snprintf(w.device, sizeof w.device, "1.2.3");

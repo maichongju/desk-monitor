@@ -1,5 +1,7 @@
 #include "websrv_sim.h"
 
+#include "ws_proto.h"
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,6 +38,11 @@ static bool set_nonblocking(intptr_t s)
 #endif
 }
 
+static bool ws_connected(void *ctx);
+static size_t ws_recv(void *ctx, char *buf, size_t cap);
+static bool ws_send_msg(void *ctx, const char *msg, size_t len);
+static void ws_close_link(void *ctx);
+
 bool websrv_open(websrv_t *w, uint16_t port, const char *page, size_t page_len, websrv_handler_t handler, void *ctx)
 {
     memset(w, 0, sizeof *w);
@@ -47,6 +54,9 @@ bool websrv_open(websrv_t *w, uint16_t port, const char *page, size_t page_len, 
     w->page_len = page_len;
     w->handler = handler;
     w->ctx = ctx;
+    w->port = port;
+    w->ws.sock = -1;
+    w->pclink = (hal_pclink_t){.ctx = w, .connected = ws_connected, .recv = ws_recv, .send = ws_send_msg, .close = ws_close_link};
 #ifdef _WIN32
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
@@ -84,6 +94,7 @@ static const char *status_text(int status)
     switch (status) {
     case 200: return "OK";
     case 400: return "Bad Request";
+    case 403: return "Forbidden";
     case 404: return "Not Found";
     case 405: return "Method Not Allowed";
     case 413: return "Payload Too Large";
@@ -129,6 +140,99 @@ static size_t content_length(const char *h, size_t n)
     return 0;
 }
 
+/* Finds header `name` (lower case, with its colon) in the header block `h`: its trimmed value is *value, *len long
+ * (not terminated). False when the header is absent. */
+static bool header_find(const char *h, size_t n, const char *name, const char **value, size_t *len)
+{
+    size_t nl = strlen(name);
+    for (size_t i = 0; i + nl < n; i++) {
+        if ((i == 0 || h[i - 1] == '\n') && strncasecmp(h + i, name, nl) == 0) {
+            const char *v = h + i + nl;
+            while (*v == ' ' || *v == '\t') {
+                v++;
+            }
+            size_t l = strcspn(v, "\r\n");
+            while (l > 0 && (v[l - 1] == ' ' || v[l - 1] == '\t')) {
+                l--;
+            }
+            *value = v;
+            *len = l;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The value of header `name` copied into `out`; false when absent or too long for `cap`. */
+static bool header_value(const char *h, size_t n, const char *name, char *out, size_t cap)
+{
+    const char *v;
+    size_t len;
+    if (!header_find(h, n, name, &v, &len) || len >= cap) {
+        return false;
+    }
+    memcpy(out, v, len);
+    out[len] = '\0';
+    return true;
+}
+
+/* No Origin header (a native client such as the agent) or this server's own page. Anything else is another web
+ * page trying to reach the device through the visitor's browser. An Origin that is present is compared as it is, at
+ * any length: one that is too long to be ours is refused, never waved through. */
+static bool origin_ok(const websrv_t *w, const char *h, size_t n)
+{
+    const char *origin;
+    size_t len;
+    if (!header_find(h, n, "origin:", &origin, &len)) {
+        return true;
+    }
+    char own[48];
+    for (int i = 0; i < 2; i++) {
+        int m = snprintf(own, sizeof own, "http://%s:%u", i == 0 ? "localhost" : "127.0.0.1", (unsigned)w->port);
+        if (m > 0 && (size_t)m == len && memcmp(origin, own, len) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void ws_drop(websrv_t *w)
+{
+    if (w->ws.sock >= 0) {
+        shutdown((SOCK_T)w->ws.sock, 1);   /* send what is queued (the close frame) and a FIN, instead of a reset */
+        SOCK_CLOSE(w->ws.sock);
+    }
+    w->ws.sock = -1;
+    w->ws.in_len = 0;
+    w->ws.msg_len = 0;
+    w->ws.have_msg = false;
+}
+
+/* Answers a GET /ws that asks to upgrade: the 101 reply, then the connection becomes the agent link. */
+static void ws_upgrade(websrv_t *w, websrv_conn_t *c, const char *key, size_t head_len)
+{
+    char accept[WS_ACCEPT_MAX];
+    ws_accept_key(key, accept);
+    char reply_text[200];
+    int  n = snprintf(reply_text, sizeof reply_text,
+                      "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                      "Sec-WebSocket-Accept: %s\r\n\r\n", accept);
+    if (send((SOCK_T)c->sock, reply_text, n, 0) != n) {
+        error_reply(c, 500, "upgrade_failed");
+        return;
+    }
+    ws_drop(w);   /* a new agent replaces the old link */
+    w->ws.sock = c->sock;
+    size_t extra = c->in_len > head_len ? c->in_len - head_len : 0;   /* a frame sent right behind the request */
+    if (extra > 0 && extra <= sizeof w->ws.in) {
+        memcpy(w->ws.in, c->in + head_len, extra);
+        w->ws.in_len = extra;
+    }
+    c->sock = -1;   /* the slot is free; the socket now belongs to the WebSocket */
+    c->in_len = 0;
+    c->replying = false;
+}
+
 /* Looks at what has arrived. Returns true once the request is complete and a reply is ready. */
 static bool try_request(websrv_t *w, websrv_conn_t *c)
 {
@@ -154,6 +258,18 @@ static bool try_request(websrv_t *w, websrv_conn_t *c)
     char method[12] = "", path[200] = "";
     if (sscanf(c->in, "%11s %199s", method, path) != 2) {
         error_reply(c, 400, "bad_request");
+        return true;
+    }
+    char key[64], upgrade[24];
+    if (strcmp(method, "GET") == 0 && strcmp(path, "/ws") == 0) {
+        if (!origin_ok(w, c->in, head_len)) {
+            error_reply(c, 403, "forbidden_origin");
+        } else if (header_value(c->in, head_len, "upgrade:", upgrade, sizeof upgrade) && strncasecmp(upgrade, "websocket", 9) == 0 &&
+            header_value(c->in, head_len, "sec-websocket-key:", key, sizeof key)) {
+            ws_upgrade(w, c, key, head_len);
+        } else {
+            error_reply(c, 400, "websocket_expected");
+        }
         return true;
     }
     if (strcmp(method, "GET") == 0 && (strcmp(path, "/") == 0 || strcmp(path, "/index.html") == 0)) {
@@ -187,6 +303,100 @@ static bool send_some(websrv_conn_t *c)
         c->sent += (size_t)r;
     }
     return true;
+}
+
+/* ---- the agent's WebSocket ---- */
+
+static bool ws_send_frame(websrv_t *w, uint8_t opcode, const void *data, size_t len)
+{
+    uint8_t frame[WEBSRV_WS_MSG_MAX + WS_HEADER_MAX];
+    size_t  n = ws_write_frame(opcode, data, len, frame, sizeof frame);
+    if (w->ws.sock < 0 || n == 0) {
+        return false;
+    }
+    return send((SOCK_T)w->ws.sock, (const char *)frame, (int)n, 0) == (int)n;
+}
+
+static void ws_poll(websrv_t *w)
+{
+    websrv_ws_t *s = &w->ws;
+    if (s->sock < 0) {
+        return;
+    }
+    if (s->in_len < sizeof s->in) {
+        int r = recv((SOCK_T)s->sock, (char *)s->in + s->in_len, (int)(sizeof s->in - s->in_len), 0);
+        if (r > 0) {
+            s->in_len += (size_t)r;
+        } else if (r == 0 || !SOCK_BLOCKED()) {
+            ws_drop(w);
+            return;
+        }
+    }
+    while (!s->have_msg && s->in_len > 0) {   /* one message waits for recv at a time; the rest stays queued */
+        ws_frame_t  f;
+        ws_status_t st = ws_read_frame(s->in, s->in_len, WEBSRV_WS_MSG_MAX, &f, s->msg);
+        if (st == WS_NEED_MORE) {
+            break;
+        }
+        if (st != WS_FRAME) {   /* a bad or oversized frame: the protocol closes the link */
+            (void)ws_send_frame(w, WS_OP_CLOSE, "\x03\xEA", 2);   /* 1002 protocol error */
+            ws_drop(w);
+            return;
+        }
+        memmove(s->in, s->in + f.consumed, s->in_len - f.consumed);
+        s->in_len -= f.consumed;
+        if (f.opcode == WS_OP_TEXT && f.fin) {
+            s->msg_len = f.len;
+            s->have_msg = true;
+        } else if (f.opcode == WS_OP_PING) {
+            (void)ws_send_frame(w, WS_OP_PONG, s->msg, f.len);
+        } else if (f.opcode == WS_OP_CLOSE) {
+            (void)ws_send_frame(w, WS_OP_CLOSE, s->msg, f.len > 2 ? 2 : f.len);
+            ws_drop(w);
+            return;
+        } else if (f.opcode != WS_OP_PONG) {   /* binary and fragmented messages are not part of the protocol */
+            (void)ws_send_frame(w, WS_OP_CLOSE, "\x03\xEB", 2);   /* 1003 unsupported data */
+            ws_drop(w);
+            return;
+        }
+    }
+}
+
+static bool ws_connected(void *ctx)
+{
+    return ((websrv_t *)ctx)->ws.sock >= 0;
+}
+
+static size_t ws_recv(void *ctx, char *buf, size_t cap)
+{
+    websrv_ws_t *s = &((websrv_t *)ctx)->ws;
+    if (!s->have_msg) {
+        return 0;
+    }
+    size_t n = s->msg_len;
+    s->have_msg = false;
+    if (n > cap) {
+        return cap;   /* too long for the caller: dropped, and the caller can tell */
+    }
+    memcpy(buf, s->msg, n);
+    return n;
+}
+
+static bool ws_send_msg(void *ctx, const char *msg, size_t len)
+{
+    return ws_send_frame(ctx, WS_OP_TEXT, msg, len);
+}
+
+static void ws_close_link(void *ctx)
+{
+    websrv_t *w = ctx;
+    (void)ws_send_frame(w, WS_OP_CLOSE, "\x03\xE8", 2);   /* 1000 normal */
+    ws_drop(w);
+}
+
+const hal_pclink_t *websrv_pclink(websrv_t *w)
+{
+    return &w->pclink;
 }
 
 void websrv_poll(websrv_t *w, uint32_t now_ms)
@@ -225,6 +435,9 @@ void websrv_poll(websrv_t *w, uint32_t now_ms)
                 if (!try_request(w, c)) {
                     continue;
                 }
+                if (c->sock < 0) {   /* it became the WebSocket */
+                    continue;
+                }
             } else if (r == 0 || !SOCK_BLOCKED()) {
                 drop(c);   /* closed by the browser, or an error */
                 continue;
@@ -240,6 +453,7 @@ void websrv_poll(websrv_t *w, uint32_t now_ms)
             drop(c);
         }
     }
+    ws_poll(w);
 }
 
 void websrv_close(websrv_t *w)
@@ -250,6 +464,7 @@ void websrv_close(websrv_t *w)
     for (int i = 0; i < WEBSRV_MAX_CONNS; i++) {
         drop(&w->conns[i]);
     }
+    ws_drop(w);
     if (w->listener >= 0) {
         SOCK_CLOSE(w->listener);
         w->listener = -1;

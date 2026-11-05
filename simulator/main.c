@@ -118,15 +118,11 @@ static bool time_provider(void *user)
     return store_publish(src->store, STORE_TIME, &t, sizeof t, SRC_LIVE, sim_now());
 }
 
-/* The PC link: the device code (pclink) talks to a mock agent through hal_pclink_t, as it will to the real one. */
+/* The PC link: the device code (pclink) talks through hal_pclink_t, to a mock agent by default or, with
+ * --pc-link ws, to whatever connects to the web server's WebSocket at /ws (the real agent). */
 static mock_agent_t mock_pc;
 static pclink_t     pc_link;
-
-static bool sim_pc_token(void *user, const char *token)
-{
-    (void)user;
-    return strcmp(token, MOCK_AGENT_TOKEN) == 0;
-}
+static websrv_t     web;
 
 /* ---- --swipe-test: drag left, then right, through the real mouse path (SDL events into LVGL's
  * input device) and check that the page followed. ---- */
@@ -472,6 +468,7 @@ int main(int argc, char **argv)
     const char *shot_path = nullptr;
     const char *settings_path = "sim_settings.ini";
     const char *log_path = nullptr;   /* default: dash_sim.log next to the executable */
+    bool pc_link_ws = false;          /* --pc-link ws: the real agent over the WebSocket instead of the mock */
     int web_port = 8080;              /* the web page, on localhost only; 0 turns it off */
     bool log_debug = true;   /* the simulator is a debugging tool; --quiet drops the debug lines */
     uint32_t shot_after_ms = 1500, exit_after_ms = 0;
@@ -565,6 +562,14 @@ int main(int argc, char **argv)
             swipe_test = true;
         } else if (!strcmp(argv[i], "--settings-file") && i + 1 < argc) {
             settings_path = argv[++i];
+        } else if (!strcmp(argv[i], "--pc-link") && i + 1 < argc) {
+            const char *which = argv[++i];
+            if (!strcmp(which, "ws")) {
+                pc_link_ws = true;
+            } else if (strcmp(which, "mock")) {
+                printf("--pc-link takes mock or ws\n");
+                return 1;
+            }
         } else if (!strcmp(argv[i], "--web-port") && i + 1 < argc) {
             web_port = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--log-file") && i + 1 < argc) {
@@ -584,7 +589,7 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -648,9 +653,23 @@ int main(int argc, char **argv)
 
     static sched_t sched;
     sched_init(&sched, nullptr);
+    web.listener = -1;
+    if (web_port > 0 && web_port < 65536) {
+        if (websrv_open(&web, (uint16_t)web_port, (const char *)web_page, web_page_len, web_handler, &settings)) {
+            LOG_I("web page: http://localhost:%d/  PC agent: ws://localhost:%d/ws", web_port, web_port);
+        } else {
+            LOG_W("cannot open the web page on port %d", web_port);
+        }
+    } else if (pc_link_ws) {
+        LOG_W("--pc-link ws needs the web server (--web-port); using the mock agent");
+        pc_link_ws = false;
+    }
     mock_agent_init(&mock_pc, hal_sim_clock(), (agent_mode_t)ctl.pc_mode);   /* Live; the controls window changes it */
-    pclink_init(&pc_link, &(pclink_cfg_t){.io = &mock_pc.io, .clock = hal_sim_clock(), .store = &store,
-                                          .device_version = DASH_VERSION, .verify = sim_pc_token});
+    pclink_init(&pc_link, &(pclink_cfg_t){.io = pc_link_ws ? websrv_pclink(&web) : &mock_pc.io, .clock = hal_sim_clock(),
+                                          .store = &store, .device_version = DASH_VERSION});   /* no login: any hello is accepted */
+    if (pc_link_ws) {
+        LOG_I("PC link: real agent over the WebSocket");
+    }
     telemetry_init(&pc_link.cur);
     static manual_clock_t manual;
     manual_clock_init(&manual, hal_sim_clock());
@@ -749,15 +768,6 @@ int main(int argc, char **argv)
     stock_search_init(&stock_find, hal_sim_http(), hal_sim_worker_runner());
     stocks_page_set_search(&stock_find);
     stocks_page_on_select(on_stock_selected, &stocks_link);
-    static websrv_t web;
-    web.listener = -1;
-    if (web_port > 0 && web_port < 65536) {
-        if (websrv_open(&web, (uint16_t)web_port, (const char *)web_page, web_page_len, web_handler, &settings)) {
-            LOG_I("web page: http://localhost:%d/", web_port);
-        } else {
-            LOG_W("cannot open the web page on port %d", web_port);
-        }
-    }
     shell_show_page(page);
     stocks_page_select(stock_select);
     if (stocks_edit) {

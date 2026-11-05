@@ -136,10 +136,11 @@ bool pclink_parse_hello(const char *msg, size_t len, pclink_hello_t *out)
     double         proto;
     pclink_hello_t h = {};
     if (!json_present(r) || pclink_msg_type(msg, len) != PCLINK_MSG_HELLO ||
-        !json_num(json_get(r, "proto"), &proto) || !json_str(json_get(r, "token"), h.token, sizeof h.token)) {
+        !json_num(json_get(r, "proto"), &proto)) {
         return false;
     }
     h.proto = (int)proto;
+    (void)json_str(json_get(r, "token"), h.token, sizeof h.token);   /* optional: v1 has no login, so it is not checked */
     text_of(r, "agent", h.agent, sizeof h.agent);
     text_of(r, "pc", h.pc, sizeof h.pc);
     *out = h;

@@ -155,7 +155,7 @@ Small interfaces, one implementation each for ESP and the simulator:
 | --- | --- | --- |
 | `hal_http_get(url, headers, cb)` | esp_http_client with cert bundle | libcurl, same TLS stack on the PC |
 | `hal_pclink` (`hal.h`: connected, recv, send, close, all polled) | the WebSocket server at `/ws` | `simulator/mock_agent.c`, a mock agent that speaks the protocol (the simulator's controls window switches it between live, absent and the other modes) |
-| `hal_ws_server` | esp_http_server WebSocket | small embedded server |
+| `hal_ws_server` | esp_http_server WebSocket | `platform/sim/websrv_sim.c`: the same small socket server as the web page, with the WebSocket framing in `ws_proto.c` (tested on its own); `--pc-link ws` makes it the PC link |
 | `hal_kv` (settings) | NVS | JSON file |
 | `hal_fs` | FATFS on SD and data partition | host folder |
 | `hal_time` | SNTP and RTC | system clock |
@@ -173,7 +173,7 @@ One schema, three clients (browser, PC agent, later USB). JSON text messages. Ve
 ### 4.1 Transport and auth
 
 - Device advertises `dashboard.local` (mDNS) and a service `_deskdash._tcp`. HTTP on port 80, WebSocket at `/ws`.
-- **No login in v1** (decided 2026-11-04). Anyone on the home network can open the page and change what it exposes; the earlier token pairing (hash on the device, `Authorization: Bearer`, lockout) is dropped. Secrets stay write-only, and v1 exposes none. The PC agent's WebSocket (section 4.3) still needs its own pairing before M3.
+- **No login in v1** (decided 2026-11-04). Anyone on the home network can open the page and change what it exposes; the earlier token pairing (hash on the device, `Authorization: Bearer`, lockout) is dropped. Secrets stay write-only, and v1 exposes none. The PC agent's WebSocket (section 4.3) has no pairing either: any `hello` is accepted, and the `token` field in it is optional and ignored.
 - Plain HTTP on a home LAN in v1. HTTPS with a self-signed certificate is a later option (open decision 5).
 
 ### 4.2 REST (web page)
@@ -262,6 +262,8 @@ Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8
 | M4 Stocks | Yahoo provider, Stocks page, watchlist editing, Settings category | simulator first |
 
 M4 status: Yahoo provider, refresh job, watchlist and refresh settings in the store, the Stocks page (list and detail, five market states), the add-stock screen and the Settings Stocks category are built and run in the simulator. Remove and reorder (edit mode) and the loading and stale states are built too.
+
+M3 status: the device side is done in the simulator: the real WebSocket at `ws://localhost:8080/ws` carries the protocol into the same `pclink` code as the mock agent, so the Windows agent can be written against it. The agent itself is not started.
 
 M5 status: the web page's API is `core/webapi.c` (section 4.2): one pure handler, tested on the PC. v1 exposes the stocks watchlist only and has no login.
 

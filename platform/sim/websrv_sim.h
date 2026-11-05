@@ -2,13 +2,21 @@
  * page at "/" and hands every other request to a handler (core/webapi.c in the simulator). Polled from
  * the main loop, so it needs no thread. It listens on the loopback address only: v1 has no login, and a
  * development PC should not offer its settings to the network. The board's version is esp_http_server
- * behind the same handler. */
+ * behind the same handler.
+ *
+ * It also accepts one WebSocket at /ws, the PC agent's link, and exposes it as a hal_pclink_t (protocol/README.md).
+ * One message is one text frame; a new connection replaces the old one, since an agent that reconnects after a
+ * drop often arrives before the old socket is seen to be dead. A browser page cannot be stopped from opening a
+ * WebSocket to localhost by the same-origin rules, so a request that carries an Origin header is refused unless it
+ * is this server's own page; the native agent sends none. */
 #ifndef WEBSRV_SIM_H
 #define WEBSRV_SIM_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#include "hal.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,13 +44,27 @@ typedef struct {
     uint32_t last_ms;
 } websrv_conn_t;
 
+constexpr size_t WEBSRV_WS_MSG_MAX = 4096;   /* PCLINK_MAX_MSG; a longer message closes the link */
+
+typedef struct {
+    intptr_t sock;       /* -1 when no agent is connected */
+    uint8_t  in[WEBSRV_WS_MSG_MAX + 64];   /* bytes read and not yet parsed */
+    size_t   in_len;
+    uint8_t  msg[WEBSRV_WS_MSG_MAX];       /* the next message for recv, when have_msg */
+    size_t   msg_len;
+    bool     have_msg;
+} websrv_ws_t;
+
 typedef struct {
     intptr_t         listener;   /* -1 when not listening */
+    uint16_t         port;
     const char      *page;       /* served at "/" and "/index.html", not copied */
     size_t           page_len;
     websrv_handler_t handler;
     void            *ctx;
     websrv_conn_t    conns[WEBSRV_MAX_CONNS];
+    websrv_ws_t      ws;
+    hal_pclink_t     pclink;
 } websrv_t;
 
 /* Starts listening on 127.0.0.1:`port`. False when the port is taken or sockets are unavailable. */
@@ -50,6 +72,9 @@ bool websrv_open(websrv_t *w, uint16_t port, const char *page, size_t page_len, 
 
 /* Accepts, reads, answers and closes whatever is ready; never blocks. Call every loop turn. */
 void websrv_poll(websrv_t *w, uint32_t now_ms);
+
+/* The agent's WebSocket as the PC link. Valid after websrv_open; the pointer stays the same. */
+const hal_pclink_t *websrv_pclink(websrv_t *w);
 
 void websrv_close(websrv_t *w);
 
