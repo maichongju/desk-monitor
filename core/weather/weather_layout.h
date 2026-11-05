@@ -25,6 +25,7 @@ typedef enum : uint8_t {
     WL_RAIN,
     WL_UV,
     WL_WIND,
+    WL_AIR,
     WL_BLOCK_COUNT
 } wl_block_t;
 
@@ -40,7 +41,7 @@ typedef struct {
     wl_block_t start[WL_ROWS][WL_COLS];
 } wl_layout_t;
 
-/* Row 1 high and low then sun times; row 2 rain, UV, wind; row 3 free. */
+/* Row 1 high and low then sun times; row 2 rain, UV, wind; row 3 air quality, rest free. */
 wl_layout_t wl_default(void);
 
 /* True when every block is inside the grid and none overlap. */

@@ -51,6 +51,7 @@ typedef struct {
     opt_i16_t      wind;               /* km/h */
     opt_i16_t      wind_from;          /* degrees, 0 = from the north */
     opt_i16_t      uv;                 /* UV index this hour, rounded */
+    opt_i16_t      aqi;                /* US air quality index now, 0..500; comes from a second request */
     opt_i16_t      sunrise, sunset;    /* minutes after local midnight, today */
     opt_i16_t      next_sunrise;       /* the next sunrise from now: today's before dawn, else tomorrow's */
     opt_i16_t      moonrise, moonset;  /* today; missing on days when the moon does not rise or set */
@@ -93,6 +94,11 @@ typedef enum { WEATHER_UV_LOW, WEATHER_UV_MODERATE, WEATHER_UV_HIGH } weather_uv
 
 /* Green 0..5, amber 6..7, coral 8 and up. */
 weather_uv_band_t weather_uv_band(int uv);
+
+typedef enum { WEATHER_AQI_GOOD, WEATHER_AQI_MODERATE, WEATHER_AQI_POOR } weather_aqi_band_t;
+
+/* US AQI bands: green 0..50, amber 51..100, coral 101 and up (unhealthy for sensitive groups and worse). */
+weather_aqi_band_t weather_aqi_band(int aqi);
 
 /* Unit choice from the settings. Auto follows the country of the location, which is Canada (Celsius,
  * km/h) until the location provider exists. */

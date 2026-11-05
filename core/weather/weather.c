@@ -116,6 +116,11 @@ weather_uv_band_t weather_uv_band(int uv)
     return uv >= 8 ? WEATHER_UV_HIGH : uv >= 6 ? WEATHER_UV_MODERATE : WEATHER_UV_LOW;
 }
 
+weather_aqi_band_t weather_aqi_band(int aqi)
+{
+    return aqi >= 101 ? WEATHER_AQI_POOR : aqi >= 51 ? WEATHER_AQI_MODERATE : WEATHER_AQI_GOOD;
+}
+
 bool weather_use_fahrenheit(const settings_t *s)
 {
     return s->v.temp_unit == TEMP_F;

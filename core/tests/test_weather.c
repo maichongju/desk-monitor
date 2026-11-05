@@ -53,6 +53,9 @@ int main(void)
     assert(weather_uv_band(0) == WEATHER_UV_LOW && weather_uv_band(3) == WEATHER_UV_LOW && weather_uv_band(5) == WEATHER_UV_LOW);
     assert(weather_uv_band(6) == WEATHER_UV_MODERATE && weather_uv_band(7) == WEATHER_UV_MODERATE);
     assert(weather_uv_band(8) == WEATHER_UV_HIGH && weather_uv_band(11) == WEATHER_UV_HIGH);
+    assert(weather_aqi_band(0) == WEATHER_AQI_GOOD && weather_aqi_band(50) == WEATHER_AQI_GOOD);
+    assert(weather_aqi_band(51) == WEATHER_AQI_MODERATE && weather_aqi_band(100) == WEATHER_AQI_MODERATE);
+    assert(weather_aqi_band(101) == WEATHER_AQI_POOR && weather_aqi_band(500) == WEATHER_AQI_POOR);
 
     /* units: stored as tenths of C and km/h, rounded half away from zero when shown */
     assert(weather_degrees(145, false) == 15 && weather_degrees(-145, false) == -15);

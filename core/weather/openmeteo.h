@@ -36,6 +36,17 @@ typedef enum {
  * zeroed. */
 openmeteo_status_t openmeteo_parse(const char *text, size_t len, weather_rec_t *out);
 
+/* Air quality is a separate Open-Meteo service and request. Its reply is small (about 300 bytes). */
+constexpr size_t OPENMETEO_AIR_URL_MAX = 256;
+
+/* URL for the current US AQI at `place`. Returns the length, or 0 if it does not fit in `cap` bytes. */
+size_t openmeteo_air_url(char *buf, size_t cap, const place_t *place);
+
+/* Reads "current.us_aqi" from an air quality reply into `aqi`, which stays invalid when the value is
+ * absent, null or out of range. Same statuses as openmeteo_parse; OPENMETEO_NO_DATA when there is no
+ * "current" section. */
+openmeteo_status_t openmeteo_parse_air(const char *text, size_t len, opt_i16_t *aqi);
+
 #ifdef __cplusplus
 }
 #endif

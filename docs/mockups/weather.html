@@ -677,6 +677,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 <script data-src="mockup.js">
 /* Shared by every mockup page: icons, weather glyphs, scaling to fit, Real size switch. */
 var IC={
+ air:'<path d="M5 19C5 10 10 5 19 5c0 9-5 14-14 14zM5 19l8-8"/>',
  wifi:'<path d="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.2" r="1" fill="currentColor"/>',
  pc:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
  sd:'<path d="M7 3h8l4 4v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 7v3M12 7v3M15 8v2"/>',
@@ -855,11 +856,13 @@ function gplace(id,d){
  if(d.rain>=20){add(c,1,1,'chip','<span class="ic" style="color:var(--cool)">'+ic('drop')+'</span><span style="color:var(--cool)">'+d.rain+'%</span>');c+=1}
  if(d.uv>=3){add(c,1,1,'chip','<span class="ic" style="color:var(--warm)">'+ic('sunuv')+'</span><span style="color:var(--warm)">UV '+d.uv+'</span>');c+=1}
  if(d.wind>=25){add(c,1,2,'chip','<span class="ic">'+ic('wind')+'</span>'+d.wind+' km/h '+d.dir);c+=2}
+ var aq=d.aqi==null?28:d.aqi,ac=aq>=101?'var(--hot)':aq>=51?'var(--warm)':'var(--up)';
+ add(0,2,1,'chip','<span class="ic" style="color:'+ac+'">'+ic('air')+'</span><span style="color:'+ac+'">'+aq+'</span>');
  var g='';for(var r=0;r<3;r++)for(var k=0;k<4;k++)g+='<div class="gz gc" style="left:'+(X+k*cw)+'px;top:'+(Y+r*rh)+'px;width:'+cw+'px;height:'+rh+'px"></div>';
  var t=document.createElement('div');t.innerHTML=g+B.join('');while(t.firstChild)scr.appendChild(t.firstChild);
 }
 gplace('gP1',RAINY);
-gplace('gP2',Object.assign({},RAINY,{cond:'Thunderstorm',hl:[-18,-27],feels:-27,rain:100,wind:120,dir:'NNW',uv:11}));
+gplace('gP2',Object.assign({},RAINY,{cond:'Thunderstorm',hl:[-18,-27],feels:-27,rain:100,wind:120,dir:'NNW',uv:11,aqi:187}));
 
 /* edit mode: slot picker. width = cells a block needs. */
 var BLK=[
@@ -869,6 +872,7 @@ var BLK=[
 ['rain','Rain chance',1,'chip',function(){return '<span class="ic" style="color:var(--cool)">'+ic('drop')+'</span><span style="color:var(--cool)">70%</span>'}],
  ['uv','UV',1,'chip',function(){return '<span class="ic" style="color:var(--warm)">'+ic('sunuv')+'</span><span style="color:var(--warm)">UV 6</span>'}],
  ['wind','Wind',2,'chip',function(){return '<span class="ic">'+ic('wind')+'</span>32 km/h NW'}],
+ ['air','Air quality',1,'chip',function(){return '<span class="ic" style="color:var(--up)">'+ic('air')+'</span><span style="color:var(--up)">28</span>'}],
  ['none','Empty',1,'sub',function(){return '<span style="color:var(--faint)">--</span>'}]
 ];
 function gpick(id,sel,free,cur,scroll,data){

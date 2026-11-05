@@ -16,6 +16,7 @@ extern "C" {
 /* An item with fewer degrees of difference, a slower wind or a smaller chance is left out. */
 constexpr int HOME_FEELS_MIN_DIFF = 3;   /* displayed degrees */
 constexpr int HOME_WIND_MIN_KMH = 25;
+constexpr int HOME_AQI_MIN = 51;   /* US AQI: Good stays hidden, Moderate and worse appear */
 constexpr int HOME_RAIN_MIN_PCT = 20;
 
 typedef enum : uint8_t { HOME_SKY_CLEAR, HOME_SKY_CLOUDY, HOME_SKY_RAIN, HOME_SKY_SNOW, HOME_SKY_STORM } home_sky_t;
@@ -32,6 +33,9 @@ bool home_show_feels(const weather_rec_t *w, bool fahrenheit);
 
 /* One wind chip, only at HOME_WIND_MIN_KMH or more. */
 bool home_show_wind(const weather_rec_t *w);
+
+/* One air quality chip, only at HOME_AQI_MIN or more (US AQI Moderate and worse). */
+bool home_show_aqi(const weather_rec_t *w);
 
 /* Rain chance under an hour, only at HOME_RAIN_MIN_PCT or more. */
 bool home_show_rain(opt_i16_t pct);

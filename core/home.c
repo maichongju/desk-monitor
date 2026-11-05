@@ -40,6 +40,11 @@ bool home_show_wind(const weather_rec_t *w)
     return w->wind.valid && w->wind.v >= HOME_WIND_MIN_KMH;
 }
 
+bool home_show_aqi(const weather_rec_t *w)
+{
+    return w->aqi.valid && w->aqi.v >= HOME_AQI_MIN;
+}
+
 bool home_show_rain(opt_i16_t pct)
 {
     return pct.valid && pct.v >= HOME_RAIN_MIN_PCT;

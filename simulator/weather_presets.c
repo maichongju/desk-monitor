@@ -24,6 +24,7 @@ static void base(weather_rec_t *w, const char *city, int code, bool day, int tem
     w->wind = val(10);
     w->wind_from = val(270);
     w->uv = val(1);
+    w->aqi = val(28);
     w->sunrise = val(6 * 60 + 12);
     w->sunset = val(19 * 60 + 48);
     w->next_sunrise = day ? val(6 * 60 + 13) : val(6 * 60 + 12);
@@ -89,6 +90,7 @@ static void all_extras(weather_rec_t *w)
     w->rain = val(85);
     w->wind = val(55);
     w->uv = val(9);
+    w->aqi = val(135);
     w->feels = val(10);
 }
 
@@ -96,6 +98,18 @@ static void uv_bands(weather_rec_t *w)
 {
     base(w, "Toronto", 0, true, 300);
     w->uv = val(11);
+}
+
+static void smoky_air(weather_rec_t *w)
+{
+    base(w, "Toronto", 45, true, 180);
+    w->aqi = val(187);
+}
+
+static void moderate_air(weather_rec_t *w)
+{
+    base(w, "Toronto", 3, true, 160);
+    w->aqi = val(64);
 }
 
 static void missing_all(weather_rec_t *w)
@@ -111,6 +125,7 @@ static void missing_some(weather_rec_t *w)
     w->rain = (opt_i16_t){0};
     w->wind = (opt_i16_t){0};
     w->uv = (opt_i16_t){0};
+    w->aqi = (opt_i16_t){0};
     w->high = (opt_i16_t){0};
     w->moonrise = (opt_i16_t){0};
     w->moonset = (opt_i16_t){0};
@@ -167,6 +182,8 @@ static const weather_preset_t PRESETS[] = {
     {"Extras just below", below_thresholds},
     {"All extras", all_extras},
     {"UV very high", uv_bands},
+    {"Air quality moderate", moderate_air},
+    {"Air quality unhealthy", smoky_air},
     {"Missing: everything", missing_all},
     {"Missing: some values", missing_some},
     {"Unknown weather code", unknown_code},

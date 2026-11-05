@@ -306,9 +306,11 @@ Open-Meteo fields used. Everything else it offers (pressure, dew point, visibili
 | --- | --- | --- |
 | Home | Temperature, glyph and condition word, high and low | `temperature_2m`, `weather_code`, `is_day`, `temperature_2m_max`, `temperature_2m_min` |
 | Weather page, always | Hero (fixed): temperature, feels-like, glyph with the condition word. Default blocks: today's high and low, one sun block (sunrise and sunset by day, only the next sunrise after dark). Right side: next 6 hours, next 4 days with a high/low range bar | `apparent_temperature`, `temperature_2m_max` and `_min`, `sunrise`, `sunset`, hourly `temperature_2m` and `weather_code`, daily `weather_code` and min/max |
-| Weather page, optional blocks | Rain chance, wind, UV | `precipitation_probability`, `wind_speed_10m` and `wind_direction_10m`, `uv_index` |
+| Weather page, optional blocks | Rain chance, wind, UV, air quality | `precipitation_probability`, `wind_speed_10m` and `wind_direction_10m`, `uv_index`; air quality is a second request to `air-quality-api.open-meteo.com` for `us_aqi` |
 
 No relevance thresholds: rain chance, wind and UV are always shown, because hiding them left the page looking empty. A missing value shows a dash. UV is coloured green (0 to 5), amber (6 to 7), coral (8 and up).
+
+**Air quality** (decided 2026-11-04): the US AQI (0 to 500), shown as an air icon and the number, always visible by default in row 3. Coloured green (0 to 50), amber (51 to 100), coral (101 and up). The data is modelled (CAMS, about 11 km grid, hourly), not a street sensor. It is fetched in the same job right after the forecast; if that request fails the forecast is still published, and the last reading is kept for up to 3 hours for the same place, then shows a dash. Existing devices keep their stored layout until the block is added from the slot picker.
 
 Weather page states (mocked in `mockups/weather.html`, Weather section): loading shows placeholder shapes and no numbers; stale dims the content, stops the glyph animation, shows the age beside the city (amber clock icon and minutes) and puts a small coral dot on the gear in the top bar, with no extra text line (Settings names the reason); offline with nothing cached shows dashes, the reason and the retry time; one missing value becomes a dash and its range bar disappears while the rest stays live. A missing temperature shows a dash for the big number and for feels-like, and the glyph and condition word stay if they are known.
 
@@ -332,8 +334,9 @@ Mocked in `mockups/weather.html`: sections Hero, Layout grid, Layout grid blocks
 | Rain chance | 1 cell | 83 px (100%) |
 | UV | 1 cell | 84 px (UV 11) |
 | Wind | 2 cells | 165 px (120 km/h NNW) |
+| Air quality | 1 cell | about 75 px (icon and 3 digits) |
 
-Block text is 20 px with 20 px icons, and extras use a 4 px gap, so rain and UV fit one cell. Default arrangement: row 1 high and low then sun times; row 2 the extras (rain, UV, wind, in that order); row 3 free. A null value shows a dash.
+Block text is 20 px with 20 px icons, and extras use a 4 px gap, so rain and UV fit one cell. Default arrangement: row 1 high and low then sun times; row 2 the extras (rain, UV, wind, in that order); row 3 air quality, the rest free. A null value shows a dash.
 
 **Editing on the device** is a slot picker, with no resizing and no dragging. A long press on the editable zone enters edit mode (no icon on the main page; the top bar gear stays for Settings). The top zone dims and a Done button appears. Tapping a slot turns the right side into a picker that shows every block as a live preview with its name and its width as a row of four small cells. A block that does not fit the free space at that slot is greyed out and cannot be chosen; "Empty" clears the slot. If the picker gets more blocks than fit, it scrolls vertically with a swipe and a thin indicator on the right edge.
 

@@ -199,6 +199,24 @@ const lv_image_dsc_t icon_wind_24 = {
     .data = icon_wind_24_map,
 };
 
+alignas(4) static const uint8_t icon_air_20_map[] = {
+#embed "icon_air_20.bin"
+};
+const lv_image_dsc_t icon_air_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_air_20_map,
+};
+
+alignas(4) static const uint8_t icon_air_24_map[] = {
+#embed "icon_air_24.bin"
+};
+const lv_image_dsc_t icon_air_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_air_24_map,
+};
+
 alignas(4) static const uint8_t icon_clock_20_map[] = {
 #embed "icon_clock_20.bin"
 };

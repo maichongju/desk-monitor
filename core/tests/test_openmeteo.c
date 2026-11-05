@@ -192,5 +192,29 @@ int main(void)
     check_precip();
     check_missing();
     check_failures();
+    /* air quality: its own URL and a small reply */
+    {
+        char url[OPENMETEO_AIR_URL_MAX];
+        assert(openmeteo_air_url(url, sizeof url, &PLACE_DEFAULT) > 0);
+        assert(strstr(url, "air-quality-api.open-meteo.com") && strstr(url, "current=us_aqi"));
+        assert(strstr(url, "latitude=43.7001&longitude=-79.4163"));
+        char small[20];
+        assert(openmeteo_air_url(small, sizeof small, &PLACE_DEFAULT) == 0);
+
+        opt_i16_t aqi = {.valid = true, .v = 99};
+        const char *ok = "{\"current\":{\"time\":\"2026-11-04T19:00\",\"us_aqi\":42}}";
+        assert(openmeteo_parse_air(ok, strlen(ok), &aqi) == OPENMETEO_OK && aqi.valid && aqi.v == 42);
+        const char *zero = "{\"current\":{\"us_aqi\":0}}";
+        assert(openmeteo_parse_air(zero, strlen(zero), &aqi) == OPENMETEO_OK && aqi.valid && aqi.v == 0);
+        const char *null_aqi = "{\"current\":{\"us_aqi\":null}}";
+        assert(openmeteo_parse_air(null_aqi, strlen(null_aqi), &aqi) == OPENMETEO_OK && !aqi.valid);
+        const char *absurd = "{\"current\":{\"us_aqi\":900}}";
+        assert(openmeteo_parse_air(absurd, strlen(absurd), &aqi) == OPENMETEO_OK && !aqi.valid);
+        const char *none = "{\"latitude\":1}";
+        assert(openmeteo_parse_air(none, strlen(none), &aqi) == OPENMETEO_NO_DATA && !aqi.valid);
+        const char *err = "{\"error\":true,\"reason\":\"x\"}";
+        assert(openmeteo_parse_air(err, strlen(err), &aqi) == OPENMETEO_API_ERROR);
+        assert(openmeteo_parse_air("<html>", 6, &aqi) == OPENMETEO_BAD_JSON);
+    }
     return 0;
 }

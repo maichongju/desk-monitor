@@ -19,6 +19,7 @@ extern "C" {
 constexpr uint32_t WEATHER_FETCH_PERIOD_MS = 20 * 60'000;   /* design.md: every 15 to 30 minutes */
 constexpr uint32_t WEATHER_MAX_AGE_MS = 30 * 60'000;        /* bind STORE_WEATHER with this */
 constexpr uint32_t WEATHER_HTTP_TIMEOUT_MS = 10'000;
+constexpr uint32_t WEATHER_AQI_KEEP_MS = 3 * 60 * 60'000;   /* an air reading that failed to refresh shows for this long */
 
 typedef struct {
     const hal_http_t  *http;
@@ -28,6 +29,9 @@ typedef struct {
     char               reply[OPENMETEO_REPLY_MAX];
     size_t             len;
     bool               overflow;
+    opt_i16_t          aqi;       /* last air quality read, reused when a later air request fails */
+    uint32_t           aqi_ms;    /* when it was read */
+    place_t            aqi_place; /* where it was read: another place never inherits it */
 } weather_fetch_t;
 
 /* Everything passed in must outlive `f`. */

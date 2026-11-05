@@ -247,6 +247,20 @@ static lv_obj_t *block_view(lv_obj_t *parent, wl_block_t b, const weather_rec_t 
         text(row, FONT_LABEL, c, s);
         break;
     }
+    case WL_AIR: {
+        lv_color_t c = COL_OK;
+        if (w->aqi.valid) {
+            weather_aqi_band_t band = weather_aqi_band(w->aqi.v);
+            c = band == WEATHER_AQI_POOR ? COL_HOT : band == WEATHER_AQI_MODERATE ? COL_WARN : COL_OK;
+            snprintf(s, sizeof s, "%d", w->aqi.v);
+        } else {
+            c = COL_TEXT;
+            snprintf(s, sizeof s, "--");
+        }
+        icon(row, ICON_AIR, 20, c);
+        text(row, FONT_LABEL, c, s);
+        break;
+    }
     case WL_WIND:
         icon(row, ICON_WIND, 20, COL_TEXT);
         if (w->wind.valid) {

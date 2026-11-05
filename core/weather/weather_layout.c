@@ -11,6 +11,7 @@ int wl_width(wl_block_t b)
         return 2;
     case WL_RAIN:
     case WL_UV:
+    case WL_AIR:
         return 1;
     default:
         return 0;
@@ -26,6 +27,7 @@ const char *wl_name(wl_block_t b)
     case WL_RAIN:     return "Rain chance";
     case WL_UV:       return "UV";
     case WL_WIND:     return "Wind";
+    case WL_AIR:      return "Air quality";
     default:          return "Empty";
     }
 }
@@ -38,6 +40,7 @@ wl_layout_t wl_default(void)
     l.start[1][0] = WL_RAIN;
     l.start[1][1] = WL_UV;
     l.start[1][2] = WL_WIND;
+    l.start[2][0] = WL_AIR;
     return l;
 }
 

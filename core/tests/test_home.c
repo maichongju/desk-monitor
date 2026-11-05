@@ -56,6 +56,12 @@ int main(void)
     assert(home_show_wind(&w));
     w.wind.valid = false;
     assert(!home_show_wind(&w));
+    w.aqi = (opt_i16_t){true, 50};
+    assert(!home_show_aqi(&w));
+    w.aqi.v = 51;
+    assert(home_show_aqi(&w));
+    w.aqi.valid = false;
+    assert(!home_show_aqi(&w));
     assert(!home_show_rain((opt_i16_t){true, 19}));
     assert(home_show_rain((opt_i16_t){true, 20}));
     assert(!home_show_rain((opt_i16_t){}));

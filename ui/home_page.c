@@ -487,6 +487,14 @@ static void build_detail(const weather_rec_t *w, wstate_t state, bool fahrenheit
         snprintf(s, sizeof s, "%d %s", weather_speed(w->wind.v, mph), mph ? "mph" : "km/h");
         text(wc, FONT_TEXT, COL_TEXT, s);
     }
+    if (home_show_aqi(w)) {   /* air quality, only when it is no longer good */
+        weather_aqi_band_t band = weather_aqi_band(w->aqi.v);
+        lv_color_t c = band == WEATHER_AQI_POOR ? COL_HOT : COL_WARN;
+        lv_obj_t *ac = row_box(line, 6);
+        icon(ac, ICON_AIR, 24, c);
+        snprintf(s, sizeof s, "%d", w->aqi.v);
+        text(ac, FONT_TEXT, c, s);
+    }
 
     build_hours(w, fahrenheit, h12);
 }

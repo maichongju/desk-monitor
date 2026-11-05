@@ -10,6 +10,8 @@
 static struct {
     hal_http_result_t result;
     const char       *body;
+    const char       *air_body;    /* reply for the air quality URL; NULL = same as body */
+    hal_http_result_t air_result;  /* its outcome when air_body is set */
     size_t            chunk;       /* bytes per sink call, 0 = all at once */
     int               calls;
     char              url[OPENMETEO_URL_MAX];
@@ -19,16 +21,21 @@ static hal_http_result_t fake_get(void *ctx, const hal_http_req_t *req, hal_http
 {
     (void)ctx;
     net.calls++;
-    snprintf(net.url, sizeof net.url, "%s", req->url);
-    if (net.result.err == HAL_HTTP_OK || net.result.err == HAL_HTTP_ERR_STATUS) {
-        size_t n = strlen(net.body), step = net.chunk ? net.chunk : n;
+    bool air = strstr(req->url, "air-quality-api") != nullptr;
+    if (!air) {
+        snprintf(net.url, sizeof net.url, "%s", req->url);
+    }
+    hal_http_result_t result = air && net.air_body != nullptr ? net.air_result : net.result;
+    const char *body = air && net.air_body != nullptr ? net.air_body : net.body;
+    if (result.err == HAL_HTTP_OK || result.err == HAL_HTTP_ERR_STATUS) {
+        size_t n = strlen(body), step = net.chunk ? net.chunk : n;
         for (size_t off = 0; off < n; off += step) {
-            if (!sink(user, net.body + off, n - off < step ? n - off : step)) {
+            if (!sink(user, body + off, n - off < step ? n - off : step)) {
                 return (hal_http_result_t){.err = HAL_HTTP_ERR_ABORTED};
             }
         }
     }
-    return net.result;
+    return result;
 }
 
 static uint32_t fake_now;
@@ -42,6 +49,8 @@ static uint32_t clk_now(void *ctx)
 static const char GOOD[] =
     "{\"current\":{\"time\":\"2026-11-02T13:30\",\"temperature_2m\":18.0,\"apparent_temperature\":15.8,"
     "\"weather_code\":61,\"is_day\":1,\"wind_speed_10m\":12.1,\"wind_direction_10m\":209}}";
+
+static const char AIR[] = "{\"current\":{\"time\":\"2026-11-02T13:30\",\"us_aqi\":57}}";
 
 int main(void)
 {
@@ -107,6 +116,36 @@ int main(void)
     assert(weather_fetch_run(&f) && strstr(net.url, "latitude=48.8566&longitude=2.3522"));
     assert(store_read(&store, STORE_WEATHER, &got, sizeof got, fake_now, nullptr) && strcmp(got.city, "Paris") == 0);
 
+    assert(!got.aqi.valid);   /* this fake serves the forecast to the air request too: no reading in it */
+
+    /* the air quality comes from its own request and lands in the same record */
+    net.air_body = AIR;
+    net.air_result = (hal_http_result_t){.err = HAL_HTTP_OK, .status = 200};
+    fake_now = 20000;
+    assert(weather_fetch_run(&f));
+    assert(store_read(&store, STORE_WEATHER, &got, sizeof got, 20000, nullptr) && got.aqi.valid && got.aqi.v == 57);
+
+    /* a failing air request keeps the forecast and the last reading for a while, then drops it */
+    net.air_result = (hal_http_result_t){.err = HAL_HTTP_ERR_TIMEOUT};
+    fake_now = 30000;
+    assert(weather_fetch_run(&f));
+    assert(store_read(&store, STORE_WEATHER, &got, sizeof got, 30000, nullptr) && got.temp.v == 180 && got.aqi.v == 57);
+    fake_now = 20000 + WEATHER_AQI_KEEP_MS + 1;
+    assert(weather_fetch_run(&f));
+    assert(store_read(&store, STORE_WEATHER, &got, sizeof got, fake_now, nullptr) && got.temp.v == 180 && !got.aqi.valid);
+
+    /* a new place never inherits another place's reading */
+    net.air_result = (hal_http_result_t){.err = HAL_HTTP_OK, .status = 200};
+    fake_now = 20000 + WEATHER_AQI_KEEP_MS + 100;
+    assert(weather_fetch_run(&f) && f.aqi.v == 57);
+    net.air_result = (hal_http_result_t){.err = HAL_HTTP_ERR_NETWORK};
+    place_t oslo = {.name = "Oslo", .latitude = 59.9139, .longitude = 10.7522};
+    weather_fetch_set_place(&f, &oslo);
+    fake_now = 20000 + WEATHER_AQI_KEEP_MS + 200;
+    assert(weather_fetch_run(&f));
+    assert(store_read(&store, STORE_WEATHER, &got, sizeof got, fake_now, nullptr) && !got.aqi.valid);
+    net.air_body = nullptr;
+
     /* driven by the scheduler: runs at once, repeats every period, retries no sooner than one period after a failure (the back-off is shorter) */
     sched_t sched;
     sched_init(&sched, nullptr);
@@ -115,15 +154,15 @@ int main(void)
                                                 .period_ms = WEATHER_FETCH_PERIOD_MS}, 0);
     assert(job >= 0);
     (void)sched_step(&sched, 0);
-    assert(net.calls == 1 && sched_failures(&sched, job) == 0);
+    assert(net.calls == 2 && sched_failures(&sched, job) == 0);   /* forecast and air quality */
     (void)sched_step(&sched, WEATHER_FETCH_PERIOD_MS - 1);
-    assert(net.calls == 1);
+    assert(net.calls == 2);
     net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_NETWORK};
     (void)sched_step(&sched, WEATHER_FETCH_PERIOD_MS);
-    assert(net.calls == 2 && sched_failures(&sched, job) == 1);
+    assert(net.calls == 3 && sched_failures(&sched, job) == 1);   /* a failed forecast skips the air request */
     (void)sched_step(&sched, 2 * WEATHER_FETCH_PERIOD_MS - 1);
-    assert(net.calls == 2);
-    (void)sched_step(&sched, 2 * WEATHER_FETCH_PERIOD_MS);
     assert(net.calls == 3);
+    (void)sched_step(&sched, 2 * WEATHER_FETCH_PERIOD_MS);
+    assert(net.calls == 4);
     return 0;
 }

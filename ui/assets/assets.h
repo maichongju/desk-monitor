@@ -20,6 +20,7 @@ typedef enum : uint8_t {
     ICON_DROP,
     ICON_SUNUV,
     ICON_WIND,
+    ICON_AIR,
     ICON_CLOCK,
     ICON_CHECK,
     ICON_CLOSE,
@@ -84,6 +85,8 @@ extern const lv_image_dsc_t icon_sunuv_20;
 extern const lv_image_dsc_t icon_sunuv_24;
 extern const lv_image_dsc_t icon_wind_20;
 extern const lv_image_dsc_t icon_wind_24;
+extern const lv_image_dsc_t icon_air_20;
+extern const lv_image_dsc_t icon_air_24;
 extern const lv_image_dsc_t icon_clock_20;
 extern const lv_image_dsc_t icon_clock_24;
 extern const lv_image_dsc_t icon_check_20;

@@ -18,11 +18,13 @@ int main(void)
     assert(wl_at(&l, 0, 1, &start) == WL_HIGH_LOW && start == 0);   /* the second cell of a 2-cell block */
     assert(wl_at(&l, 0, 3, &start) == WL_SUN && start == 2);
     assert(wl_at(&l, 1, 3, &start) == WL_WIND && start == 2);
-    assert(wl_at(&l, 2, 0, &start) == WL_NONE && start == -1);
+    assert(wl_at(&l, 2, 0, &start) == WL_AIR && start == 0);   /* air quality sits in the free third row */
+    assert(wl_at(&l, 2, 1, &start) == WL_NONE && start == -1);
 
     /* widths from design.md: high/low, sun, moon, wind 2 cells; rain and UV 1 */
     assert(wl_width(WL_HIGH_LOW) == 2 && wl_width(WL_SUN) == 2 && wl_width(WL_MOON) == 2);
     assert(wl_width(WL_WIND) == 2 && wl_width(WL_RAIN) == 1 && wl_width(WL_UV) == 1 && wl_width(WL_NONE) == 0);
+    assert(wl_width(WL_AIR) == 1 && strcmp(wl_name(WL_AIR), "Air quality") == 0);
 
     /* mockup gE: slot B2 (UV) with rain and wind on either side: only one cell is free */
     assert(wl_fits(&l, 1, 1, WL_UV) && wl_fits(&l, 1, 1, WL_RAIN));
@@ -46,7 +48,7 @@ int main(void)
 
     /* replacing a 1-cell block by a 2-cell one only works when the next cell is free */
     assert(!wl_place(&r, 1, 0, WL_SUN));
-    assert(wl_place(&r, 2, 0, WL_SUN) && wl_at(&r, 2, 1, nullptr) == WL_SUN);
+    assert(wl_place(&r, 2, 0, WL_SUN) && wl_at(&r, 2, 1, nullptr) == WL_SUN);   /* replaces the 1-cell air block */
 
     /* a failed placement changes nothing */
     wl_layout_t keep = r;
@@ -94,7 +96,7 @@ int main(void)
     /* every placed block is visible, whatever the values */
     weather_rec_t w = {};
     assert(wl_visible(WL_HIGH_LOW, &w) && wl_visible(WL_SUN, &w) && wl_visible(WL_MOON, &w));
-    assert(wl_visible(WL_RAIN, &w) && wl_visible(WL_UV, &w) && wl_visible(WL_WIND, &w));
+    assert(wl_visible(WL_RAIN, &w) && wl_visible(WL_UV, &w) && wl_visible(WL_WIND, &w) && wl_visible(WL_AIR, &w));
     assert(!wl_visible(WL_NONE, &w));
     return 0;
 }

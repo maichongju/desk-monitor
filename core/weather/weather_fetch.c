@@ -45,6 +45,29 @@ static const char *describe(hal_http_err_t err)
     }
 }
 
+/* The air quality for the place now, or the last reading when this request fails and the reading is
+ * recent and from the same place. Missing otherwise: the block then shows a dash. */
+static opt_i16_t fetch_aqi(weather_fetch_t *f, uint32_t now)
+{
+    char url[OPENMETEO_AIR_URL_MAX];
+    if (openmeteo_air_url(url, sizeof url, &f->place) != 0) {
+        f->len = 0;
+        f->overflow = false;
+        hal_http_req_t req = {.url = url, .timeout_ms = WEATHER_HTTP_TIMEOUT_MS};
+        hal_http_result_t res = f->http->get(f->http->ctx, &req, collect, f);
+        opt_i16_t aqi = {};
+        if (res.err == HAL_HTTP_OK && openmeteo_parse_air(f->reply, f->len, &aqi) == OPENMETEO_OK && aqi.valid) {
+            f->aqi = aqi;
+            f->aqi_ms = now;
+            f->aqi_place = f->place;
+            return aqi;
+        }
+        LOG_W("air quality not updated: %s", res.err != HAL_HTTP_OK ? describe(res.err) : "reply not usable");
+    }
+    bool same = f->aqi_place.latitude == f->place.latitude && f->aqi_place.longitude == f->place.longitude;
+    return f->aqi.valid && same && now - f->aqi_ms < WEATHER_AQI_KEEP_MS ? f->aqi : (opt_i16_t){};
+}
+
 bool weather_fetch_run(void *user)
 {
     weather_fetch_t *f = user;
@@ -69,7 +92,9 @@ bool weather_fetch_run(void *user)
         return false;
     }
     snprintf(rec.city, sizeof rec.city, "%s", f->place.name);
-    if (!store_publish(f->store, STORE_WEATHER, &rec, sizeof rec, SRC_LIVE, f->clock->now_ms(f->clock->ctx))) {
+    uint32_t now = f->clock->now_ms(f->clock->ctx);
+    rec.aqi = fetch_aqi(f, now);   /* a failure here never costs the forecast */
+    if (!store_publish(f->store, STORE_WEATHER, &rec, sizeof rec, SRC_LIVE, now)) {
         LOG_E("cannot publish the record");
         return false;
     }

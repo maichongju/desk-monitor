@@ -20,6 +20,15 @@ size_t openmeteo_url(char *buf, size_t cap, const place_t *place)
     return n > 0 && (size_t)n < cap ? (size_t)n : 0;
 }
 
+size_t openmeteo_air_url(char *buf, size_t cap, const place_t *place)
+{
+    int n = snprintf(buf, cap,
+                     "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.4f&longitude=%.4f"
+                     "&timezone=auto&current=us_aqi",
+                     place->latitude, place->longitude);
+    return n > 0 && (size_t)n < cap ? (size_t)n : 0;
+}
+
 /* ---- field readers: every one leaves `out` invalid when the value is absent or out of range ---- */
 
 static void read_scaled(json_t v, double scale, opt_i16_t *out)
@@ -136,6 +145,29 @@ static void parse_days(json_t daily, const char *date_prefix, weather_rec_t *out
         read_tenths(col(daily, "temperature_2m_min", i), &d->low);
         read_int(col(daily, "precipitation_probability_max", i), &d->rain);
     }
+}
+
+openmeteo_status_t openmeteo_parse_air(const char *text, size_t len, opt_i16_t *aqi)
+{
+    *aqi = (opt_i16_t){};
+    json_t root = json_parse(text, len);
+    if (root.p == nullptr || root.p[0] != '{') {
+        return OPENMETEO_BAD_JSON;
+    }
+    json_t error = json_get(root, "error");
+    if (error.n == 4 && memcmp(error.p, "true", 4) == 0) {
+        return OPENMETEO_API_ERROR;
+    }
+    json_t current = json_get(root, "current");
+    if (current.p == nullptr) {
+        return OPENMETEO_NO_DATA;
+    }
+    opt_i16_t v = {};
+    read_int(json_get(current, "us_aqi"), &v);
+    if (v.valid && v.v >= 0 && v.v <= 500) {
+        *aqi = v;
+    }
+    return OPENMETEO_OK;
 }
 
 openmeteo_status_t openmeteo_parse(const char *text, size_t len, weather_rec_t *out)
