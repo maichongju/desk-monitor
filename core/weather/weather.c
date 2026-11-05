@@ -51,6 +51,19 @@ weather_glyph_t weather_glyph(opt_i16_t code, opt_i16_t is_day)
     }
 }
 
+opt_i16_t weather_code_with_precip(opt_i16_t code, opt_i16_t precip_tenths, opt_i16_t temp_tenths_c)
+{
+    if (!code.valid || !precip_tenths.valid || precip_tenths.v < 1) {
+        return code;
+    }
+    bool dry = code.v <= 3 || code.v == 45 || code.v == 48;
+    if (!dry) {
+        return code;
+    }
+    int16_t wet = (temp_tenths_c.valid && temp_tenths_c.v <= 0) ? 71 : precip_tenths.v < 3 ? 51 : 61;
+    return (opt_i16_t){.valid = true, .v = wet};
+}
+
 const char *weather_condition(opt_i16_t code, opt_i16_t is_day)
 {
     if (weather_glyph(code, is_day) == WEATHER_GLYPH_NONE) {

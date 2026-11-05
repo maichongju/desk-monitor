@@ -104,6 +104,37 @@ static void check_night(void)
     assert(w.is_day.valid && w.is_day.v == 0 && w.next_sunrise.v == 6 * 60 + 56);
 }
 
+static void check_precip(void)
+{
+    weather_rec_t w;
+    char text[200];
+    struct { const char *temp; const char *mm; int code; int want; } cases[] = {
+        {"14.4", "0.0", 3, 3},     /* dry stays dry */
+        {"14.4", "0.1", 3, 51},    /* a trace under an overcast code: drizzle */
+        {"14.4", "0.2", 0, 51},
+        {"14.4", "0.3", 3, 61},    /* more: light rain */
+        {"14.4", "1.5", 45, 61},
+        {"-2.0", "0.4", 3, 71},    /* below freezing: snow */
+        {"14.4", "0.5", 65, 65},   /* the model already says rain: unchanged */
+        {"14.4", "0.5", 95, 95},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        int n = snprintf(text, sizeof text,
+                         "{\"current\":{\"time\":\"2026-11-02T13:30\",\"temperature_2m\":%s,\"weather_code\":%d,"
+                         "\"precipitation\":%s}}", cases[i].temp, cases[i].code, cases[i].mm);
+        assert(openmeteo_parse(text, (size_t)n, &w) == OPENMETEO_OK);
+        assert(w.code.valid && w.code.v == cases[i].want);
+    }
+
+    /* no precipitation field: the code is used as sent */
+    const char *none = "{\"current\":{\"time\":\"2026-11-02T13:30\",\"weather_code\":3}}";
+    assert(openmeteo_parse(none, strlen(none), &w) == OPENMETEO_OK && w.code.v == 3);
+
+    char url[OPENMETEO_URL_MAX];
+    openmeteo_url(url, sizeof url, &PLACE_DEFAULT);
+    assert(strstr(url, "wind_direction_10m,precipitation"));
+}
+
 static void check_missing(void)
 {
     weather_rec_t w;
@@ -158,6 +189,7 @@ int main(void)
     check_url();
     check_day();
     check_night();
+    check_precip();
     check_missing();
     check_failures();
     return 0;

@@ -12,7 +12,7 @@ size_t openmeteo_url(char *buf, size_t cap, const place_t *place)
                      "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
                      "&timezone=auto&forecast_days=5&forecast_hours=%d"
                      "&current=temperature_2m,apparent_temperature,weather_code,is_day,"
-                     "wind_speed_10m,wind_direction_10m"
+                     "wind_speed_10m,wind_direction_10m,precipitation"
                      "&hourly=temperature_2m,weather_code,is_day,precipitation_probability,uv_index"
                      "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,"
                      "precipitation_probability_max,moonrise,moonset",
@@ -156,6 +156,9 @@ openmeteo_status_t openmeteo_parse(const char *text, size_t len, weather_rec_t *
     read_tenths(json_get(current, "temperature_2m"), &out->temp);
     read_tenths(json_get(current, "apparent_temperature"), &out->feels);
     read_int(json_get(current, "weather_code"), &out->code);
+    opt_i16_t precip = {};
+    read_tenths(json_get(current, "precipitation"), &precip);
+    out->code = weather_code_with_precip(out->code, precip, out->temp);
     read_int(json_get(current, "is_day"), &out->is_day);
     read_int(json_get(current, "wind_speed_10m"), &out->wind);
     read_int(json_get(current, "wind_direction_10m"), &out->wind_from);

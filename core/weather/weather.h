@@ -74,6 +74,12 @@ typedef enum : uint8_t {
     WEATHER_GLYPH_COUNT
 } weather_glyph_t;
 
+/* The model's current code can say dry while rain is falling. When the last 15 minutes had at least
+ * 0.1 mm (`precip_tenths` >= 1) and the code is a dry one, give the matching precipitation code
+ * instead: snow at or below 0 C, drizzle under 0.3 mm, else light rain. Any other input is returned
+ * unchanged, including an unknown code. */
+opt_i16_t weather_code_with_precip(opt_i16_t code, opt_i16_t precip_tenths, opt_i16_t temp_tenths_c);
+
 /* An unknown `is_day` is treated as day. */
 weather_glyph_t weather_glyph(opt_i16_t code, opt_i16_t is_day);
 
