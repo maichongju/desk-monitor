@@ -41,8 +41,9 @@ uint8_t yahoo_trend_sessions(stock_market_t market);
 const char *const *yahoo_headers(void);
 
 /* The URL of the day call or the year call. Returns the length, or 0 if the symbol is not valid or
- * the URL does not fit in `cap` bytes. */
-size_t yahoo_url_day(char *buf, size_t cap, const char *symbol);
+ * the URL does not fit in `cap` bytes. The day call asks for the pre and post points only when `extended`
+ * is on and the market has extended hours (Toronto never does), which makes the reply about a third smaller. */
+size_t yahoo_url_day(char *buf, size_t cap, const char *symbol, bool extended);
 size_t yahoo_url_year(char *buf, size_t cap, const char *symbol);
 
 typedef enum {

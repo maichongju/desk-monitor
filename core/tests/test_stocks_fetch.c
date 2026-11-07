@@ -13,6 +13,7 @@ static struct {
     const char       *body;       /* nullptr = the built-in replies below */
     int               calls;
     char              urls[16][160];
+    char              last_url[160];
     bool              had_agent;
 } net;
 
@@ -36,6 +37,7 @@ static hal_http_result_t fake_get(void *ctx, const hal_http_req_t *req, hal_http
     if (net.calls < 16) {
         snprintf(net.urls[net.calls], sizeof net.urls[0], "%s", req->url);
     }
+    snprintf(net.last_url, sizeof net.last_url, "%s", req->url);
     net.calls++;
     net.had_agent = req->headers != nullptr && req->headers[0] != nullptr &&
                     strncmp(req->headers[0], "User-Agent:", 11) == 0;
@@ -166,24 +168,57 @@ int main(void)
     stocks_fetch_set_refresh(&f, 60'000);
     assert(f.refresh_ms == 60'000);
 
-    /* A closed market (Saturday) keeps the user's interval: nothing is due after a trading minute. */
+    /* A closed market (Saturday) holds still: the next session is far off, so it waits the longest the data
+     * may sit, not the user's 5 minutes. */
     unix_now += 5 * 86400;
     stocks_fetch_set_refresh(&f, 300'000);
     stocks_fetch_set_list(&f, list, 1);
     for (int k = 0; k < 3; k++) {
         assert(stocks_fetch_run(&f));
     }
-    assert(published().s[0].session == STOCK_CLOSED);
+    assert(published().s[0].session == STOCK_CLOSED && published().s[0].gmtoff == -18000);
     before = net.calls;
-    fake_now += STOCKS_TRADING_REFRESH_MS;
+    fake_now += 300'000;
     assert(stocks_fetch_run(&f) && net.calls == before);
-    fake_now += 300'000 - STOCKS_TRADING_REFRESH_MS;
+    fake_now += STOCKS_CLOSED_MAX_MS - 300'000 - 1;
+    assert(stocks_fetch_run(&f) && net.calls == before);
+    fake_now += 1;
     assert(stocks_fetch_run(&f) && net.calls == before + 1);
+    assert(STOCKS_CLOSED_MAX_MS < STOCKS_MAX_AGE_MS);
+
+    /* Sunday 19:50 in New York, ten minutes before overnight trading starts: the next call lands at the
+     * open, not later. Without the extended switch the next session is Monday's, so it waits the cap. */
+    unix_now += 31 * 3600 + 30 * 60;
+    stocks_fetch_set_extended(&f, true);   /* an earlier step left it off */
+    stocks_fetch_set_refresh(&f, 60'000);
+    before = net.calls;
+    assert(stocks_fetch_run(&f) && net.calls == before + 1 && strstr(net.last_url, "includePrePost=true"));
+    fake_now += 10 * 60'000 - 1;
+    assert(stocks_fetch_run(&f) && net.calls == before + 1);
+    fake_now += 1;
+    assert(stocks_fetch_run(&f) && net.calls == before + 2);
+    stocks_fetch_set_extended(&f, false);
+    assert(stocks_fetch_run(&f) && net.calls == before + 3 && strstr(net.last_url, "includePrePost") == nullptr);
+    fake_now += 10 * 60'000;
+    assert(stocks_fetch_run(&f) && net.calls == before + 3);
+    fake_now += STOCKS_CLOSED_MAX_MS - 10 * 60'000;
+    assert(stocks_fetch_run(&f) && net.calls == before + 4);
+    stocks_fetch_set_extended(&f, true);
 
     /* A list can be emptied. */
     stocks_fetch_set_list(&f, nullptr, 0);
     assert(published().count == 0);
     assert(stocks_fetch_run(&f));
+
+    /* A new list is filled with the focused stock first, then in list order. */
+    const char *list3[] = {"TSLA", "AMD", "META"};
+    stocks_fetch_set_list(&f, list3, 3);
+    stocks_fetch_set_focus(&f, "META");
+    assert(stocks_fetch_run(&f) && strstr(net.last_url, "/META?"));
+    assert(stocks_fetch_run(&f) && strstr(net.last_url, "/TSLA?"));
+    assert(stocks_fetch_run(&f) && strstr(net.last_url, "/AMD?"));
+    stocks_fetch_set_focus(&f, "");
+    stocks_fetch_set_list(&f, nullptr, 0);
 
     /* Under the scheduler the job reports failures so the back-off applies. */
     sched_t sched;

@@ -49,6 +49,7 @@ typedef struct {
     opt_i32_t       wk_low, wk_high;
     opt_i32_t       ret_5d, ret_3m, ret_ytd;   /* hundredths of a percent */
     int32_t         close_day;          /* exchange-local day (days since 1970) of the last regular trade; 0 = unknown */
+    int32_t         gmtoff;             /* the exchange's offset from UTC in seconds right now; 0 = unknown */
     int32_t         series[STOCK_SLOTS];       /* cents by 5-minute slot of the exchange day, 0 = no point */
 } stock_t;
 

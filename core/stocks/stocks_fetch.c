@@ -141,30 +141,73 @@ static get_t get(stocks_fetch_t *f, const char *url, const char *symbol)
     return GET_FAILED;
 }
 
-/* How often a stock's day call repeats: every minute while its market is trading in any session (overnight
- * included), the user's interval (1, 5 or 15 minutes) when it is closed. */
-static uint32_t interval_for(const stocks_fetch_t *f, int i)
+/* The stock the page shows: the selected one, or the first while nothing is selected. */
+static bool is_focus(const stocks_fetch_t *f, int i)
 {
-    bool trading = f->rec.s[i].have && f->rec.s[i].session != STOCK_CLOSED;
-    return trading && f->refresh_ms > STOCKS_TRADING_REFRESH_MS ? STOCKS_TRADING_REFRESH_MS : f->refresh_ms;
+    return f->focus[0] != '\0' ? strcmp(f->rec.s[i].symbol, f->focus) == 0 : i == 0;
 }
 
-/* Index of the call to make: a symbol never fetched first, then the day call most overdue, then the year
- * call of the focused stock. -1 when idle. */
+/* Milliseconds until the market of `s` next enters a session that counts (any session with the extended
+ * switch on, the regular one without it), read from the session table in the exchange's own time. 0 when
+ * the table says a session is on now (a holiday: the reply says closed) or when the time or the offset
+ * is unknown, so the caller falls back to the user's interval. */
+static uint32_t ms_until_open(const stocks_fetch_t *f, const stock_t *s)
+{
+    int64_t unix_s = now_unix(f);
+    if (unix_s <= 0 || s->gmtoff == 0) {
+        return 0;
+    }
+    size_t n;
+    const session_row_t *rows = yahoo_sessions(stocks_market(s->symbol), &n);
+    int64_t local = unix_s + s->gmtoff;
+    int64_t slot_start = local - local % (STOCK_SLOT_MIN * 60);
+    for (int k = 0; k <= 8 * STOCK_SLOTS; k++) {   /* a week and a day covers any closure */
+        int64_t t = slot_start + (int64_t)k * STOCK_SLOT_MIN * 60;
+        int64_t day = t / 86400;
+        int weekday = (int)((day + 4) % 7);   /* 1970-01-01 was a Thursday */
+        int minute = (int)(t % 86400 / 60);
+        stock_session_t ses = stocks_session_at(rows, n, weekday, minute);
+        if (ses != STOCK_CLOSED && (f->extended || ses == STOCK_REGULAR)) {
+            return k == 0 ? 0 : (uint32_t)((t - local) * 1000);
+        }
+    }
+    return UINT32_MAX;
+}
+
+/* How long after a day call the next one is due. A market that is trading (any session, overnight
+ * included) is asked every minute. A closed one holds still until its next session starts, but at least
+ * the user's interval (1, 5 or 15 minutes) and at most STOCKS_CLOSED_MAX_MS, so the data never ages out. */
+static uint32_t wait_after_day(const stocks_fetch_t *f, int i)
+{
+    const stock_t *s = &f->rec.s[i];
+    if (!s->have) {
+        return f->refresh_ms;
+    }
+    if (s->session != STOCK_CLOSED) {
+        return f->refresh_ms > STOCKS_TRADING_REFRESH_MS ? STOCKS_TRADING_REFRESH_MS : f->refresh_ms;
+    }
+    uint32_t open = ms_until_open(f, s);
+    uint32_t target = open < STOCKS_CLOSED_MAX_MS ? open : STOCKS_CLOSED_MAX_MS;
+    return target > f->refresh_ms ? target : f->refresh_ms;
+}
+
+/* Index of the call to make: a symbol never fetched first (the focused one before the rest), then the day
+ * call most overdue, then the year call of the focused stock. -1 when idle. */
 static int pick(const stocks_fetch_t *f, uint32_t now, bool *year)
 {
     int best = -1;
-    bool best_new = false;
+    int best_tier = 0;   /* 2 = never fetched and focused, 1 = never fetched, 0 = overdue */
     uint32_t best_age = 0;
     for (int i = 0; i < f->rec.count; i++) {
         bool is_new = !f->slot[i].day_done;
         uint32_t age = now - f->slot[i].day_ms;
-        if (!is_new && age < interval_for(f, i)) {
+        if (!is_new && age < f->slot[i].day_wait_ms) {
             continue;
         }
-        if (best < 0 || (is_new && !best_new) || (!is_new && !best_new && age > best_age)) {
+        int tier = is_new ? (is_focus(f, i) ? 2 : 1) : 0;
+        if (best < 0 || tier > best_tier || (tier == 0 && best_tier == 0 && age > best_age)) {
             best = i;
-            best_new = is_new;
+            best_tier = tier;
             best_age = age;
         }
     }
@@ -175,7 +218,7 @@ static int pick(const stocks_fetch_t *f, uint32_t now, bool *year)
     /* the year call is on demand: only for the stock the page shows, and only when its returns are missing
      * or a day old */
     for (int i = 0; i < f->rec.count; i++) {
-        bool wanted = f->focus[0] != '\0' ? strcmp(f->rec.s[i].symbol, f->focus) == 0 : i == 0;
+        bool wanted = is_focus(f, i);
         if (wanted && f->rec.s[i].have &&
             (!f->slot[i].year_done || now - f->slot[i].year_ms >= STOCKS_YEAR_REFRESH_MS)) {
             *year = true;
@@ -189,10 +232,11 @@ static bool run_day(stocks_fetch_t *f, int i, uint32_t now)
 {
     stock_t *s = &f->rec.s[i];
     char url[YAHOO_URL_MAX];
-    if (yahoo_url_day(url, sizeof url, s->symbol) == 0) {
+    if (yahoo_url_day(url, sizeof url, s->symbol, f->extended) == 0) {
         LOG_E("%s: url does not fit", s->symbol);
         f->slot[i].day_done = true;
         f->slot[i].day_ms = now;
+        f->slot[i].day_wait_ms = f->refresh_ms;
         return true;
     }
     get_t g = get(f, url, s->symbol);
@@ -212,6 +256,7 @@ static bool run_day(stocks_fetch_t *f, int i, uint32_t now)
         LOG_W("%s: no quote (parser status %d)", s->symbol, (int)st);
         *s = (stock_t){};
         snprintf(s->symbol, sizeof s->symbol, "%s", fresh.symbol);   /* shown as unavailable until the next try */
+        f->slot[i].day_wait_ms = f->refresh_ms;
         publish(f);
         return true;
     }
@@ -227,6 +272,7 @@ static bool run_day(stocks_fetch_t *f, int i, uint32_t now)
         f->slot[i].year_done = false;
     }
     *s = fresh;
+    f->slot[i].day_wait_ms = wait_after_day(f, i);
     publish(f);
     LOG_I("%s: %s %s", s->symbol, stocks_session_word(s->session), s->price.valid ? "ok" : "no price");
     return true;

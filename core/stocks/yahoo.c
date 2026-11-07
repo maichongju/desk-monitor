@@ -93,9 +93,16 @@ static size_t make_url(char *buf, size_t cap, const char *symbol, const char *qu
     return n > 0 && (size_t)n < cap ? (size_t)n : 0;
 }
 
-size_t yahoo_url_day(char *buf, size_t cap, const char *symbol)
+size_t yahoo_url_day(char *buf, size_t cap, const char *symbol, bool extended)
 {
-    return make_url(buf, cap, symbol, "interval=5m&range=1d&includePrePost=true");
+    /* The pre and post points are a third of the reply; ask for them only where they will be shown. */
+    char norm[STOCK_SYMBOL_MAX];
+    if (strlen(symbol) >= sizeof norm) {
+        return 0;
+    }
+    strcpy(norm, symbol);
+    bool with_ext = stocks_symbol_normalize(norm) && extended && yahoo_caps(stocks_market(norm)).extended_hours;
+    return make_url(buf, cap, symbol, with_ext ? "interval=5m&range=1d&includePrePost=true" : "interval=5m&range=1d");
 }
 
 size_t yahoo_url_year(char *buf, size_t cap, const char *symbol)
@@ -257,6 +264,7 @@ yahoo_status_t yahoo_parse_day(const char *text, size_t len, int64_t now_unix, b
         (void)read_num(meta, "gmtoffset", &gmt);
     }
     int32_t off = (int32_t)gmt;
+    s.gmtoff = off;
     int64_t last_trade = 0;
     (void)read_time(meta, "regularMarketTime", &last_trade);
     if (last_trade > 0) {

@@ -19,12 +19,15 @@
 extern "C" {
 #endif
 
-constexpr uint32_t STOCKS_RUN_PERIOD_MS = 2'000;
+constexpr uint32_t STOCKS_RUN_PERIOD_MS = 1'000;             /* also the pace of the first fill of a list */
 constexpr uint32_t STOCKS_YEAR_REFRESH_MS = 24 * 3600'000;   /* returns change once a day */
 constexpr uint32_t STOCKS_HTTP_TIMEOUT_MS = 10'000;
 constexpr uint32_t STOCKS_MAX_AGE_MS = 20 * 60'000;          /* bind STORE_STOCKS with this (refresh is 1, 5 or 15 min) */
 constexpr uint32_t STOCKS_TRADING_REFRESH_MS = 60'000;       /* a stock whose market is not closed refreshes this often */
 constexpr uint32_t STOCKS_REFRESH_DEFAULT_MS = 60'000;
+/* A closed market is asked again when its next session starts, but never later than this: it must stay
+ * below STOCKS_MAX_AGE_MS or the page would show the data as old. */
+constexpr uint32_t STOCKS_CLOSED_MAX_MS = 15 * 60'000;
 
 typedef struct {
     const hal_http_t  *http;
@@ -35,6 +38,7 @@ typedef struct {
     stocks_rec_t       rec;          /* what was last published */
     struct {
         uint32_t day_ms, year_ms;    /* when each call last ran (success or a reply about the symbol) */
+        uint32_t day_wait_ms;        /* how long after day_ms the day call is due again; chosen when it ran */
         bool     day_done, year_done;
     } slot[STOCKS_MAX];
     char   focus[STOCK_SYMBOL_MAX];   /* the stock whose returns are wanted; empty = the first in the list */
@@ -50,7 +54,8 @@ void stocks_fetch_init(stocks_fetch_t *f, const hal_http_t *http, const hal_cloc
  * their data; new ones show as loading until fetched. Publishes at once so the page follows the list. */
 void stocks_fetch_set_list(stocks_fetch_t *f, const char *const *symbols, size_t count);
 
-/* The returns (5D, 3M, YTD) come on demand, from one year call for the stock the page shows, and are kept
+/* Order of calls: a symbol never fetched first (the focused one before the rest), then the day call most
+ * overdue, then the year call. The returns (5D, 3M, YTD) come on demand, from one year call for the stock the page shows, and are kept
  * for the day. Call this when the selection changes (from the task that owns `f`). */
 void stocks_fetch_set_focus(stocks_fetch_t *f, const char *symbol);
 

@@ -50,13 +50,17 @@ constexpr long long CLOSE_TIME = 1793653201;
 static void check_urls(void)
 {
     char u[YAHOO_URL_MAX];
-    assert(yahoo_url_day(u, sizeof u, "aapl") > 0);
+    assert(yahoo_url_day(u, sizeof u, "aapl", true) > 0);
     assert(strcmp(u, "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=5m&range=1d&includePrePost=true") == 0);
+    /* The pre and post points are asked for only where they are shown. */
+    assert(yahoo_url_day(u, sizeof u, "aapl", false) > 0);
+    assert(strcmp(u, "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=5m&range=1d") == 0);
+    assert(yahoo_url_day(u, sizeof u, "ry.to", true) > 0 && strstr(u, "includePrePost") == nullptr);
     assert(yahoo_url_year(u, sizeof u, "RY.TO") > 0);
     assert(strstr(u, "/chart/RY.TO?interval=1d&range=1y"));
-    assert(yahoo_url_day(u, sizeof u, "^gspc") > 0 && strstr(u, "/chart/%5EGSPC?"));
-    assert(yahoo_url_day(u, sizeof u, "bad sym") == 0 && yahoo_url_day(u, sizeof u, "") == 0);
-    assert(yahoo_url_day(u, 20, "AAPL") == 0);
+    assert(yahoo_url_day(u, sizeof u, "^gspc", true) > 0 && strstr(u, "/chart/%5EGSPC?"));
+    assert(yahoo_url_day(u, sizeof u, "bad sym", true) == 0 && yahoo_url_day(u, sizeof u, "", true) == 0);
+    assert(yahoo_url_day(u, 20, "AAPL", true) == 0);
     assert(yahoo_headers()[0] != nullptr && strncmp(yahoo_headers()[0], "User-Agent: Mozilla/5.0", 23) == 0);
     assert(yahoo_headers()[1] == nullptr);
 }
