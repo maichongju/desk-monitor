@@ -10,7 +10,7 @@ A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 scr
 | --- | --- | --- |
 | `core/` | Portable logic in plain C: PC telemetry state, records and freshness, settings, formatting. No LVGL; talks to the platform only through `platform/hal.h` | started: tests pass |
 | `platform/` | Platform interfaces (`hal.h`) and the simulator implementation (`sim/`); the ESP-IDF implementation comes with the firmware | started |
-| `ui/` | LVGL UI: shell with top bar, swipe pages, brightness popup and Settings entry (pages are placeholders) | started |
+| `ui/` | LVGL UI: shell with top bar, swipe pages, pull-down shade (brightness, Settings) and Settings entry (pages are placeholders) | started |
 | `firmware/` | ESP-IDF project: board glue, display, network, storage, settings | empty |
 | `simulator/` | PC simulator (SDL) that runs `core/` and `ui/` | working: fake telemetry demo, see [simulator/README.md](simulator/README.md) |
 | `pc-agent/` | PC agent in Go (Windows first, Linux and macOS compile) that sends telemetry | console version works |

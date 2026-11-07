@@ -496,7 +496,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--page") && i + 1 < argc) {
             page = atoi(argv[++i]);
-        } else if (!strcmp(argv[i], "--popup")) {
+        } else if (!strcmp(argv[i], "--shade") || !strcmp(argv[i], "--popup")) {
             show_popup = true;
         } else if (!strcmp(argv[i], "--settings")) {
             show_settings = true;
@@ -590,7 +590,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--exit-after") && i + 1 < argc) {
             exit_after_ms = (uint32_t)atoi(argv[++i]);
         } else {
-            printf("Usage: %s [--page 0..3] [--popup] [--settings] [--settings-file path]\n"
+            printf("Usage: %s [--page 0..3] [--shade] [--settings] [--settings-file path]\n"
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
@@ -790,7 +790,7 @@ int main(int argc, char **argv)
         stocks_page_open_add(stocks_add_text);
     }
     if (show_popup) {
-        shell_show_brightness(true);
+        shell_show_shade(true);
     }
     if (show_settings) {
         shell_show_settings(true);

@@ -17,9 +17,16 @@
 #define DOT_D         7           /* mockup.css .dots */
 #define DOT_GAP       8
 #define DOT_ACTIVE_W  22          /* the current page is a wider pill */
-#define POPUP_W       440
-#define POPUP_H       64
-#define POPUP_HIDE_MS 3000
+#define SHADE_H        196        /* the pull-down shade (mockups/shade.html) */
+#define SHADE_ROW_Y    60         /* the brightness row inside the shade */
+#define SHADE_ROW_H    80
+#define SHADE_SNAP_MS  180
+#define SHADE_HIDE_MS  8000       /* it closes itself this long after the last touch */
+#define SHADE_OPEN_PCT 40         /* released past this much of the way down, it opens */
+#define SHADE_CLOSE_PCT 60        /* an open shade released below this much closes */
+#define GEAR_D         72
+#define KNOB_D         30
+#define TRACK_H        10
 
 static struct {
     settings_t *settings;
@@ -28,12 +35,16 @@ static struct {
     lv_obj_t   *tiles[SHELL_PAGE_COUNT];
     lv_obj_t   *dots[SHELL_PAGE_COUNT];
     lv_obj_t   *bar, *dots_box;
-    lv_obj_t   *back_btn, *title, *clock, *sun_btn, *gear_btn, *gear_dot;
-    lv_obj_t   *popup, *slider, *pct;
-    lv_obj_t   *scrim;              /* full-screen tap catcher under the bar, up while the popup is */
+    lv_obj_t   *back_btn, *title, *clock;
+    lv_obj_t   *shade, *shade_body, *slider, *pct, *gear_dot;
+    lv_obj_t   *scrim;              /* full-screen dimmer and tap catcher under the shade, up while it is out */
+    int         shown;              /* how many pixels of the shade are on screen, 0 to SHADE_H */
+    bool        open;               /* where it is heading or resting */
+    bool        dragging;
+    int         drag_y0, drag_base;
     lv_obj_t   *settings_screen;
     lv_obj_t   *dim;
-    lv_timer_t *popup_timer;
+    lv_timer_t *shade_timer;
     int         hour, minute;       /* -1 until the first time record */
     int         page;
 } ui = {.hour = -1, .minute = -1};
@@ -82,61 +93,110 @@ static void refresh_dim(void)
     lv_obj_set_style_bg_opa(ui.dim, (lv_opa_t)((100 - b) * 255 * 9 / 1000), 0);
 }
 
-static void popup_set_hidden(bool hidden)
+static void shade_set(int shown)
 {
-    lv_obj_set_hidden(ui.popup, hidden);
-    lv_obj_set_hidden(ui.scrim, hidden);
+    shown = shown < 0 ? 0 : (shown > SHADE_H ? SHADE_H : shown);
+    ui.shown = shown;
+    lv_obj_set_hidden(ui.shade, shown == 0);
+    lv_obj_set_hidden(ui.scrim, shown == 0);
+    lv_obj_set_y(ui.shade, shown - SHADE_H);
+    lv_obj_set_style_bg_opa(ui.scrim, (lv_opa_t)(shown * 217 / SHADE_H), 0);   /* the page behind drops to about 15 percent */
+    /* The row fades in between 15 and 75 percent of the pull. */
+    int f = (shown * 100 / SHADE_H - 15) * 255 / 60;
+    lv_obj_set_style_opa(ui.shade_body, (lv_opa_t)(f < 0 ? 0 : (f > 255 ? 255 : f)), 0);
 }
 
-static void popup_hide_cb(lv_timer_t *t)
+static void shade_anim_cb(void *var, int32_t v)
+{
+    (void)var;
+    shade_set(v);
+}
+
+/* Slides the shade to open or closed from wherever it is. */
+static void shade_arm(void);
+static void shade_snap(bool open)
+{
+    ui.open = open;
+    lv_anim_delete(&ui, shade_anim_cb);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, &ui);
+    lv_anim_set_exec_cb(&a, shade_anim_cb);
+    lv_anim_set_values(&a, ui.shown, open ? SHADE_H : 0);
+    lv_anim_set_duration(&a, SHADE_SNAP_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+    if (open) {
+        shade_arm();
+    }
+}
+
+static void shade_hide_cb(lv_timer_t *t)
 {
     (void)t;
-    ui.popup_timer = NULL;   /* repeat count 1: LVGL deletes the timer itself */
-    popup_set_hidden(true);
+    ui.shade_timer = NULL;   /* repeat count 1: LVGL deletes the timer itself */
+    if (!ui.dragging) {
+        shade_snap(false);
+    }
 }
 
-static void popup_arm(void)
+static void shade_arm(void)
 {
-    if (ui.popup_timer) {
-        lv_timer_reset(ui.popup_timer);
+    if (ui.shade_timer) {
+        lv_timer_reset(ui.shade_timer);
         return;
     }
-    ui.popup_timer = lv_timer_create(popup_hide_cb, POPUP_HIDE_MS, NULL);
-    lv_timer_set_repeat_count(ui.popup_timer, 1);
+    ui.shade_timer = lv_timer_create(shade_hide_cb, SHADE_HIDE_MS, NULL);
+    lv_timer_set_repeat_count(ui.shade_timer, 1);
 }
 
-void shell_show_brightness(bool on)
+void shell_show_shade(bool on)
 {
+    lv_anim_delete(&ui, shade_anim_cb);
+    ui.open = on;
+    shade_set(on ? SHADE_H : 0);
     if (on) {
-        popup_set_hidden(false);
-        popup_arm();
-    } else {
-        popup_set_hidden(true);
-        if (ui.popup_timer) {
-            lv_timer_delete(ui.popup_timer);
-            ui.popup_timer = NULL;
-        }
+        shade_arm();
+    } else if (ui.shade_timer) {
+        lv_timer_delete(ui.shade_timer);
+        ui.shade_timer = NULL;
     }
 }
 
-static void sun_clicked(lv_event_t *e)
+/* Dragging the top bar pulls the shade down; dragging the shade (or the bar while it is out) pushes it back up. */
+static void pull_event(lv_event_t *e)
 {
-    (void)e;
-    shell_show_brightness(lv_obj_is_hidden(ui.popup));
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_point_t p;
+    if (code == LV_EVENT_PRESSED) {
+        lv_indev_get_point(lv_indev_active(), &p);
+        lv_anim_delete(&ui, shade_anim_cb);
+        ui.dragging = true;
+        ui.drag_y0 = p.y;
+        ui.drag_base = ui.shown;
+    } else if (code == LV_EVENT_PRESSING && ui.dragging) {
+        lv_indev_get_point(lv_indev_active(), &p);
+        shade_set(ui.drag_base + p.y - ui.drag_y0);
+        shade_arm();
+    } else if ((code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) && ui.dragging) {
+        ui.dragging = false;
+        int pct = ui.shown * 100 / SHADE_H;
+        shade_snap(ui.drag_base == 0 ? pct > SHADE_OPEN_PCT : pct >= SHADE_CLOSE_PCT);
+    }
 }
 
-/* A tap anywhere outside the popup closes it. The scrim sits under the bar, so the sun and gear still work. */
+/* A tap on the dimmed page closes the shade. */
 static void scrim_clicked(lv_event_t *e)
 {
     (void)e;
-    shell_show_brightness(false);
+    shade_snap(false);
 }
 
 static void slider_changed(lv_event_t *e)
 {
     (void)e;
     settings_set(ui.settings, "disp.bright", lv_slider_get_value(ui.slider), now_ms());
-    popup_arm();
+    shade_arm();
 }
 
 /* ---- settings listener: any editor (touch now, web page and agent later) lands here ---- */
@@ -197,12 +257,10 @@ static void set_bar_mode(bool in_settings)
 {
     if (in_settings) {
         lv_obj_set_hidden(ui.dots_box, true);
-        lv_obj_set_hidden(ui.gear_btn, true);
         lv_obj_set_hidden(ui.back_btn, false);
         lv_obj_set_hidden(ui.title, false);
     } else {
         lv_obj_set_hidden(ui.dots_box, false);
-        lv_obj_set_hidden(ui.gear_btn, false);
         lv_obj_set_hidden(ui.back_btn, true);
         lv_obj_set_hidden(ui.title, true);
     }
@@ -222,7 +280,7 @@ void shell_show_settings(bool on)
 static void gear_clicked(lv_event_t *e)
 {
     (void)e;
-    shell_show_brightness(false);
+    shade_snap(false);
     shell_show_settings(true);
 }
 
@@ -251,8 +309,6 @@ void shell_bar_subpage(const char *title, shell_back_fn_t back)
 lv_obj_t *shell_bar_takeover(bool on)
 {
     lv_obj_set_hidden(ui.dots_box, on);
-    lv_obj_set_hidden(ui.gear_btn, on);
-    lv_obj_set_hidden(ui.sun_btn, on);
     lv_obj_set_scrollable(ui.tv, !on);
     return ui.bar;
 }
@@ -266,17 +322,6 @@ static lv_obj_t *icon_button(lv_obj_t *parent, lv_event_cb_t cb)
     lv_obj_set_clickable(b, true);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
     return b;
-}
-
-/* A dim line icon centred in a tap area. */
-static void bar_icon(lv_obj_t *btn, icon_t id, int px)
-{
-    lv_obj_t *img = lv_image_create(btn);
-    lv_image_set_src(img, px == 24 ? icons_24[id] : icons_20[id]);
-    lv_obj_set_style_image_recolor(img, COL_DIM, 0);
-    lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
-    lv_obj_center(img);
-    lv_obj_set_clickable(img, false);
 }
 
 static void build_bar(lv_obj_t *parent)
@@ -309,23 +354,8 @@ static void build_bar(lv_obj_t *parent)
     ui.clock = label(bar, FONT_TEXT, COL_TEXT, "--:--");
     lv_obj_align(ui.clock, LV_ALIGN_CENTER, 0, 0);
 
-    /* Right: gear, then sun. */
-    ui.gear_btn = icon_button(bar, gear_clicked);
-    lv_obj_set_pos(ui.gear_btn, LAYOUT_SCREEN_W - LAYOUT_MARGIN - 20 / 2 - TAP / 2, 0);   /* 20 px icon, right edge on the margin */
-    bar_icon(ui.gear_btn, ICON_GEAR, 20);
-    /* Small coral dot: something Settings can explain (stale or missing data). */
-    ui.gear_dot = plain(ui.gear_btn);
-    lv_obj_set_size(ui.gear_dot, 9, 9);
-    lv_obj_align(ui.gear_dot, LV_ALIGN_CENTER, 12, -12);
-    lv_obj_set_style_radius(ui.gear_dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(ui.gear_dot, COL_HOT, 0);
-    lv_obj_set_style_bg_opa(ui.gear_dot, LV_OPA_COVER, 0);
-    lv_obj_set_clickable(ui.gear_dot, false);
-    lv_obj_set_hidden(ui.gear_dot, true);
-
-    ui.sun_btn = icon_button(bar, sun_clicked);
-    lv_obj_set_pos(ui.sun_btn, LAYOUT_SCREEN_W - LAYOUT_MARGIN - 20 - 30 - 24 / 2 - TAP / 2, 0);   /* 30 px between the icons */
-    bar_icon(ui.sun_btn, ICON_SUNUV, 24);
+    /* A drag down from the bar pulls the shade out (brightness and the gear live there). */
+    lv_obj_add_event_cb(bar, pull_event, LV_EVENT_ALL, NULL);
 
     set_bar_mode(false);
 }
@@ -357,35 +387,100 @@ static void build_scrim(lv_obj_t *parent)
     ui.scrim = plain(parent);
     lv_obj_set_size(ui.scrim, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     lv_obj_set_pos(ui.scrim, 0, 0);
+    lv_obj_set_style_bg_color(ui.scrim, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(ui.scrim, LV_OPA_TRANSP, 0);
     lv_obj_set_clickable(ui.scrim, true);
     lv_obj_add_event_cb(ui.scrim, scrim_clicked, LV_EVENT_CLICKED, NULL);
     lv_obj_set_hidden(ui.scrim, true);
 }
 
-static void build_popup(lv_obj_t *parent)
+static void build_shade(lv_obj_t *parent)
 {
-    ui.popup = plain(parent);
-    lv_obj_set_size(ui.popup, POPUP_W, POPUP_H);
-    lv_obj_set_pos(ui.popup, LAYOUT_SCREEN_W - 12 - TAP - TAP - 8 + TAP / 2 - POPUP_W + 40, LAYOUT_BAR_H + 4);
-    lv_obj_set_style_bg_color(ui.popup, COL_PANEL, 0);
-    lv_obj_set_style_bg_opa(ui.popup, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(ui.popup, 12, 0);
+    ui.shade = plain(parent);
+    lv_obj_set_size(ui.shade, LAYOUT_SCREEN_W, SHADE_H);
+    lv_obj_set_pos(ui.shade, 0, -SHADE_H);
+    lv_obj_set_style_bg_color(ui.shade, COL_PANEL, 0);
+    lv_obj_set_style_bg_opa(ui.shade, LV_OPA_COVER, 0);
+    lv_obj_set_clickable(ui.shade, true);
+    lv_obj_add_event_cb(ui.shade, pull_event, LV_EVENT_ALL, NULL);
 
-    ui.slider = lv_slider_create(ui.popup);
-    lv_obj_set_size(ui.slider, 290, 10);
-    lv_obj_align(ui.slider, LV_ALIGN_LEFT_MID, 28, 0);
+    ui.shade_body = plain(ui.shade);
+    lv_obj_set_size(ui.shade_body, LAYOUT_SCREEN_W, SHADE_H);
+    lv_obj_set_pos(ui.shade_body, 0, 0);
+    lv_obj_set_clickable(ui.shade_body, false);
+
+    const int cy = SHADE_ROW_Y + SHADE_ROW_H / 2;
+    int gear_x = LAYOUT_SCREEN_W - LAYOUT_MARGIN - GEAR_D;
+
+    /* Dim sun, slider, bright sun, value, gear: left to right, as in the mockup. */
+    lv_obj_t *lo = lv_image_create(ui.shade_body);
+    lv_image_set_src(lo, icons_20[ICON_SUNUV]);
+    lv_obj_set_style_image_recolor(lo, COL_DIM, 0);
+    lv_obj_set_style_image_recolor_opa(lo, LV_OPA_COVER, 0);
+    lv_obj_set_pos(lo, LAYOUT_MARGIN, cy - 10);
+
+    int pct_w = 68, hi_x = gear_x - 14 - 22 - pct_w - 22 - 24;
+    int sl_x = LAYOUT_MARGIN + 20 + 22;
+    ui.slider = lv_slider_create(ui.shade_body);
+    /* The knob hangs half its width past each end of the track, so the track is pulled in to keep the gap to the suns. */
+    lv_obj_set_size(ui.slider, hi_x - 22 - sl_x - KNOB_D, TRACK_H);
+    lv_obj_set_pos(ui.slider, sl_x + KNOB_D / 2, cy - TRACK_H / 2);
+    lv_obj_set_ext_click_area(ui.slider, 24);
     lv_slider_set_range(ui.slider, 5, 100);
     lv_slider_set_value(ui.slider, ui.settings->v.brightness, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(ui.slider, COL_TRACK, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(ui.slider, COL_LINE, LV_PART_MAIN);
     lv_obj_set_style_bg_color(ui.slider, COL_ACCENT, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(ui.slider, COL_TEXT, LV_PART_KNOB);
-    lv_obj_set_style_pad_all(ui.slider, 8, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(ui.slider, (KNOB_D - TRACK_H) / 2, LV_PART_KNOB);
     lv_obj_add_event_cb(ui.slider, slider_changed, LV_EVENT_VALUE_CHANGED, NULL);
 
-    ui.pct = label(ui.popup, FONT_TEXT, COL_TEXT, "");
+    lv_obj_t *hi = lv_image_create(ui.shade_body);
+    lv_image_set_src(hi, icons_24[ICON_SUNUV]);
+    lv_obj_set_style_image_recolor(hi, COL_TEXT, 0);
+    lv_obj_set_style_image_recolor_opa(hi, LV_OPA_COVER, 0);
+    lv_obj_set_pos(hi, hi_x, cy - 12);
+
+    ui.pct = label(ui.shade_body, FONT_TEXT, COL_TEXT, "");
     lv_label_set_text_fmt(ui.pct, "%d%%", (int)ui.settings->v.brightness);
-    lv_obj_align(ui.pct, LV_ALIGN_RIGHT_MID, -24, 0);
-    lv_obj_set_hidden(ui.popup, true);
+    lv_obj_set_width(ui.pct, pct_w);
+    lv_obj_set_style_text_align(ui.pct, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_pos(ui.pct, hi_x + 24 + 22, cy - 15);
+
+    /* The gear: a round button, with the small coral dot when Settings has something to explain. */
+    lv_obj_t *gear = plain(ui.shade_body);
+    lv_obj_set_size(gear, GEAR_D, GEAR_D);
+    lv_obj_set_pos(gear, gear_x, cy - GEAR_D / 2);
+    lv_obj_set_style_radius(gear, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(gear, COL_TRACK, 0);
+    lv_obj_set_style_bg_opa(gear, LV_OPA_COVER, 0);
+    lv_obj_set_clickable(gear, true);
+    lv_obj_add_event_cb(gear, gear_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *gi = lv_image_create(gear);
+    lv_image_set_src(gi, icons_24[ICON_GEAR]);
+    lv_image_set_scale(gi, 341);   /* the 24 px glyph drawn at 32 px */
+    lv_obj_set_style_image_recolor(gi, COL_TEXT, 0);
+    lv_obj_set_style_image_recolor_opa(gi, LV_OPA_COVER, 0);
+    lv_obj_center(gi);
+    lv_obj_set_clickable(gi, false);
+    ui.gear_dot = plain(gear);
+    lv_obj_set_size(ui.gear_dot, 9, 9);
+    lv_obj_align(ui.gear_dot, LV_ALIGN_CENTER, 17, -17);   /* by the glyph's top right corner, as the old bar had it */
+    lv_obj_set_style_radius(ui.gear_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(ui.gear_dot, COL_HOT, 0);
+    lv_obj_set_style_bg_opa(ui.gear_dot, LV_OPA_COVER, 0);
+    lv_obj_set_clickable(ui.gear_dot, false);
+    lv_obj_set_hidden(ui.gear_dot, true);
+
+    /* The grip: a small cue that the shade can be pushed back up. */
+    lv_obj_t *grip = plain(ui.shade_body);
+    lv_obj_set_size(grip, 76, 6);
+    lv_obj_set_pos(grip, (LAYOUT_SCREEN_W - 76) / 2, SHADE_H - 22);
+    lv_obj_set_style_radius(grip, 3, 0);
+    lv_obj_set_style_bg_color(grip, COL_FAINT, 0);
+    lv_obj_set_style_bg_opa(grip, LV_OPA_COVER, 0);
+    lv_obj_set_clickable(grip, false);
+
+    lv_obj_set_hidden(ui.shade, true);
 }
 
 void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store)
@@ -399,9 +494,9 @@ void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store)
 
     build_pages(parent);
     build_settings(parent);
-    build_scrim(parent);    /* above the pages and Settings, under the bar */
-    build_bar(parent);      /* after the pages so the bar stays on top */
-    build_popup(parent);
+    build_scrim(parent);    /* above the pages and Settings, under the shade */
+    build_shade(parent);
+    build_bar(parent);      /* last, so its dots and clock stay on top of the shade */
 
     /* The dimming overlay stands in for the backlight: it sits on the top layer, passes touches. */
     ui.dim = lv_obj_create(lv_layer_top());

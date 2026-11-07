@@ -38,7 +38,7 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. The sun icon opens the brightness popup, the gear opens Settings (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather is the first real page: it fetches live Open-Meteo data for Toronto over HTTPS (libcurl, using the Windows certificate store) every 20 minutes. Long-press the lower left zone to edit its blocks with the slot picker. The other pages are stubs: each shows its icon, its name and the state of its data record. The controls window is described below. Only Home (clock) and System (fake telemetry) have a provider, so Stocks stays on Loading.
+Swipe left and right (drag with the mouse) to change page. Drag down from the top bar to pull out the shade (brightness slider and the gear for Settings) (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather is the first real page: it fetches live Open-Meteo data for Toronto over HTTPS (libcurl, using the Windows certificate store) every 20 minutes. Long-press the lower left zone to edit its blocks with the slot picker. The other pages are stubs: each shows its icon, its name and the state of its data record. The controls window is described below. Only Home (clock) and System (fake telemetry) have a provider, so Stocks stays on Loading.
 
 ### Controls window
 
@@ -56,7 +56,7 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 | Option | Meaning |
 | --- | --- |
 | `--page 0..3` | Start on that page (Home, System, Stocks, Weather) |
-| `--popup` | Start with the brightness popup open |
+| `--shade` | Start with the pull-down shade open (`--popup` still works) |
 | `--settings` | Start in Settings |
 | `--settings-wifi-join ssid` | Open the Wi-Fi password screen for a listed network (screenshots) |
 | `--settings-wifi-other` | Open the Wi-Fi "Join other" screen for a hidden network (screenshots; the fake radio accepts the name `MyHiddenNet`) |

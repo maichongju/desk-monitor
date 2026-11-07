@@ -621,6 +621,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 <script data-src="mockup.js">
 /* Shared by every mockup page: icons, weather glyphs, scaling to fit, Real size switch. */
 var IC={
+ air:'<path d="M5 19C5 10 10 5 19 5c0 9-5 14-14 14zM5 19l8-8"/>',
  wifi:'<path d="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.2" r="1" fill="currentColor"/>',
  pc:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
  sd:'<path d="M7 3h8l4 4v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 7v3M12 7v3M15 8v2"/>',
@@ -737,7 +738,7 @@ var M=[
 function cg(s){return '<span class="chg '+(s[4]?'up':'dn')+'"><span class="ic fill" data-i="'+(s[4]?'aup':'adn')+'"></span>'+s[3]+'%</span>'}
 function rg(s){return '<div class="rng"><i style="left:'+s[5]+'%"></i></div>'}
 var ST={open:['','Open'],pre:['w','Pre-market'],after:['w','After hours'],night:['w','Overnight'],closed:['off','Closed']};
-function scr(inner,state,tm,nochip){var st=ST[state||'open'];return '<div class="wrap"><div class="scr night"><div class="bar"><span class="dots"><i></i><i></i><i class="on"></i><i></i></span>'+(nochip?'':'<span class="mst">'+st[1]+'</span>')+'<span class="t">'+(tm||'10:41')+'</span><span class="rt"><span class="st"><span class="ic" data-i="bright"></span></span><span class="st gear"><span class="ic" data-i="gear"></span></span></span></div><div class="body stb">'+inner+'</div></div></div>'}
+function scr(inner,state,tm,nochip){var st=ST[state||'open'];return '<div class="wrap"><div class="scr night"><div class="bar"><span class="dots"><i></i><i></i><i class="on"></i><i></i></span>'+(nochip?'':'<span class="mst">'+st[1]+'</span>')+'<span class="t">'+(tm||'10:41')+'</span></div><div class="body stb">'+inner+'</div></div></div>'}
 function opt(h,d,inner,state,tm,nochip){return '<h3 class="sub-h">'+h+'</h3><p class="cap" style="margin-top:6px">'+d+'</p>'+scr(inner,state,tm,nochip)}
 /* list-and-detail view. Rule: the change shown is always against the last regular close
    (open and pre-market: yesterday's close; after hours: today's close). Time is in minutes since midnight. */
