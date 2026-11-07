@@ -29,9 +29,9 @@ target_include_directories(dash_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_
                            ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(dash_core PUBLIC telemetry)
 
-# Developer build: adds the Developer page, its statistics and their store slot. A release build has none of it.
+# Developer build: adds the top bar readout, its statistics and their store slot. A release build has none of it.
 # Turn it on with -DDASH_DEV_BUILD=ON; the define reaches every target that links dash_core.
-option(DASH_DEV_BUILD "Developer build: performance statistics and the Developer page" OFF)
+option(DASH_DEV_BUILD "Developer build: performance statistics and the top bar readout" OFF)
 if(DASH_DEV_BUILD)
   target_sources(dash_core PRIVATE system/devstats.c)
   target_compile_definitions(dash_core PUBLIC DASH_DEV_BUILD=1)

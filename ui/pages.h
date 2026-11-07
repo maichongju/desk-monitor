@@ -17,9 +17,6 @@ typedef enum : uint8_t {
     PAGE_SYSTEM,
     PAGE_STOCKS,
     PAGE_WEATHER,
-#ifdef DASH_DEV_BUILD
-    PAGE_DEV,       /* developer builds only: frame rate, memory, uptime */
-#endif
     PAGE_COUNT
 } page_id_t;
 

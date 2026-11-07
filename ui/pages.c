@@ -4,9 +4,6 @@
 #include "stocks_page.h"
 #include "system_page.h"
 #include "weather_page.h"
-#ifdef DASH_DEV_BUILD
-#include "dev_page.h"
-#endif
 
 static const struct {
     const char *name;
@@ -16,9 +13,6 @@ static const struct {
     [PAGE_SYSTEM]  = {"System", STORE_SYS},
     [PAGE_STOCKS]  = {"Stocks", STORE_STOCKS},
     [PAGE_WEATHER] = {"Weather", STORE_WEATHER},
-#ifdef DASH_DEV_BUILD
-    [PAGE_DEV]     = {"Developer", STORE_DEV},
-#endif
 };
 
 static settings_t *page_settings;
@@ -64,12 +58,6 @@ void page_build(page_id_t id, lv_obj_t *tile)
         stocks_page_build(tile, page_settings);
         return;
     }
-#ifdef DASH_DEV_BUILD
-    if (id == PAGE_DEV) {
-        dev_page_build(tile);
-        return;
-    }
-#endif
 }
 
 void page_refresh(page_id_t id, const store_t *store, uint32_t now_ms)
@@ -90,10 +78,4 @@ void page_refresh(page_id_t id, const store_t *store, uint32_t now_ms)
         stocks_page_refresh(store, now_ms);
         return;
     }
-#ifdef DASH_DEV_BUILD
-    if (id == PAGE_DEV) {
-        dev_page_refresh(store, now_ms);
-        return;
-    }
-#endif
 }

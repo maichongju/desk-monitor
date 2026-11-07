@@ -1,6 +1,6 @@
 /* Developer statistics: how fast the UI draws and how much memory is left, kept as the latest numbers plus the
  * last minute of history. Built only into developer builds (DASH_DEV_BUILD); a release build has none of it.
- * The platform feeds the counters, devstats_tick() publishes STORE_DEV once a second, and the Developer page
+ * The platform feeds the counters, devstats_tick() publishes STORE_DEV once a second, and the top bar readout
  * reads it like any other page. Pure C, no LVGL, no platform headers. */
 #ifndef DEVSTATS_H
 #define DEVSTATS_H

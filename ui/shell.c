@@ -9,6 +9,9 @@
 #include "settings_page.h"
 #include "theme.h"
 #include "layout.h"
+#ifdef DASH_DEV_BUILD
+#include "system/devstats.h"
+#endif
 
 #define SHELL_PAGE_COUNT PAGE_COUNT   /* Home, System, Stocks, Weather; see pages.h */
 
@@ -47,6 +50,11 @@ static struct {
     lv_timer_t *shade_timer;
     int         hour, minute;       /* -1 until the first time record */
     int         page;
+#ifdef DASH_DEV_BUILD
+    lv_obj_t   *dev;                /* developer readout at the right of the bar: frames, slowest frame, free memory */
+    uint16_t    dev_version;
+    bool        dev_have;
+#endif
 } ui = {.hour = -1, .minute = -1};
 
 static uint32_t now_ms(void)
@@ -354,6 +362,12 @@ static void build_bar(lv_obj_t *parent)
     ui.clock = label(bar, FONT_TEXT, COL_TEXT, "--:--");
     lv_obj_align(ui.clock, LV_ALIGN_CENTER, 0, 0);
 
+#ifdef DASH_DEV_BUILD
+    /* Developer builds only: the numbers worth glancing at while using any page. */
+    ui.dev = label(bar, FONT_LABEL, COL_DIM, "");
+    lv_obj_align(ui.dev, LV_ALIGN_RIGHT_MID, -LAYOUT_MARGIN, 0);
+#endif
+
     /* A drag down from the bar pulls the shade out (brightness and the gear live there). */
     lv_obj_add_event_cb(bar, pull_event, LV_EVENT_ALL, NULL);
 
@@ -521,6 +535,34 @@ static void set_time(int hour, int minute)
     refresh_clock();
 }
 
+#ifdef DASH_DEV_BUILD
+/* "60 fps   3 ms   4.2 MB"; the memory part is left out where it is not measured (the simulator). */
+static void refresh_dev(uint32_t now)
+{
+    store_info_t info;
+    if (!store_info(ui.store, STORE_DEV, now, &info) || info.src == SRC_NONE) {
+        return;
+    }
+    if (ui.dev_have && info.version == ui.dev_version) {
+        return;
+    }
+    static dev_rec_t rec;   /* about 400 bytes; keep it off the UI task's stack */
+    if (!store_read(ui.store, STORE_DEV, &rec, sizeof rec, now, &info)) {
+        return;
+    }
+    ui.dev_have = true;
+    ui.dev_version = info.version;
+
+    char s[48];
+    int n = snprintf(s, sizeof s, "%u fps   %u ms", (unsigned)rec.fps, (unsigned)(rec.frame_max_us / 1000));
+    if (rec.heap_free > 0) {
+        unsigned tenths = (unsigned)((uint64_t)rec.heap_free * 10 / (1024 * 1024));
+        snprintf(s + n, sizeof s - (size_t)n, "   %u.%u MB", tenths / 10, tenths % 10);
+    }
+    lv_label_set_text(ui.dev, s);
+}
+#endif
+
 int shell_page(void)
 {
     return ui.page;
@@ -537,4 +579,7 @@ void shell_tick(uint32_t now_ms)
         page_refresh((page_id_t)i, ui.store, now_ms);
     }
     lv_obj_set_hidden(ui.gear_dot, !pages_attention());
+#ifdef DASH_DEV_BUILD
+    refresh_dev(now_ms);
+#endif
 }

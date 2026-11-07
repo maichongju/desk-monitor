@@ -57,7 +57,7 @@ static uint32_t tick_cb(void)
 
 #ifdef DASH_DEV_BUILD
 /* Developer statistics: LVGL says when a refresh starts and ends, and the time between is the render time. The
- * simulator has no heap figure, so the Developer page shows a dash for memory here. */
+ * simulator has no heap figure, so the top bar readout shows no memory here. */
 static devstats_t g_dev;
 static uint64_t   g_frame_start;
 
@@ -621,9 +621,6 @@ int main(int argc, char **argv)
     LOG_I("compiler %s, LVGL %d.%d.%d, SDL %d.%d.%d", DASH_COMPILER, LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR,
           LVGL_VERSION_PATCH, SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL);
     LOG_I("screen %dx%d, log file %s", SIM_W, SIM_H, log_path);
-#ifdef DASH_DEV_BUILD
-    LOG_I("developer build: the Developer page is the last swipe page (--page %d)", PAGE_DEV);
-#endif
 
     static hal_sim_kv_t kv;
     static settings_t settings;

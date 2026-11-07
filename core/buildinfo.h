@@ -4,7 +4,7 @@
 #define BUILDINFO_H
 
 #ifdef DASH_DEV_BUILD
-#define DASH_BUILD_TYPE "developer"   /* has the Developer page and its statistics */
+#define DASH_BUILD_TYPE "developer"   /* has performance statistics and the top bar readout */
 #else
 #define DASH_BUILD_TYPE "release"
 #endif
