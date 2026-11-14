@@ -864,6 +864,7 @@ int main(int argc, char **argv)
     int shot_done = 0;
     uint32_t next_ui_tick = 0, next_wifi_poll = 0, next_mock = weather_max_age_ms / 2, next_flights_pub = 0;
     bool flights_cached_done = false;
+    int fetch_page = -1;   /* the page the fetch jobs were last paused for */
 
     while (!g_quit) {
         uint32_t now = SDL_GetTicks();
@@ -903,6 +904,13 @@ int main(int argc, char **argv)
             LOG_I("mock PC agent: %s", mock_agent_mode_label((agent_mode_t)ctl.pc_mode));
         }
         flights_fetch_set_place(&flights, weather.place.latitude, weather.place.longitude);   /* the radar follows the weather place */
+        int shown = shell_page();
+        if (shown != fetch_page) {   /* fetch only for the page on screen; Home shows weather and stocks */
+            fetch_page = shown;
+            sched_pause(&sched, weather_job, shown != PAGE_HOME && shown != PAGE_WEATHER);
+            sched_pause(&sched, stocks_job, shown != PAGE_HOME && shown != PAGE_STOCKS);
+            sched_pause(&sched, flights_job, shown != PAGE_FLIGHTS);
+        }
         sched_step(&sched, sim_now());
         if ((int32_t)(now - next_ui_tick) >= 0) {   /* the UI polls the store about 4 times a second */
             shell_tick(sim_now());

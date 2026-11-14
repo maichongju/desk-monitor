@@ -204,6 +204,45 @@ static void test_enable_trigger_and_limits(void)
     assert(sched_add(&s, &(sched_spec_t){.run = job_run, .user = &j, .period_ms = 1}, 0) == -1);
 }
 
+static void test_pause(void)
+{
+    sched_t s;
+    sched_init(&s, nullptr);
+    job_t j = {.ok = true};
+    int id = sched_add(&s, &(sched_spec_t){.run = job_run, .user = &j, .period_ms = 10'000}, 0);
+
+    sched_step(&s, 0);
+    assert(j.runs == 1);
+
+    /* Paused: never runs, even long after it came due. */
+    assert(sched_pause(&s, id, true));
+    assert(sched_step(&s, 50'000) == SCHED_IDLE_WAIT_MS);
+    assert(j.runs == 1);
+
+    /* Resumed after it came due: runs at once, once. */
+    assert(sched_pause(&s, id, false));
+    sched_step(&s, 50'000);
+    assert(j.runs == 2);
+    sched_step(&s, 50'001);
+    assert(j.runs == 2);
+
+    /* Paused and resumed before it came due: no extra run, the old timer stands. */
+    assert(sched_pause(&s, id, true));
+    assert(sched_pause(&s, id, false));
+    sched_step(&s, 55'000);
+    assert(j.runs == 2);
+    sched_step(&s, 60'000);
+    assert(j.runs == 3);
+
+    /* Pause does not enable a disabled job. */
+    assert(sched_enable(&s, id, false, 60'000));
+    assert(sched_pause(&s, id, false));
+    sched_step(&s, 999'999);
+    assert(j.runs == 3);
+
+    assert(!sched_pause(&s, 5, true));
+}
+
 static void test_wrap(void)
 {
     sched_t s;
@@ -308,6 +347,7 @@ int main(void)
     test_first_delay_and_order();
     test_failure_backoff();
     test_enable_trigger_and_limits();
+    test_pause();
     test_wrap();
     test_lock_balanced();
     test_reentrant();

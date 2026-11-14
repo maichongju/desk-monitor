@@ -86,6 +86,17 @@ bool sched_enable(sched_t *s, int id, bool enabled, uint32_t now_ms)
     return true;
 }
 
+bool sched_pause(sched_t *s, int id, bool paused)
+{
+    if (!valid_id(s, id)) {
+        return false;
+    }
+    take(s);
+    s->jobs[id].paused = paused;
+    give(s);
+    return true;
+}
+
 uint32_t sched_backoff_ms(unsigned failures)
 {
     if (failures == 0) {
@@ -106,7 +117,7 @@ uint32_t sched_step(sched_t *s, uint32_t now_ms)
     int32_t worst = -1;
     for (int i = 0; i < SCHED_MAX_JOBS; i++) {
         const sched_job_t *j = &s->jobs[i];
-        if (!j->used || !j->enabled) {
+        if (!j->used || !j->enabled || j->paused) {
             continue;
         }
         int32_t late = overdue_by(now_ms, j->next_due_ms);
@@ -142,7 +153,7 @@ uint32_t sched_step(sched_t *s, uint32_t now_ms)
     take(s);
     for (int i = 0; i < SCHED_MAX_JOBS; i++) {
         const sched_job_t *j = &s->jobs[i];
-        if (!j->used || !j->enabled) {
+        if (!j->used || !j->enabled || j->paused) {
             continue;
         }
         int32_t late = overdue_by(now_ms, j->next_due_ms);

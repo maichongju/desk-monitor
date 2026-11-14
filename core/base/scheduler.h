@@ -38,6 +38,7 @@ typedef struct {
     uint8_t      failures;     /* consecutive failed runs, saturating */
     bool         used;
     bool         enabled;
+    bool         paused;       /* nothing on screen needs it: skipped like a disabled job, but its timer is kept */
 } sched_job_t;
 
 typedef struct {
@@ -59,6 +60,11 @@ bool sched_trigger(sched_t *s, int id, uint32_t now_ms);
 
 /* A disabled job never runs. Enabling makes it due now and clears its failure count. */
 bool sched_enable(sched_t *s, int id, bool enabled, uint32_t now_ms);
+
+/* A paused job does not run, but keeps its due time and failure count (unlike disabling). Resuming it
+ * runs it at once only if it came due meanwhile, so showing a page costs one fetch when the data is stale
+ * and none when it is fresh. Independent of sched_enable(). */
+bool sched_pause(sched_t *s, int id, bool paused);
 
 /* Runs at most one due job (the one waiting longest), then returns how many ms until the next job is
  * due: 0 when another is due already, at most SCHED_IDLE_WAIT_MS otherwise. Wrap-safe. */
