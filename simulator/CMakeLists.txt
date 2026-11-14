@@ -49,7 +49,7 @@ target_include_directories(sim_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(sim_agent PUBLIC dash_core)
 
 file(GLOB DASH_ASSET_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/ui/assets/*.c)
-add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/home_page.c ${REPO_ROOT}/ui/weather_page.c ${REPO_ROOT}/ui/stocks_page.c ${REPO_ROOT}/ui/system_page.c ${REPO_ROOT}/ui/stock_add_screen.c ${REPO_ROOT}/ui/settings_page.c ${REPO_ROOT}/ui/city_screen.c ${REPO_ROOT}/ui/wifi_page.c ${REPO_ROOT}/ui/pair_page.c ${REPO_ROOT}/ui/wifi_screen.c ${REPO_ROOT}/ui/keyboard.c
+add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/home_page.c ${REPO_ROOT}/ui/weather_page.c ${REPO_ROOT}/ui/stocks_page.c ${REPO_ROOT}/ui/flights_page.c ${REPO_ROOT}/ui/system_page.c ${REPO_ROOT}/ui/stock_add_screen.c ${REPO_ROOT}/ui/settings_page.c ${REPO_ROOT}/ui/city_screen.c ${REPO_ROOT}/ui/wifi_page.c ${REPO_ROOT}/ui/pair_page.c ${REPO_ROOT}/ui/wifi_screen.c ${REPO_ROOT}/ui/keyboard.c
             ${REPO_ROOT}/ui/glyph.c ${DASH_ASSET_SOURCES})
 target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui ${REPO_ROOT}/ui/assets)
 target_link_libraries(dash_ui PUBLIC dash_core lvgl)
@@ -66,7 +66,7 @@ const unsigned long web_page_len = sizeof web_page - 1;
 file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/web_page.c.tmp ${CMAKE_CURRENT_BINARY_DIR}/web_page.c ONLY_IF_DIFFERENT)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DASH_WEB_PAGE})
 
-add_executable(dash_sim main.c sim_panel.c weather_presets.c stocks_presets.c ${CMAKE_CURRENT_BINARY_DIR}/web_page.c)
+add_executable(dash_sim main.c sim_panel.c weather_presets.c stocks_presets.c flights_presets.c ${CMAKE_CURRENT_BINARY_DIR}/web_page.c)
 target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_agent)
 target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
 

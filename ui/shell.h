@@ -36,6 +36,11 @@ void shell_bar_subpage(const char *title, shell_back_fn_t back);
  * deletes them before it gives the bar back with `on` false. The clock stays. */
 lv_obj_t *shell_bar_takeover(bool on);
 
+/* A short note in the bar, right of the page dots (the Flights page's "11 in range"). It shows only while swipe page
+ * `page` is on screen and the bar is in its normal mode; `warn` draws it in the amber of a stale page. An empty
+ * `text` clears it. Cheap to call every tick: nothing is redrawn when nothing changed. */
+void shell_bar_note(int page, const char *text, bool warn);
+
 /* Open or close the pull-down shade and the Settings screen without animation (screenshots and tests). */
 void shell_show_shade(bool on);
 void shell_show_settings(bool on);

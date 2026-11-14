@@ -33,6 +33,9 @@
 #include "stocks/stocks_fetch.h"
 #include "stocks_page.h"
 #include "stocks_presets.h"
+#include "flights/flights_fetch.h"
+#include "flights_presets.h"
+#include "flights_page.h"
 #include "weather/weather_fetch.h"
 #include "webapi.h"
 #include "websrv_sim.h"
@@ -386,6 +389,27 @@ static void on_stocks_setting(const char *key, void *user)
     }
 }
 
+/* The flights job follows the radius step and the units in the settings (the steps are kilometres in Metric). */
+typedef struct {
+    settings_t      *settings;
+    flights_fetch_t *flights;
+} flights_link_t;
+
+static bool g_flights_changed;   /* a canned flights record is published again at once, with the new radius */
+
+static void apply_flights(const flights_link_t *link)
+{
+    flights_fetch_set_radius(link->flights, flights_radius_nm((int)link->settings->v.fl_radius, (int)link->settings->v.fl_units));
+}
+
+static void on_flights_setting(const char *key, void *user)
+{
+    if (!strcmp(key, "fl.radius") || !strcmp(key, "fl.units")) {
+        g_flights_changed = true;
+        apply_flights(user);
+    }
+}
+
 /* Location switched between Auto and Manual, or the saved place changed (found, or picked in the city
  * search): the main loop applies it like a control panel change, which points the weather at it. */
 static void on_location_setting(const char *key, void *user)
@@ -479,7 +503,8 @@ int main(int argc, char **argv)
     bool offline = false, panel = true, place_forced = false;
     sim_ctl_t ctl = {};
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
-    int edit_row = -1, edit_col = 0, stocks_mock = -1, stock_select = 0;
+    int edit_row = -1, edit_col = 0, stocks_mock = -1, stock_select = 0, flights_mock = -1;
+    const char *flight_select = nullptr;
     bool stocks_edit = false, stocks_add = false;
     const char *stocks_add_text = nullptr;
     bool show_popup = false, show_settings = false, swipe_test = false;
@@ -541,6 +566,10 @@ int main(int argc, char **argv)
             stocks_mock = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--stock-select") && i + 1 < argc) {
             stock_select = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--flights-mock") && i + 1 < argc) {
+            flights_mock = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--flight-select") && i + 1 < argc) {
+            flight_select = argv[++i];
         } else if (!strcmp(argv[i], "--weather-mock") && i + 1 < argc) {
             ctl.mock = true;
             ctl.preset = atoi(argv[++i]);
@@ -594,7 +623,7 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..3] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -638,6 +667,7 @@ int main(int argc, char **argv)
     static telemetry_t sys_body;
     static weather_rec_t weather_body;
     static stocks_rec_t stocks_body;
+    static flights_rec_t flights_body;
     static uint8_t device_body[1];   /* its real body arrives with the device status work */
     store_init(&store, nullptr);
 #ifdef DASH_DEV_BUILD
@@ -652,6 +682,7 @@ int main(int argc, char **argv)
                  store_bind(&store, STORE_SYS, &sys_body, sizeof sys_body, TELEMETRY_STALE_AFTER_MS) &&
                  store_bind(&store, STORE_WEATHER, &weather_body, sizeof weather_body, weather_max_age_ms) &&
                  store_bind(&store, STORE_STOCKS, &stocks_body, sizeof stocks_body, STOCKS_MAX_AGE_MS) &&
+                 store_bind(&store, STORE_FLIGHTS, &flights_body, sizeof flights_body, FLIGHTS_MAX_AGE_MS) &&
                  store_bind(&store, STORE_DEVICE, device_body, sizeof device_body, 60'000);
     if (!bound) {
         LOG_E("cannot bind store records");
@@ -700,6 +731,13 @@ int main(int argc, char **argv)
     apply_stocks(&stocks_link, true);
     int stocks_job = sched_add(&sched, &(sched_spec_t){.name = "stocks", .run = stocks_fetch_run, .user = &stocks,
                                                        .period_ms = STOCKS_RUN_PERIOD_MS}, sim_now());
+    static flights_fetch_t flights;   /* the planes around the weather place, from adsb.lol and adsbdb; off with --flights-mock */
+    flights_fetch_init(&flights, hal_sim_http(), hal_sim_clock(), &store);
+    int flights_job = sched_add(&sched, &(sched_spec_t){.name = "flights", .run = flights_fetch_run, .user = &flights,
+                                                        .period_ms = FLIGHTS_RUN_PERIOD_MS}, sim_now());
+    static flights_link_t flights_link;
+    flights_link = (flights_link_t){.settings = &settings, .flights = &flights};
+    apply_flights(&flights_link);
     static geo_link_t geo;
     static ipgeo_t ipgeo;
     geo = (geo_link_t){.settings = &settings, .place_forced = place_forced, .sched = &sched,
@@ -707,7 +745,7 @@ int main(int argc, char **argv)
     ipgeo_init(&ipgeo, hal_sim_http(), on_geo_place, &geo);
     geo.geo_job = sched_add(&sched, &(sched_spec_t){.name = "ipgeo", .run = ipgeo_run, .user = &ipgeo,
                                                     .period_ms = IPGEO_FETCH_PERIOD_MS}, sim_now());
-    if (time_job < 0 || sys_job < 0 || weather_job < 0 || stocks_job < 0 || geo.geo_job < 0) {
+    if (time_job < 0 || sys_job < 0 || weather_job < 0 || stocks_job < 0 || flights_job < 0 || geo.geo_job < 0) {
         LOG_E("cannot add scheduler jobs");
         return 1;
     }
@@ -726,6 +764,14 @@ int main(int argc, char **argv)
         sched_enable(&sched, stocks_job, false, sim_now());
         (void)store_publish(&store, STORE_STOCKS, &demo, sizeof demo, SRC_LIVE, sim_now());
         LOG_I("mock stocks: %s", stocks_preset_name(stocks_mock));
+    }
+    if (flights_mock >= FLIGHTS_PRESET_COUNT || flights_mock < -1) {
+        fprintf(stderr, "--flights-mock wants 0..%d\n", FLIGHTS_PRESET_COUNT - 1);
+        return 1;
+    }
+    if (flights_mock >= 0) {
+        sched_enable(&sched, flights_job, false, sim_now());   /* canned planes instead of the live feed */
+        LOG_I("mock flights: %s", flights_preset_name(flights_mock));
     }
     if (!hal_sim_http_init()) {
         LOG_E("cannot start the HTTP client");
@@ -762,6 +808,7 @@ int main(int argc, char **argv)
     shell_init(lv_screen_active(), &settings, &store);
     settings_subscribe(&settings, on_location_setting, &ctl);
     settings_subscribe(&settings, on_stocks_setting, &stocks_link);
+    settings_subscribe(&settings, on_flights_setting, &flights_link);
     static city_search_t city;
     city_search_init(&city, hal_sim_http(), hal_sim_worker_runner());   /* a thread, so typing and drawing go on while it waits */
     settings_page_set_search(&city);
@@ -780,6 +827,9 @@ int main(int argc, char **argv)
     stocks_page_on_select(on_stock_selected, &stocks_link);
     shell_show_page(page);
     stocks_page_select(stock_select);
+    if (flight_select != nullptr) {
+        flights_page_select(flight_select);
+    }
     if (stocks_edit) {
         stocks_page_edit(true);
     }
@@ -812,10 +862,26 @@ int main(int argc, char **argv)
     }
 
     int shot_done = 0;
-    uint32_t next_ui_tick = 0, next_wifi_poll = 0, next_mock = weather_max_age_ms / 2;
+    uint32_t next_ui_tick = 0, next_wifi_poll = 0, next_mock = weather_max_age_ms / 2, next_flights_pub = 0;
+    bool flights_cached_done = false;
 
     while (!g_quit) {
         uint32_t now = SDL_GetTicks();
+
+        if (flights_mock >= 0 && (g_flights_changed || (int32_t)(now - next_flights_pub) >= 0)) {
+            g_flights_changed = false;   /* canned planes, kept fresh like a feed would */
+            static flights_rec_t pub;
+            (void)flights_preset_fill(flights_mock, &pub);
+            pub.radius_nm = (uint8_t)flights_radius_nm((int)settings.v.fl_radius, (int)settings.v.fl_units);   /* the circle follows the setting */
+            if (flights_mock == 3 && now >= 2500) {
+                flights_preset_drop(&pub, "ACA854");   /* the selected plane leaves range */
+            }
+            if (flights_mock != 2 || !flights_cached_done) {   /* a stale preset is published once and left to age */
+                (void)store_publish(&store, STORE_FLIGHTS, &pub, sizeof pub, flights_mock == 2 ? SRC_CACHED : SRC_LIVE, sim_now());
+                flights_cached_done = true;
+            }
+            next_flights_pub = now + (flights_mock == 3 ? 500 : 10'000);
+        }
 
         if (offline_after_ms && now >= offline_after_ms) {
             ctl.offline = true;
@@ -836,6 +902,7 @@ int main(int argc, char **argv)
             mock_agent_set_mode(&mock_pc, (agent_mode_t)ctl.pc_mode);
             LOG_I("mock PC agent: %s", mock_agent_mode_label((agent_mode_t)ctl.pc_mode));
         }
+        flights_fetch_set_place(&flights, weather.place.latitude, weather.place.longitude);   /* the radar follows the weather place */
         sched_step(&sched, sim_now());
         if ((int32_t)(now - next_ui_tick) >= 0) {   /* the UI polls the store about 4 times a second */
             shell_tick(sim_now());

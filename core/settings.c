@@ -37,6 +37,8 @@ static const key_def_t keys[] = {
     KEY("clk.manual",  clock_manual, 0, 1, 0),
     KEY("st.refresh",  st_refresh,  1, 60, 1),
     KEY("st.ext",      st_ext,      0, 1, 1),
+    KEY("fl.units",    fl_units,    0, 1, 0),
+    KEY("fl.radius",   fl_radius,   0, 2, 1),
     KEY("sys.view",    sys_view,    0, 1, 0),
     /* What a slot may show depends on the slot (system_page.c); a value that does not fit it is shown as the default. */
     KEY("sys.c0",      sys_cols[0], 0, 9, 0),

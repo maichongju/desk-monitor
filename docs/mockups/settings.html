@@ -621,7 +621,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 </style>
 </head>
 <body>
-<nav class="nav"><a href="index.html">Index</a><a href="home.html">Home</a><a href="system.html">System</a><a href="stocks.html">Stocks</a><a href="weather.html">Weather</a><a href="settings.html" class="on">Settings</a></nav>
+<nav class="nav"><a href="index.html">Index</a><a href="home.html">Home</a><a href="system.html">System</a><a href="stocks.html">Stocks</a><a href="weather.html">Weather</a><a href="flights.html">Flights</a><a href="settings.html" class="on">Settings</a></nav>
 <h2 class="pg-h">Settings <span>Opened from the gear in the top bar. Left: categories. Right: the controls for the selected one.</span></h2>
 <p class="cap">Wi-Fi, connected. The top row is the current network: green Wi-Fi icon, name, then band, signal bars and the IP address, with Disconnect and Forget on the right (Forget in coral because it removes the saved password). Scan sits at the top right. Below, nearby networks, strongest first, each with band, a lock when it needs a password, and signal bars. Names are cut with an ellipsis. The list scrolls with a swipe.</p>
 <div id="sW1"></div>
@@ -657,7 +657,7 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 <div id="sL7"></div>
 <p class="cap">Set time. Enter the local time as it reads on the wall, daylight saving included; the device works out the real time from the timezone. Year, month, day, hour and minute are five drums (the same as the hours picker, but minutes go in steps of 1), with a wider gap between the date and the time; time is shown in the chosen format (24 h here, 12 h adds AM and PM on the right). The cyan check sets the clock and goes back, the back arrow cancels. Manual time is also the way out of "time not synced" when the device has never been online.</p>
 <div id="sL8"></div>
-<p class="cap">Units. Two rows, temperature and wind, each with Auto as the first choice (Auto follows the location's country). Timezone and time format live under Time & place. Rows are 64 px tall (about 7.4 mm on the real panel) so a finger can hit them; the left list rows are 62 px. The list has 9 categories, ordered like a phone: Wi-Fi, Display, Time & place, Units, Home, Stocks, Pages, Assets, About, and shows 6, so it scrolls with a swipe and a thin indicator on its edge. The top bar shows a back arrow and the title on the left, the time in the middle and brightness on the right (no gear, since you are already in Settings).</p>
+<p class="cap">Units. Two rows, temperature and wind, each with Auto as the first choice (Auto follows the location's country). Timezone and time format live under Time & place. Rows are 64 px tall (about 7.4 mm on the real panel) so a finger can hit them; the left list rows are 62 px. The list has 10 categories, ordered like a phone: Wi-Fi, Display, Time & place, Units, Home, Stocks, Flights, Pages, Assets, About, and shows 6, so it scrolls with a swipe and a thin indicator on its edge. The top bar shows a back arrow and the title on the left, the time in the middle and brightness on the right (no gear, since you are already in Settings).</p>
 <div id="sU"></div>
 <p class="cap">Units with one manual choice. Each row has Auto as its first choice; here temperature is set to °F by hand while wind stays on Auto. The grey line always says what is in effect. Changing the location (or Wi-Fi moving it) updates every unit left on Auto.</p>
 <div id="sU2"></div>
@@ -677,6 +677,10 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 <div id="sS2"></div>
 <p class="cap">Stocks, Finnhub chosen but no key. The note under the data source turns amber and says Yahoo is being used until the key is added on the web page or PC app. Keys are never typed on the device.</p>
 <div id="sS3"></div>
+<p class="cap">Flights, defaults. A new category after Stocks, with two rows only. Units is a two-choice switch: Aviation (feet, knots, nautical miles, which is what the page shows by default) or Metric (metres, kilometres per hour, kilometres, climb rate in metres per second). Radius is a three-choice switch for how far from home planes are listed: 25, 50 or 100 nm. The grey line under each row says what the choice means. The home point is the weather location (Time &amp; place), so there is no row for it here. The sample page in each unit is in flights.html (screens 7 and 8).</p>
+<div id="sF1"></div>
+<p class="cap">Flights, Metric and the largest radius. The radius labels change with the units (50, 100 or 200 km) and the note gives the same distance in nautical miles. The choice is the step, not the number: switching units keeps the same step (here the third), so the circle grows from 100 nm to 200 km, about 108 nm. Only these three steps are offered: a bigger circle lists more planes, every new plane costs the device two lookups, and the reply grows with the area.</p>
+<div id="sF2"></div>
 <p class="cap">Assets, overview. A short menu of asset types found on the SD card, each with a one-line summary and a chevron: Fonts, Themes, Weather icons, Pages. A problem shows in the summary in amber (here one font is not used). Reload sits at the top right and re-reads the card without a reboot. The free space is a quiet line below. It is a status view, not a picker: add-ons apply automatically.</p>
 <div id="sP"></div>
 <p class="cap">Assets, Fonts. Tapping a type opens its details: one row per item with its name, version and size, and its state. In use has a green check; Not used is greyed with the plain reason. The back arrow returns to the overview and Reload stays at the top right.</p>
@@ -740,6 +744,7 @@ var IC={
  power:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
  ping:'<path d="M3 12h4l2-6 4 12 2-6h6"/>',
  speed:'<path d="M4 17a8 8 0 1 1 16 0M12 17l4-5"/>',
+ plane:'<path d="M12 2.5l1.6 6.5 7.9 4v2l-7.9-2.2-.5 5.2 2.4 1.8v1.4L12 20.4l-3.5 1.1v-1.4l2.4-1.8-.5-5.2L2.5 15v-2l7.9-4z"/>',
  vram:'<rect x="2.5" y="6" width="19" height="11" rx="2"/><path d="M6 9.5v4M10 9.5v4M14 9.5v4M18 9.5v4M5 20h14"/>'
 
 };
@@ -820,7 +825,7 @@ var b=document.createElement('button');b.id='rs';b.textContent='Real size: off';
 <script>
 /* settings screens */
 /* order like a phone: connection first, then display, clock and units, then the pages, then the device facts */
-var SCAT=[['wifi','Wi-Fi'],['sunuv','Display'],['pin','Time & place'],['temp','Units'],['home','Home'],['trend','Stocks'],['pages','Pages'],['sd','Assets'],['info','About']];
+var SCAT=[['wifi','Wi-Fi'],['sunuv','Display'],['pin','Time & place'],['temp','Units'],['home','Home'],['trend','Stocks'],['plane','Flights'],['pages','Pages'],['sd','Assets'],['info','About']];
 function sframe(id,active,scroll,right){
  if(scroll==null){var ai=SCAT.findIndex(function(c){return c[1]===active});scroll=ai>5?(ai-5)*62:0}
  document.getElementById(id).innerHTML='<div class="wrap"><div class="scr night">'+
@@ -885,6 +890,16 @@ function stk(src,ext,ref,note,status,warn){
 sframe('sS1','Stocks',0,stk(0,1,0,'US and Canadian stocks. Pre-market and after-hours for US only. No key needed.','No key needed'));
 sframe('sS2','Stocks',0,stk(1,-1,0,'US stocks only. Regular hours only. 60 calls a minute.','Key set'));
 sframe('sS3','Stocks',0,stk(1,1,0,'No Finnhub key on this device. Using Yahoo instead. Add the key on the web page or PC app.','No key, using Yahoo',1));
+/* Flights: two limited choices. Radius is three steps; the labels follow the chosen units. */
+function flS(u,r){
+ var nm=['25 nm','50 nm','100 nm'],km=['50 km','100 km','200 km'],ar=['about 46 km','about 93 km','about 185 km'],ak=['about 27 nm','about 54 nm','about 108 nm'];
+ return '<div class="stt">Flights</div>'+
+  srow('Units',seg(['Aviation','Metric'],u))+
+  '<div class="snote">'+(u?'Metres, kilometres per hour and kilometres.':'Feet, knots and nautical miles, as pilots use them.')+'</div>'+
+  srow('Radius',seg(u?km:nm,r))+
+  '<div class="snote">Planes within '+(u?km:nm)[r]+' of home ('+(u?ak:ar)[r]+').</div>'}
+sframe('sF1','Flights',null,flS(0,1));
+sframe('sF2','Flights',null,flS(1,2));
 sframe('sP','Assets',0,atr('Assets',0,0)+ACAT);
 sframe('sP2','Assets',0,atr('Fonts',1,0)+arow('font','Rounded font','1.0.2 \u00B7 0.3 MB','ok')+arow('font','Mono font','1.0.0 \u00B7 0.2 MB','file missing'));
 sframe('sP3','Assets',0,atr('Assets',0,1)+ACAT);

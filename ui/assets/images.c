@@ -775,6 +775,24 @@ const lv_image_dsc_t icon_pc_24 = {
     .data = icon_pc_24_map,
 };
 
+alignas(4) static const uint8_t icon_plane_20_map[] = {
+#embed "icon_plane_20.bin"
+};
+const lv_image_dsc_t icon_plane_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_plane_20_map,
+};
+
+alignas(4) static const uint8_t icon_plane_24_map[] = {
+#embed "icon_plane_24.bin"
+};
+const lv_image_dsc_t icon_plane_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_plane_24_map,
+};
+
 alignas(4) static const uint8_t icon_pc_64_map[] = {
 #embed "icon_pc_64.bin"
 };
@@ -782,6 +800,15 @@ const lv_image_dsc_t icon_pc_64 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 64, .h = 64, .stride = 64},
     .data_size = 4096,
     .data = icon_pc_64_map,
+};
+
+alignas(4) static const uint8_t icon_plane_48_map[] = {
+#embed "icon_plane_48.bin"
+};
+const lv_image_dsc_t icon_plane_48 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 48, .h = 48, .stride = 48},
+    .data_size = 2304,
+    .data = icon_plane_48_map,
 };
 
 alignas(4) static const uint8_t glyph_clear_day_0_map[] = {

@@ -1,0 +1,138 @@
+#include "flights/adsblol.h"
+
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "base/json.h"
+
+size_t adsblol_url(char *buf, size_t cap, double lat, double lon, int radius_nm)
+{
+    int n = snprintf(buf, cap, "https://api.adsb.lol/v2/point/%.4f/%.4f/%d", lat, lon, radius_nm);
+    return n > 0 && (size_t)n < cap ? (size_t)n : 0;
+}
+
+const char *const *adsblol_headers(void)
+{
+    static const char *const headers[] = {"User-Agent: SmartDashboard/0.1", "Accept: application/json", nullptr};
+    return headers;
+}
+
+static bool num(json_t obj, const char *key, double *out)
+{
+    return json_num(json_get(obj, key), out);
+}
+
+static void upper(char *s)
+{
+    for (; *s; s++) {
+        *s = (char)toupper((unsigned char)*s);
+    }
+}
+
+static void trim_end(char *s)
+{
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t')) {
+        s[--n] = '\0';
+    }
+}
+
+/* One aircraft; false when it is left out (on the ground, no position, no altitude). */
+static bool read_plane(json_t a, adsb_plane_t *p)
+{
+    memset(p, 0, sizeof *p);
+    char tmp[16];
+    double v;
+
+    /* Barometric altitude is a number in feet, or the word "ground". */
+    json_t alt = json_get(a, "alt_baro");
+    if (json_num(alt, &v)) {
+        p->f.alt_ft = (int32_t)lround(v);
+    } else if (json_str(alt, tmp, sizeof tmp) && strcmp(tmp, "ground") == 0) {
+        return false;
+    } else if (num(a, "alt_geom", &v)) {
+        p->f.alt_ft = (int32_t)lround(v);
+    } else {
+        return false;
+    }
+
+    /* The point query adds its distance and bearing from the query point. */
+    double dst, dir;
+    if (!num(a, "dst", &dst) || !num(a, "dir", &dir)) {
+        return false;
+    }
+    p->f.dist_dnm = (int16_t)lround(dst * 10.0);
+    p->f.bearing = (int16_t)(((long)lround(dir) % 360 + 360) % 360);
+
+    if (json_str(json_get(a, "hex"), p->hex, sizeof p->hex)) {
+        upper(p->hex);
+    }
+    (void)json_str(json_get(a, "t"), p->type_code, sizeof p->type_code);
+    (void)json_str(json_get(a, "r"), p->f.reg, sizeof p->f.reg);
+    if (json_str(json_get(a, "flight"), p->f.callsign, sizeof p->f.callsign)) {
+        trim_end(p->f.callsign);
+    }
+    if (p->f.callsign[0] == '\0') {   /* shown as something rather than nothing */
+        snprintf(p->f.callsign, sizeof p->f.callsign, "%s", p->f.reg[0] ? p->f.reg : p->hex);
+    }
+    upper(p->f.callsign);
+
+    p->f.speed_kt = num(a, "gs", &v) ? (int16_t)lround(v) : 0;
+    p->f.heading = -1;
+    static const char *const HEADINGS[] = {"track", "true_heading", "mag_heading"};
+    for (size_t i = 0; i < sizeof HEADINGS / sizeof HEADINGS[0]; i++) {
+        if (num(a, HEADINGS[i], &v)) {
+            p->f.heading = (int16_t)(((long)lround(v) % 360 + 360) % 360);
+            break;
+        }
+    }
+    if (num(a, "baro_rate", &v) || num(a, "geom_rate", &v)) {
+        p->f.vrate_fpm = (int16_t)lround(v);
+    }
+    return true;
+}
+
+adsb_status_t adsblol_parse(const char *text, size_t len, adsb_plane_t *out, size_t max, size_t *count)
+{
+    *count = 0;
+    while (len > 0 && isspace((unsigned char)text[len - 1])) {
+        len--;
+    }
+    if (len == 0 || text[len - 1] != '}') {   /* a reply cut off by a full buffer ends mid-way */
+        return ADSB_BAD_JSON;
+    }
+    json_t root = json_parse(text, len);
+    if (!json_present(root) || root.p[0] != '{') {
+        return ADSB_BAD_JSON;
+    }
+    json_t ac = json_get(root, "ac");
+    if (!json_present(ac)) {
+        return ADSB_API_ERROR;
+    }
+    size_t n = json_len(ac);
+    for (size_t i = 0; i < n; i++) {
+        adsb_plane_t p;
+        if (!read_plane(json_at(ac, i), &p)) {
+            continue;
+        }
+        /* keep the nearest `max`, in order: insert, then drop the farthest */
+        size_t at = *count;
+        while (at > 0 && out[at - 1].f.dist_dnm > p.f.dist_dnm) {
+            at--;
+        }
+        if (at >= max) {
+            continue;
+        }
+        size_t last = *count < max ? *count : max - 1;
+        for (size_t k = last; k > at; k--) {
+            out[k] = out[k - 1];
+        }
+        out[at] = p;
+        if (*count < max) {
+            (*count)++;
+        }
+    }
+    return ADSB_OK;
+}

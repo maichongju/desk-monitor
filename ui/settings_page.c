@@ -1,11 +1,13 @@
 #include "settings_page.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "city_screen.h"
 #include "clockfmt.h"
+#include "flights/flights.h"
 #include "place/place.h"
 #include "theme.h"
 #include "version.h"
@@ -40,6 +42,7 @@ typedef enum : uint8_t {
     CAT_UNITS,
     CAT_HOME,
     CAT_STOCKS,
+    CAT_FLIGHTS,
     CAT_PAGES,
     CAT_ASSETS,
     CAT_PC,
@@ -57,6 +60,7 @@ static const struct {
     [CAT_UNITS]   = {ICON_TEMP, "Units"},
     [CAT_HOME]    = {ICON_HOME, "Home"},
     [CAT_STOCKS]  = {ICON_TREND, "Stocks"},
+    [CAT_FLIGHTS] = {ICON_PLANE, "Flights"},
     [CAT_PAGES]   = {ICON_PAGES, "Pages"},
     [CAT_ASSETS]  = {ICON_SD, "Assets"},
     [CAT_PC]      = {ICON_PC, "PC"},
@@ -841,6 +845,35 @@ static void page_stocks(lv_obj_t *pane)
     seg_row(pane, "Refresh", "st.refresh", names, values, 3, true);
 }
 
+/* Flights: how the numbers are written and how far from home planes are listed (docs/mockups/settings.html). The
+ * radius is a step, so changing the units keeps the step and only the labels and the circle's size follow. */
+static void page_flights(lv_obj_t *pane)
+{
+    static const char *const unit_names[] = {"Aviation", "Metric"};
+    static const int32_t unit_values[] = {FLIGHT_UNITS_AVIATION, FLIGHT_UNITS_METRIC};
+    static const char *const nm_names[] = {"25 nm", "50 nm", "100 nm"};
+    static const char *const km_names[] = {"50 km", "100 km", "200 km"};
+    static const int32_t radius_values[] = {0, 1, 2};
+
+    int units = sp.settings->v.fl_units, step = sp.settings->v.fl_radius;
+    int nm = flights_radius_nm(step, units);
+    char radius[16], other[16], line[96];
+
+    title(pane, "Flights");
+    seg_row(pane, "Units", "fl.units", unit_names, unit_values, 2, false);
+    note(pane, units == FLIGHT_UNITS_METRIC ? "Metres, kilometres per hour and kilometres."
+                                            : "Feet, knots and nautical miles, as pilots use them.");
+    seg_row(pane, "Radius", "fl.radius", units == FLIGHT_UNITS_METRIC ? km_names : nm_names, radius_values, 3, false);
+    flights_fmt_radius(radius, sizeof radius, nm, units);
+    if (units == FLIGHT_UNITS_METRIC) {
+        snprintf(other, sizeof other, "%d nm", nm);                            /* 100 km is about 54 nm */
+    } else {
+        snprintf(other, sizeof other, "%ld km", lround(nm * 1.852));           /* 50 nm is about 93 km */
+    }
+    snprintf(line, sizeof line, "Planes within %s of home (about %s).", radius, other);
+    note(pane, line);
+}
+
 /* The System page's two choices; the same ones the page's edit mode will offer (docs/mockups/system.html). */
 static void page_pages(lv_obj_t *pane)
 {
@@ -892,6 +925,7 @@ static void build_pane(void)
     case CAT_UNITS:   page_units(sp.pane); break;
     case CAT_HOME:    page_home(sp.pane); break;
     case CAT_STOCKS:  page_stocks(sp.pane); break;
+    case CAT_FLIGHTS: page_flights(sp.pane); break;
     case CAT_PAGES:   page_pages(sp.pane); break;
     case CAT_PC:
         if (pair_page_ready()) {

@@ -52,6 +52,7 @@ typedef enum : uint8_t {
     ICON_SPEED,
     ICON_NET,
     ICON_PC,
+    ICON_PLANE,
     ICON_COUNT
 } icon_t;
 
@@ -149,7 +150,10 @@ extern const lv_image_dsc_t icon_net_20;
 extern const lv_image_dsc_t icon_net_24;
 extern const lv_image_dsc_t icon_pc_20;
 extern const lv_image_dsc_t icon_pc_24;
+extern const lv_image_dsc_t icon_plane_20;
+extern const lv_image_dsc_t icon_plane_24;
 extern const lv_image_dsc_t icon_pc_64;
+extern const lv_image_dsc_t icon_plane_48;
 extern const lv_image_dsc_t glyph_clear_day_0;
 extern const lv_image_dsc_t glyph_clear_day_1;
 extern const lv_image_dsc_t glyph_clear_day_hour;

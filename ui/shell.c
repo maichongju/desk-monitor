@@ -38,7 +38,11 @@ static struct {
     lv_obj_t   *tiles[SHELL_PAGE_COUNT];
     lv_obj_t   *dots[SHELL_PAGE_COUNT];
     lv_obj_t   *bar, *dots_box;
-    lv_obj_t   *back_btn, *title, *clock;
+    lv_obj_t   *back_btn, *title, *clock, *note;
+    char        note_text[40];          /* shell_bar_note(): shown while note_page is on screen */
+    int         note_page;
+    bool        note_warn;
+    bool        bar_busy;               /* Settings, a sub-page or an edit mode has the left of the bar */
     lv_obj_t   *shade, *shade_body, *slider, *pct, *gear_dot;
     lv_obj_t   *scrim;              /* full-screen dimmer and tap catcher under the shade, up while it is out */
     int         shown;              /* how many pixels of the shade are on screen, 0 to SHADE_H */
@@ -223,6 +227,30 @@ static void on_setting(const char *key, void *user)
 
 /* ---- pages ---- */
 
+static void update_note(void)
+{
+    if (ui.note == nullptr) {
+        return;
+    }
+    bool show = ui.note_text[0] != '\0' && ui.page == ui.note_page && !ui.bar_busy;
+    lv_obj_set_hidden(ui.note, !show);
+    if (show) {
+        lv_label_set_text(ui.note, ui.note_text);
+        lv_obj_set_style_text_color(ui.note, ui.note_warn ? COL_WARN : lv_color_hex(0x8E96B0), 0);
+    }
+}
+
+void shell_bar_note(int page, const char *text, bool warn)
+{
+    if (page == ui.note_page && warn == ui.note_warn && strcmp(text, ui.note_text) == 0) {
+        return;
+    }
+    ui.note_page = page;
+    ui.note_warn = warn;
+    snprintf(ui.note_text, sizeof ui.note_text, "%s", text);
+    update_note();
+}
+
 static void update_dots(void)
 {
     int x = 0;
@@ -233,6 +261,7 @@ static void update_dots(void)
         lv_obj_set_style_bg_color(ui.dots[i], i == ui.page ? COL_TEXT : COL_FAINT, 0);
         x += w + DOT_GAP;
     }
+    update_note();
 }
 
 static void tile_changed(lv_event_t *e)
@@ -263,6 +292,8 @@ static void (*sub_back)(void);   /* the back arrow's action while a page's sub-p
 
 static void set_bar_mode(bool in_settings)
 {
+    ui.bar_busy = in_settings;
+    update_note();
     if (in_settings) {
         lv_obj_set_hidden(ui.dots_box, true);
         lv_obj_set_hidden(ui.back_btn, false);
@@ -316,6 +347,8 @@ void shell_bar_subpage(const char *title, shell_back_fn_t back)
 
 lv_obj_t *shell_bar_takeover(bool on)
 {
+    ui.bar_busy = on;
+    update_note();
     lv_obj_set_hidden(ui.dots_box, on);
     lv_obj_set_scrollable(ui.tv, !on);
     return ui.bar;
@@ -350,6 +383,11 @@ static void build_bar(lv_obj_t *parent)
         lv_obj_set_style_radius(ui.dots[i], 4, 0);
         lv_obj_set_style_bg_opa(ui.dots[i], LV_OPA_COVER, 0);
     }
+
+    /* A page's note, after the dots with the mockup's 26 px bar gap (hidden until a page sets one). */
+    ui.note = label(bar, FONT_LABEL, lv_color_hex(0x8E96B0), "");
+    lv_obj_align(ui.note, LV_ALIGN_LEFT_MID, LAYOUT_MARGIN + dots_w + 26, 0);
+    lv_obj_set_hidden(ui.note, true);
 
     /* Back arrow and title, shown instead of the dots while Settings is open. */
     ui.back_btn = icon_button(bar, back_clicked);

@@ -17,6 +17,7 @@ typedef enum : uint8_t {
     PAGE_SYSTEM,
     PAGE_STOCKS,
     PAGE_WEATHER,
+    PAGE_FLIGHTS,
     PAGE_COUNT
 } page_id_t;
 

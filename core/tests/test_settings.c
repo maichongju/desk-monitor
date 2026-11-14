@@ -38,6 +38,15 @@ int main(void)
     assert(s.v.auto_off == 1 && s.v.off_from == 0 && s.v.off_to == 360);
     assert(s.v.wx_bg == 1 && s.v.bed_on == 1 && s.v.bed_from == 23 * 60 && s.v.bed_to == 7 * 60);
 
+    /* Flights: aviation units and the middle radius step (50 nm) until the user chooses; only these choices are valid. */
+    assert(s.v.fl_units == 0 && s.v.fl_radius == 1);
+    settings_t fl;
+    settings_init(&fl, NULL);
+    assert(settings_set(&fl, "fl.units", 1, 0) == SET_OK && settings_set(&fl, "fl.radius", 2, 0) == SET_OK);
+    assert(settings_set(&fl, "fl.units", 2, 0) == SET_BAD_VALUE && settings_set(&fl, "fl.radius", 3, 0) == SET_BAD_VALUE);
+    assert(settings_set(&fl, "fl.radius", -1, 0) == SET_BAD_VALUE);
+    assert(fl.v.fl_units == 1 && fl.v.fl_radius == 2);
+
     /* Validation: bad values and unknown keys change nothing. */
     assert(settings_set(&s, "disp.bright", 101, 0) == SET_BAD_VALUE);
     assert(settings_set(&s, "disp.bright", 4, 0) == SET_BAD_VALUE);

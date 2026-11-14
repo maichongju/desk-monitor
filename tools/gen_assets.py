@@ -36,12 +36,14 @@ TNUM = ["tnum"]
 
 # name, pixel size, weight, characters. This table IS the font budget of docs/design.md.
 FONTS = [
-    ("font_light_112", 112, 200, [ord(c) for c in "-.0123456789"] + [0xB0]),
+    # Hero numbers, and the Flights callsign (so it also has the capital letters).
+    ("font_light_112", 112, 200, [ord(c) for c in "-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [0xB0]),
     # The Home clock: digits and the colon only (docs/design.md, Home).
     ("font_light_206", 206, 200, [ord(c) for c in "-0123456789:"]),
     # The middle row of the time picker drums: digits only.
     ("font_light_56", 56, 300, [ord(c) for c in "0123456789"]),
-    ("font_light_30", 30, 300, [ord(c) for c in " %-.0123456789CF"] + [0xB0]),
+    # Medium values. Flights adds the capital letters (callsigns, airport codes) and the comma (altitude).
+    ("font_light_30", 30, 300, [ord(c) for c in " %,-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [0xB0]),
     # The Home date line and the AM or PM beside the clock: letters and digits only.
     ("font_regular_30", 30, 400, [ord(c) for c in " 0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"]),
     ("font_regular_24", 24, 400, ASCII),
@@ -396,12 +398,14 @@ ICONS = {
     "speed": [("stroke", "M4 17a8 8 0 1 1 16 0M12 17l4-5")],
     "net": [("stroke", "M7 17V7M4 10l3-3 3 3M17 7v10M14 14l3 3 3-3")],
     "pc": [("stroke", "M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"), ("stroke", "M9 20h6M12 16v4")],
+    # The Flights page (docs/mockups/flights.html): a plane seen from above, nose up, rotated to its heading.
+    "plane": [("fill", "M12 1.5l1.8 7.2 8.2 4.3v2.2l-8.2-2.3-.6 5.6 2.6 1.9v1.6L12 20.7l-3.8 1.3v-1.6l2.6-1.9-.6-5.6L2 15.2V13l8.2-4.3z")],
 }
 
 ICON_SIZES = (20, 24)
 
 # Icons drawn at one large size only: name -> pixels. The page empty states use these (icon_<name>_<px>).
-BIG_ICONS = {"pc": 64}
+BIG_ICONS = {"pc": 64, "plane": 48}
 
 
 def draw_icon(parts, px):

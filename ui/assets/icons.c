@@ -45,6 +45,7 @@ const lv_image_dsc_t *const icons_20[ICON_COUNT] = {
     [ICON_SPEED] = &icon_speed_20,
     [ICON_NET] = &icon_net_20,
     [ICON_PC] = &icon_pc_20,
+    [ICON_PLANE] = &icon_plane_20,
 };
 
 const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
@@ -91,4 +92,5 @@ const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
     [ICON_SPEED] = &icon_speed_24,
     [ICON_NET] = &icon_net_24,
     [ICON_PC] = &icon_pc_24,
+    [ICON_PLANE] = &icon_plane_24,
 };
