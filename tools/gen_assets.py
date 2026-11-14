@@ -42,10 +42,8 @@ FONTS = [
     ("font_light_206", 206, 200, [ord(c) for c in "-0123456789:"]),
     # The middle row of the time picker drums: digits only.
     ("font_light_56", 56, 300, [ord(c) for c in "0123456789"]),
-    # Medium values. Flights adds the capital letters (callsigns, airport codes) and the comma (altitude).
-    ("font_light_30", 30, 300, [ord(c) for c in " %,-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [0xB0]),
-    # The Home date line and the AM or PM beside the clock: letters and digits only.
-    ("font_regular_30", 30, 400, [ord(c) for c in " 0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"]),
+    # 30 px, one weight for the Home date line, AM or PM, and the medium values (prices, percentages, callsigns).
+    ("font_regular_30", 30, 400, ASCII),
     ("font_regular_24", 24, 400, ASCII),
     ("font_regular_20", 20, 400, ASCII),
 ]

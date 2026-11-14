@@ -1,23 +1,24 @@
 # smart-dashboard
 
-A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 screen. It shows PC telemetry (CPU, GPU, RAM, network), time and weather, with themes and layouts loaded from a microSD card.
+A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 screen. It shows the time, weather, a stock watchlist, aircraft overhead and PC telemetry (CPU, GPU, RAM, network), with themes and layouts loaded from a microSD card.
 
-**Status:** Home, Weather, Stocks and System pages and most of Settings run in the PC simulator (core logic has host unit tests). The board is not in hand, so nothing has been built or tested on it yet.
+**Status:** the Home, System, Stocks, Weather and Flights pages and Settings run in the PC simulator, with host unit tests for the core logic. The board is not in hand, so nothing has been built or tested on it yet.
 
 ## Parts
 
 | Folder | Purpose | State |
 | --- | --- | --- |
-| `core/` | Portable logic in plain C: PC telemetry state, records and freshness, settings, formatting. No LVGL; talks to the platform only through `platform/hal.h` | started: tests pass |
+| `core/` | Portable logic in C23: settings, records and freshness, providers and fetch jobs (weather, stocks, flights, place), PC link and pairing, formatting. No LVGL; talks to the platform only through `platform/hal.h` | working: tests pass |
 | `platform/` | Platform interfaces (`hal.h`) and the simulator implementation (`sim/`); the ESP-IDF implementation comes with the firmware | started |
-| `ui/` | LVGL UI: shell with top bar, swipe pages, pull-down shade (brightness, Settings) and Settings entry (pages are placeholders) | started |
+| `ui/` | LVGL UI: shell with top bar, swipe pages, pull-down shade, the five pages and Settings; generated fonts, icons and glyphs in `ui/assets/` | working in the simulator |
 | `firmware/` | ESP-IDF project: board glue, display, network, storage, settings | empty |
-| `simulator/` | PC simulator (SDL) that runs `core/` and `ui/` | working: fake telemetry demo, see [simulator/README.md](simulator/README.md) |
-| `pc-agent/` | PC agent in Go (Windows first, Linux and macOS compile) that sends telemetry | console version works |
+| `simulator/` | PC simulator (SDL) that runs `core/` and `ui/`, with live weather, stocks and flights | working, see [simulator/README.md](simulator/README.md) |
+| `pc-agent/` | PC agent in Go (Windows first, Linux and macOS compile) that sends telemetry and, once paired, edits settings | console version works, see [pc-agent/README.md](pc-agent/README.md) |
+| `web/` | The web page the device serves: edits the stock watchlist | working in the simulator |
 | `ui-design/` | EEZ Studio project and export notes | empty |
 | `sdcard/` | Asset pack; its contents are copied to the SD card root | empty |
-| `protocol/` | PC link protocol: spec, JSON schema and sample messages for the firmware and agent tests | spec written; not implemented (the simulator uses mock telemetry) |
-| `docs/` | Versions, hardware notes, test results, recovery steps | started |
+| `protocol/` | PC link protocol: spec, JSON schema and sample messages for the firmware and agent tests | working: the simulator and the agent speak it over a WebSocket |
+| `docs/` | Design, architecture, versions, hardware notes and the HTML mockups | started |
 
 ## Version
 

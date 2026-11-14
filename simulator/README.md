@@ -11,7 +11,7 @@ pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake \
                    mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-curl
 ```
 
-Any other platform with a C11 compiler, CMake >= 3.20, Ninja and SDL2 development files should also work, but only the setup above has been tried.
+Any other platform with a C23-capable compiler, CMake >= 3.20, Ninja and SDL2 development files should also work, but only the setup above has been tried.
 
 ## Build and run (from an MSYS2 UCRT64 shell, in the repository root)
 
@@ -38,7 +38,7 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. Drag down from the top bar to pull out the shade (brightness slider and the gear for Settings) (one real row, Time format, which cycles Auto, 24 h and 12 h). Brightness and time format are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather is the first real page: it fetches live Open-Meteo data for Toronto over HTTPS (libcurl, using the Windows certificate store) every 20 minutes. Long-press the lower left zone to edit its blocks with the slot picker. The other pages are stubs: each shows its icon, its name and the state of its data record. The controls window is described below. Only Home (clock) and System (fake telemetry) have a provider, so Stocks stays on Loading.
+Swipe left and right (drag with the mouse) to change page. Drag down from the top bar to pull out the shade (brightness slider and the gear for Settings). Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb). Long-press the lower left zone of Weather to edit its blocks with the slot picker, or a Stocks row to edit the watchlist. The web page is served at `http://localhost:8080`. The controls window is described below.
 
 ### Controls window
 
@@ -55,7 +55,7 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 
 | Option | Meaning |
 | --- | --- |
-| `--page 0..3` | Start on that page (Home, System, Stocks, Weather) |
+| `--page 0..4` | Start on that page (Home, System, Stocks, Weather, Flights) |
 | `--shade` | Start with the pull-down shade open (`--popup` still works) |
 | `--settings` | Start in Settings |
 | `--settings-wifi-join ssid` | Open the Wi-Fi password screen for a listed network (screenshots) |
@@ -80,6 +80,17 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 | `--offline-after ms` | Go offline `ms` after start (with a short `--weather-max-age` this shows the stale state) |
 | `--weather-max-age ms` | Override how old weather may get before it counts as stale (default 30 minutes) |
 | `--weather-edit row col` | Start the Weather page in edit mode with that slot selected (row 0..2, column 0..3) |
+| `--stocks-mock 0..4` | Canned Stocks data for each market state (open, pre-market, after hours, overnight, closed); turns the live fetch off |
+| `--stock-select n` | Select that stock in the list |
+| `--flights-mock 0..3` | Canned Flights data; turns the live fetch off |
+| `--flight-select callsign` | Open that plane's card |
+| `--settings-cat n` | Open Settings on that category |
+| `--settings-picker n` | Open that time picker in Settings |
+| `--manual-time 2026-11-04T14:07` | Start with the manual clock set to that time |
+| `--settings-set-time` | Open the Set time screen (needs `--manual-time` or Clock set to Manual) |
+| `--web-port n` | Port of the web server (default 8080, 0 turns it off) |
+| `--pc-link mock\|ws` | The PC link: the built-in mock agent (default) or the real agent over the WebSocket at `ws://localhost:8080/ws` |
+| `--pair-open` | Start with the pairing window open (the code is written to the log) |
 
 ## Known limits
 
@@ -90,6 +101,6 @@ The simulator does not prove anything about the real device:
 - It renders 32-bit colour, not the panel's RGB888 pipeline.
 - It does not reproduce the panel's 90-degree rotation (the panel is 452x1280 native, shown as 1280x452); it simply opens a 1280x452 window.
 - Mouse input is a stand-in for the touch controller: no multi-touch, no touch latency or noise.
-- The "missing value" marker is an em dash only if the font has the glyph. LVGL's built-in Montserrat fonts do not, so `--` is shown. A real em dash needs a custom font.
+- The built-in fonts are Latin and ASCII only, so the missing-value marker is `--`, not an em dash.
 - The PC link is real code on a mock transport: `mock_agent.c` sits behind `hal_pclink_t` and sends the protocol's JSON (hello, then `sys` at the interval the device asks for), which `core/system/pclink.c` parses as it will on the board. The PC section of the controls window picks what the mock does while running (Live by default): No GPU, Minimal, Bad values, Slow, Silent, or Absent, which is the PC switched off. Leaving Absent makes the agent connect again with a new handshake. The WebSocket itself is not exercised.
 - The scheduler runs from the main loop (the simulator has no task support in its HAL), so the board's separate `net` task is not exercised.

@@ -20,12 +20,12 @@
 #define COL_FAINT   lv_color_hex(0x4A526C)
 #define COL_LINE    lv_color_hex(0x2A3040)   /* the mockup's 12 percent white line, on the dark background */
 
-/* The font budget of docs/design.md, and the only sizes any page may use: 206 (clock), 112 and 30 light, 30, 24 and 20
+/* The font budget of docs/design.md, and the only sizes any page may use: 206 (clock), 112 and 56 light, 30, 24 and 20
  * regular. A new size is a decision for design.md first, not a line in a page. */
 #define FONT_CLOCK  (&font_light_206)   /* the Home clock: digits and the colon */
 #define FONT_HERO   (&font_light_112)
-#define FONT_DATE   (&font_regular_30)  /* the Home date line and AM or PM: letters and digits */
-#define FONT_VALUE  (&font_light_30)
+#define FONT_DATE   (&font_regular_30)  /* the Home date line and AM or PM */
+#define FONT_VALUE  (&font_regular_30)  /* the same 30 px font as FONT_DATE: one weight, so one file */
 #define FONT_DRUM   (&font_light_56)    /* the selected row of a time picker drum: digits only */
 #define FONT_TEXT   (&font_regular_24)
 #define FONT_LABEL  (&font_regular_20)
