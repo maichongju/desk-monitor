@@ -13,6 +13,8 @@
 #define KEY_SERIAL "pr.serial"
 #define KEY_REGION "pr.region"
 #define KEY_EXPIRY "pr.exp"
+#define KEY_NAME   "pr.name"
+#define KEY_ADDED  "pr.at"
 
 constexpr size_t CHUNK = HAL_KV_STR_MAX - 1;
 constexpr size_t MAX_CHUNKS = (PRINTER_TOKEN_MAX + CHUNK - 1) / CHUNK;
@@ -147,24 +149,24 @@ printer_creds_result_t printer_creds_make(printer_creds_t *out, const char *toke
     if (token == nullptr || !clean_token(token, c.token) || strlen(c.token) < PRINTER_TOKEN_MIN) {
         return PRINTER_CREDS_BAD_TOKEN;
     }
-    /* header.payload.signature: three parts of base64url characters, none empty */
-    const char *dot1 = strchr(c.token, '.');
-    const char *dot2 = dot1 != nullptr ? strchr(dot1 + 1, '.') : nullptr;
-    if (dot1 == nullptr || dot2 == nullptr || strchr(dot2 + 1, '.') != nullptr || dot1 == c.token || dot2 == dot1 + 1 ||
-        dot2[1] == '\0') {
-        return PRINTER_CREDS_BAD_TOKEN;
-    }
     for (const char *p = c.token; *p; p++) {
         if (*p != '.' && !is_b64url(*p)) {
             return PRINTER_CREDS_BAD_TOKEN;
         }
     }
-    bool has_user = false;
-    if (!read_claims(dot1 + 1, (size_t)(dot2 - dot1 - 1), c.user, &c.expires, &has_user)) {
-        return PRINTER_CREDS_BAD_TOKEN;
-    }
-    if (!has_user) {
-        return PRINTER_CREDS_NO_USER;
+    /* Two kinds of token. Bambu's current one is a single opaque string (about 150 characters) that says nothing about
+     * whose it is, so `user` stays empty and the printer link asks Bambu for the account number. An older kind is a JWT,
+     * header.payload.signature, whose middle part may carry the account number and the expiry. */
+    const char *dot1 = strchr(c.token, '.');
+    if (dot1 != nullptr) {
+        const char *dot2 = strchr(dot1 + 1, '.');
+        if (dot2 == nullptr || strchr(dot2 + 1, '.') != nullptr || dot1 == c.token || dot2 == dot1 + 1 || dot2[1] == '\0') {
+            return PRINTER_CREDS_BAD_TOKEN;
+        }
+        bool has_user = false;
+        if (!read_claims(dot1 + 1, (size_t)(dot2 - dot1 - 1), c.user, &c.expires, &has_user)) {
+            return PRINTER_CREDS_BAD_TOKEN;
+        }
     }
 
     size_t n = serial != nullptr ? strlen(serial) : 0;
@@ -175,20 +177,32 @@ printer_creds_result_t printer_creds_make(printer_creds_t *out, const char *toke
         serial++;
         n--;
     }
-    if (n != PRINTER_SERIAL_LEN) {
-        return PRINTER_CREDS_BAD_SERIAL;
-    }
-    for (size_t i = 0; i < n; i++) {
-        if (!isalnum((unsigned char)serial[i])) {
+    if (n != 0) {   /* empty is allowed: the printer is chosen later */
+        if (n != PRINTER_SERIAL_LEN) {
             return PRINTER_CREDS_BAD_SERIAL;
         }
-        c.serial[i] = (char)toupper((unsigned char)serial[i]);
+        for (size_t i = 0; i < n; i++) {
+            if (!isalnum((unsigned char)serial[i])) {
+                return PRINTER_CREDS_BAD_SERIAL;
+            }
+            c.serial[i] = (char)toupper((unsigned char)serial[i]);
+        }
+        c.serial[n] = '\0';
     }
-    c.serial[n] = '\0';
     c.region = (printer_region_t)region;
     c.set = true;
     *out = c;
     return PRINTER_CREDS_OK;
+}
+
+void printer_serial_mask(const char *serial, char out[PRINTER_SERIAL_MASK_MAX])
+{
+    size_t n = strlen(serial);
+    if (n < 9) {
+        out[0] = '\0';
+        return;
+    }
+    snprintf(out, PRINTER_SERIAL_MASK_MAX, "%.4s***%s", serial, serial + n - 4);
 }
 
 bool printer_creds_expired(const printer_creds_t *c, uint32_t wall_s)
@@ -218,7 +232,8 @@ void printer_creds_load(hal_kv_t *kv, printer_creds_t *out)
     }
     out->token[len] = '\0';
     if (!kv->get_str(kv->ctx, KEY_USER, out->user, sizeof out->user) ||
-        !kv->get_str(kv->ctx, KEY_SERIAL, out->serial, sizeof out->serial) || strlen(out->serial) != PRINTER_SERIAL_LEN ||
+        !kv->get_str(kv->ctx, KEY_SERIAL, out->serial, sizeof out->serial) ||
+        (out->serial[0] != '\0' && strlen(out->serial) != PRINTER_SERIAL_LEN) ||
         !kv->get_i32(kv->ctx, KEY_REGION, &region) || (region != PRINTER_REGION_GLOBAL && region != PRINTER_REGION_CN) ||
         len < PRINTER_TOKEN_MIN) {
         *out = (printer_creds_t){};   /* damaged: as if nothing were saved */
@@ -227,6 +242,11 @@ void printer_creds_load(hal_kv_t *kv, printer_creds_t *out)
     if (kv->get_i32(kv->ctx, KEY_EXPIRY, &expiry)) {
         out->expires = (uint32_t)expiry;
     }
+    int32_t added = 0;
+    if (kv->get_i32(kv->ctx, KEY_ADDED, &added)) {
+        out->added = (uint32_t)added;
+    }
+    (void)kv->get_str(kv->ctx, KEY_NAME, out->name, sizeof out->name);   /* optional */
     out->region = (printer_region_t)region;
     out->set = true;
 }
@@ -254,6 +274,8 @@ bool printer_creds_save(hal_kv_t *kv, const printer_creds_t *c)
     ok = kv->set_str(kv->ctx, KEY_SERIAL, c->serial) && ok;
     ok = kv->set_i32(kv->ctx, KEY_REGION, (int32_t)c->region) && ok;
     ok = kv->set_i32(kv->ctx, KEY_EXPIRY, (int32_t)c->expires) && ok;
+    ok = kv->set_i32(kv->ctx, KEY_ADDED, (int32_t)c->added) && ok;
+    ok = kv->set_str(kv->ctx, KEY_NAME, c->name) && ok;
     ok = kv->set_i32(kv->ctx, KEY_CHUNKS, (int32_t)chunks) && ok;   /* last: a save cut short leaves the old state */
     return kv->commit(kv->ctx) && ok;
 }
@@ -268,6 +290,8 @@ void printer_creds_forget(hal_kv_t *kv)
     (void)kv->set_str(kv->ctx, KEY_USER, "");
     (void)kv->set_str(kv->ctx, KEY_SERIAL, "");
     (void)kv->set_i32(kv->ctx, KEY_EXPIRY, 0);
+    (void)kv->set_i32(kv->ctx, KEY_ADDED, 0);
+    (void)kv->set_str(kv->ctx, KEY_NAME, "");
     (void)kv->set_i32(kv->ctx, KEY_CHUNKS, 0);
     (void)kv->commit(kv->ctx);
 }

@@ -79,12 +79,19 @@ static void test_make_refuses(void)
     assert(make(&c, bad, SERIAL, 0) == PRINTER_CREDS_BAD_TOKEN);
     /* a payload that is not JSON */
     assert(make(&c, "eyJhbGciOiJSUzI1NiJ9.bm90IGpzb24." SIG, SERIAL, 0) == PRINTER_CREDS_BAD_TOKEN);
-    /* a real-looking token that names nobody, or somebody with odd characters */
-    assert(make(&c, TOK_NO_USER, SERIAL, 0) == PRINTER_CREDS_NO_USER);
-    assert(make(&c, TOK_ODD_USER, SERIAL, 0) == PRINTER_CREDS_NO_USER);
+    /* a token that names nobody, or somebody with odd characters, is accepted: the printer link asks Bambu who it is */
+    printer_creds_t anon;
+    assert(make(&anon, TOK_NO_USER, SERIAL, 0) == PRINTER_CREDS_OK && anon.user[0] == '\0');
+    assert(make(&anon, TOK_ODD_USER, SERIAL, 0) == PRINTER_CREDS_OK && anon.user[0] == '\0');
+    /* Bambu's current token: one opaque string, no dots, no claims (made up, not a real one) */
+    static const char OPAQUE[] = "AQCx0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV";
+    assert(make(&anon, OPAQUE, SERIAL, 0) == PRINTER_CREDS_OK);
+    assert(anon.set && anon.user[0] == '\0' && anon.expires == 0 && strcmp(anon.token, OPAQUE) == 0);
+    assert(make(&anon, "AQCshort", SERIAL, 0) == PRINTER_CREDS_BAD_TOKEN);   /* cut off */
     /* the serial */
-    assert(make(&c, TOK_UID_STR, "", 0) == PRINTER_CREDS_BAD_SERIAL);
-    assert(make(&c, TOK_UID_STR, nullptr, 0) == PRINTER_CREDS_BAD_SERIAL);
+    printer_creds_t chosen_later;   /* no serial is fine: the printer link asks Bambu which printer the account has */
+    assert(make(&chosen_later, TOK_UID_STR, "", 0) == PRINTER_CREDS_OK && chosen_later.serial[0] == '\0');
+    assert(make(&chosen_later, TOK_UID_STR, nullptr, 0) == PRINTER_CREDS_OK && chosen_later.serial[0] == '\0');
     assert(make(&c, TOK_UID_STR, "22E8AA00000000", 0) == PRINTER_CREDS_BAD_SERIAL);      /* 14 */
     assert(make(&c, TOK_UID_STR, "22E8AA0000000012", 0) == PRINTER_CREDS_BAD_SERIAL);    /* 16 */
     assert(make(&c, TOK_UID_STR, "22E8AA00000000-", 0) == PRINTER_CREDS_BAD_SERIAL);
@@ -93,6 +100,17 @@ static void test_make_refuses(void)
     assert(make(&c, TOK_UID_STR, SERIAL, 2) == PRINTER_CREDS_BAD_REGION);
     assert(make(&c, TOK_UID_STR, SERIAL, -1) == PRINTER_CREDS_BAD_REGION);
     assert(c.set && strcmp(c.serial, "KEEP") == 0);   /* none of them touched the output */
+}
+
+static void test_mask(void)
+{
+    char m[PRINTER_SERIAL_MASK_MAX];
+    printer_serial_mask("22E8AA000000001", m);
+    assert(strcmp(m, "22E8***0001") == 0);
+    printer_serial_mask("", m);
+    assert(m[0] == '\0');
+    printer_serial_mask("SHORT", m);
+    assert(m[0] == '\0');   /* too short to hide anything */
 }
 
 static void test_expiry(void)
@@ -121,6 +139,21 @@ static void test_store(void)
     printer_creds_load(&kv.kv, &back);
     assert(back.set && strcmp(back.token, c.token) == 0 && strcmp(back.user, c.user) == 0);
     assert(strcmp(back.serial, SERIAL) == 0 && back.region == PRINTER_REGION_CN && back.expires == c.expires);
+
+    /* the name, the day it was set up, and no serial yet */
+    assert(make(&c, TOK_UID_STR, "", PRINTER_REGION_GLOBAL) == PRINTER_CREDS_OK);
+    c.added = 1'700'000'000u;
+    assert(printer_creds_save(&kv.kv, &c));
+    printer_creds_load(&kv.kv, &back);
+    assert(back.set && back.serial[0] == '\0' && back.name[0] == '\0' && back.added == 1'700'000'000u);
+    snprintf(c.serial, sizeof c.serial, "%s", SERIAL);
+    snprintf(c.name, sizeof c.name, "P2S");
+    assert(printer_creds_save(&kv.kv, &c));
+    printer_creds_load(&kv.kv, &back);
+    assert(strcmp(back.serial, SERIAL) == 0 && strcmp(back.name, "P2S") == 0 && back.added == 1'700'000'000u);
+    printer_creds_forget(&kv.kv);
+    printer_creds_load(&kv.kv, &back);
+    assert(!back.set);
 
     /* a token of the longest size crosses every chunk and comes back whole */
     char big[PRINTER_TOKEN_MAX + 1];
@@ -179,6 +212,7 @@ int main(void)
     test_make_good();
     test_make_cleans_what_a_copy_brings();
     test_make_refuses();
+    test_mask();
     test_expiry();
     test_store();
     test_damaged_store_reads_as_empty();

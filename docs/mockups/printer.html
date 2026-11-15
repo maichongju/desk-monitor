@@ -733,6 +733,21 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .se .pn .ur{font-size:20px;color:var(--cool);margin-top:6px}
 
 .se .pn .vf{font-size:24px;color:var(--dim)}
+.se .pn .pk{display:flex;align-items:center;gap:16px;height:84px;border-top:1px solid var(--line)}
+.se .pn .pk.first{border-top:0}
+.se .pn .pk .ic{width:24px;height:24px}
+.se .pn .pk .tx{flex:1;display:flex;flex-direction:column;gap:2px}
+.se .pn .pk .tx b{font-size:24px;font-weight:400}
+.se .pn .pk .tx span{font-size:20px;color:var(--dim)}
+.se .pn .pk .st{font-size:20px;color:var(--up);display:flex;align-items:center;gap:8px}
+.se .pn .pk .st i{width:10px;height:10px;border-radius:50%;background:var(--up);display:block}
+.se .pn .pk .st.off{color:var(--dim)}
+.se .pn .pk .st.off i{background:var(--faint)}
+.se .pn .pk .go{width:24px;height:24px;color:var(--dim)}
+.se .pn .rw.warn .ic{color:var(--warm)}
+.se .pn .rw.bad .ic{color:var(--hot)}
+.se .pn .rw.dim .ic{color:var(--dim)}
+.se .pn .rw.ok .ic{color:var(--up)}
 
 
 
@@ -976,10 +991,37 @@ var S2=opt('Settings, Printer: the setup window is open','A QR code for the setu
 
  sset('<div class="qr">'+qr()+'<div><div class="dg"><span>052</span><span>525</span></div><div class="vf" style="margin-top:6px">Valid for 9:58</div><div class="nt" style="margin-top:10px;width:560px">Scan the code with your phone, or open this address on a PC on the same Wi-Fi, then enter the code above.</div><div class="ur">http://192.168.1.20/printer-setup</div></div></div><div style="margin-top:8px"><span class="bt">Cancel</span></div>'));
 
-var S3=opt('Settings, Printer: set up','Only the last four characters of the serial are shown, and the date the sign-in runs out (read from the token). The token is never shown. Remove wipes it from the device.',
+var S3=opt('Settings, Printer: set up','The printer&rsquo;s name from the Bambu account, its serial with the middle hidden and the day it was set up. Bambu&rsquo;s token does not say when it runs out, so no expiry is shown; a refused sign-in is shown instead (below). The token is never shown. Remove wipes it from the device.',
 
- sset('<div class="rw">'+I('printer')+'<div class="tx"><b>Printer ending 0001</b><span>Sign-in valid until 2027-01-15</span></div><span class="bt r">Remove</span></div><div style="margin-top:6px"><span class="bt c">Set up again</span></div><div class="nt" style="margin-top:12px">Setting up again replaces this printer. The token is kept on the device and is never shown.</div>'));
+ sset('<div class="rw ok">'+I('printer')+'<div class="tx"><b>P2S</b><span>22E8***0001 - set up 2026-11-15</span></div><span class="bt r">Remove</span></div><div style="margin-top:6px"><span class="bt c">Set up again</span></div><div class="nt" style="margin-top:12px">Setting up again replaces this printer. The token is kept on the device and is never shown.</div>'));
 
+
+var S3a=opt('Settings, Printer: finding the printer','Right after the token is saved the device asks Bambu which printers are on the account. It takes a second or two. Nothing to tap.',
+
+ sset('<div class="rw dim">'+I('printer')+'<div class="tx"><b>Looking for your printer</b><span>Asking Bambu which printers are on your account</span></div></div>'));
+
+var S3b=opt('Settings, Printer: one printer, chosen for you','The common case. The account has one printer, so it is picked without asking and the page starts filling in. This is the same screen as &ldquo;set up&rdquo; above, shown once for a moment with a note.',
+
+ sset('<div class="rw ok">'+I('printer')+'<div class="tx"><b>P2S</b><span>22E8***0001 - the only printer on your account</span></div><span class="bt r">Remove</span></div><div class="nt" style="margin-top:12px">If you have more printers later, use Set up again to choose another.</div>'));
+
+var S3c=opt('Settings, Printer: choose your printer','Shown only when the account has more than one printer. One row per printer: the name from the Bambu app, the model, the serial with the middle hidden (first four characters, three stars, last four), and whether it is online. Tap a row to pick it; the screen goes back to the set-up state. Remove wipes the token. Three rows fit; more scroll.',
+
+ sset('<div class="pk first">'+I('printer')+'<div class="tx"><b>P2S</b><span>Bambu Lab P2S - 22E8***0001</span></div><div class="st"><i></i>Online</div><svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>'+
+  '<div class="pk">'+I('printer')+'<div class="tx"><b>Office X1C</b><span>Bambu Lab X1 Carbon - 00M0***4412</span></div><div class="st off"><i></i>Offline</div><svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>'+
+  '<div class="pk">'+I('printer')+'<div class="tx"><b>Garage A1 mini</b><span>Bambu Lab A1 mini - 0309***0907</span></div><div class="st off"><i></i>Offline</div><svg class="go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>'+
+  '<div style="margin-top:10px"><span class="bt r">Remove</span></div>'));
+
+var S3d=opt('Settings, Printer: no printer on the account','The token works, but the account has no printer. The fix is in the Bambu app, so the screen says what to do. Try again asks once more; Remove wipes the token.',
+
+ sset('<div class="rw warn">'+I('printer')+'<div class="tx"><b>No printer on this account</b><span>Add the printer in the Bambu Handy app, then try again</span></div><span class="bt c">Try again</span><span class="bt r">Remove</span></div>'));
+
+var S3e=opt('Settings, Printer: cannot reach Bambu','The network or Bambu is down. The device tries again by itself (after 30 seconds, then less often); Try again does it now. The token is kept.',
+
+ sset('<div class="rw warn">'+I('printer')+'<div class="tx"><b>Cannot reach Bambu</b><span>Trying again in a moment</span></div><span class="bt c">Try again</span><span class="bt r">Remove</span></div>'));
+
+var S3f=opt('Settings, Printer: sign in again','Bambu did not accept the saved sign-in: it ran out (about 90 days) or you signed out everywhere. The same words appear on the Printer page. Set up printer opens the setup window with a fresh code.',
+
+ sset('<div class="rw bad">'+I('printer')+'<div class="tx"><b>Sign in again</b><span>Bambu did not accept the saved sign-in</span></div><span class="bt c">Set up printer</span><span class="bt r">Remove</span></div>'));
 
 
 /* ---- the setup page on a phone ---- */
@@ -992,7 +1034,7 @@ function form(o){
 
  '<label>Bambu access token</label><div class="fld tok">'+(o.token||'')+'</div><p class="hint" style="margin-top:8px">&#9656; Where do I find the token?</p>'+
 
- '<label>Printer serial number</label><div class="fld">'+(o.serial||'')+'</div><p class="hint">15 letters and digits, on the printer’s label or under Settings, Device.</p>'+
+ '<p class="hint">Your printer is found automatically once this is saved. You do not need its serial number.</p>'+
 
  '<label>Bambu account region</label><div class="fld">Europe, Americas and the rest</div>'+
 
@@ -1000,20 +1042,21 @@ function form(o){
 
  '<p class="fine">This page runs on your home network without encryption, so use it only on a network you trust. The token is kept on the device and is never shown again.</p></div></div>'}
 
-var TOK='eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1aWQiOiIxMjM0NTY3ODkwIiwiZXhwIjoxODAwMDAwMDAwfQ.AAECAwQFBgcICQoLDA0ODxAREhMUFRYX&hellip;';
+var TOK='AQCx9f2Kd7LmQ0vRtYb3WcHs8NaPzE1uJg5XoTiB6Mn4VkDe_Aq7ZlSyUh2CrFw0OjIpG-LTb9&hellip;';
 
-var PH='<h3 class="sub-h">The setup web page, on a phone</h3><p class="cap" style="margin-top:6px">Opened from the QR code. Dark or light follows the phone. Left: ready to fill in. Middle: a wrong code, with the tries left. Right: done. The page only works while the window on the device is open; otherwise it says so and the form is off. It is a separate page; the watchlist page is unchanged.</p><div class="ph-row">'+
+var PH='<h3 class="sub-h">The setup web page, on a phone</h3><p class="cap" style="margin-top:6px">Opened from the QR code. Dark or light follows the phone. There is no serial number to type: the device finds the printer on the account. Left: ready to fill in. Middle: a wrong code, with the tries left. Right: done. The page only works while the window on the device is open; otherwise it says so and the form is off. It is a separate page; the watchlist page is unchanged.</p><div class="ph-row">'+
 
  '<div>'+form({state:'Enter the code shown on the device, then your Bambu details.',code:'052525',token:TOK,serial:'22E8AA000000001'})+'<p class="ph-cap">Ready</p></div>'+
 
  '<div>'+form({state:'Enter the code shown on the device, then your Bambu details.',code:'052526',token:TOK,serial:'22E8AA000000001',msg:'That is not the code on the device. 2 tries left.',kind:'bad'})+'<p class="ph-cap">Wrong code</p></div>'+
 
- '<div>'+form({state:'The printer is set up.',off:1,msg:'Done. The printer page on the device will start showing it. You can close this page.',kind:'ok'})+'<p class="ph-cap">Done</p></div></div>';
+ '<div>'+form({state:'The printer is set up.',off:1,msg:'Done. The device is now looking for your printer. You can close this page.',kind:'ok'})+'<p class="ph-cap">Done</p></div></div>';
 
 
 
 /* ---- questions ---- */
 var Q='<h3 class="sub-h">Notes</h3><div class="q-notes">'+
+ '<div><h3>Finding the printer</h3><p>The setup page takes only the code and the token. The device then asks Bambu for the printers on the account (the same list the Bambu app shows) and, if there is one, uses it. With several it shows the list screen. The serial number is never typed.</p></div>'+
  '<div><h3>Time left and done-at</h3><p>“1h 23m” and the clock time it will finish (“12:04”). The clock time needs the device’s clock to be set; if it is not, only the time left shows.</p></div>'+
  '<div><h3>Temperature labels</h3><p>A small icon and a word (Nozzle, Bed, Chamber). The word stays because the nozzle and bed icons are new.</p></div>'+
  '<div><h3>The spools</h3><p>Colour, slot, material and percent left. A nearly empty spool (7%) is amber. The spool in use has a teal outline and the words “In use”.</p></div>'+
@@ -1121,7 +1164,7 @@ function partPic(dim){return '<svg viewBox="0 0 230 230" width="230" height="230
  '<rect x="78" y="96" width="70" height="44" rx="4" fill="#e85d0c"/>'+
  '<rect x="92" y="62" width="40" height="34" rx="4" fill="#ff7a2a"/>'+
  '<circle cx="128" cy="118" r="8" fill="#a33f05"/></svg>'}
-document.getElementById('opts').innerHTML=DE+'<h2 class="pg-h" style="margin-top:46px">Other screens</h2>'+mkD1()+D2+D3+D4+S1+S2+S3+PH+Q;
+document.getElementById('opts').innerHTML=DE+'<h2 class="pg-h" style="margin-top:46px">Other screens</h2>'+mkD1()+D2+D3+D4+S1+S2+S3a+S3b+S3c+S3d+S3e+S3f+S3+PH+Q;
 mockInit();
 </script>
 </body>

@@ -116,6 +116,21 @@ typedef struct hal_http {
     hal_http_result_t (*get)(void *ctx, const hal_http_req_t *req, hal_http_sink_t sink, void *user);
 } hal_http_t;
 
+/* A TLS connection to a server, the transport of the printer link (MQTT). One connection at a time. The certificate is
+ * always verified. `open` blocks until the connection is up or `timeout_ms` has passed, like an HTTP request does, so only
+ * the net task (or the simulator's main loop) calls it; the rest never blocks for longer than asked. */
+typedef struct hal_tls {
+    void *ctx;
+    /* Connects and finishes the handshake. Any connection still open is closed first. False on any failure. */
+    bool (*open)(void *ctx, const char *host, uint16_t port, uint32_t timeout_ms);
+    /* Reads up to `cap` bytes. Returns the count (more than 0), 0 when nothing arrived within `wait_ms` (0 = do not wait),
+     * or -1 when the connection is closed or broken. */
+    int (*recv)(void *ctx, void *buf, size_t cap, uint32_t wait_ms);
+    /* Sends all `len` bytes, or fails. */
+    bool (*send)(void *ctx, const void *buf, size_t len);
+    void (*close)(void *ctx);
+} hal_tls_t;
+
 /* Wi-Fi station. Nothing blocks: a scan and a join are started, then the caller polls. On the board this
  * wraps esp_wifi_remote (the radio is the C5 behind esp_hosted); the simulator has a fake radio. The
  * password is handed over for the join only; the caller decides what to keep. */

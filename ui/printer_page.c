@@ -9,6 +9,7 @@
 #include "layout.h"
 #include "pages.h"
 #include "printer/printer.h"
+#include "printer/printer_link.h"
 #include "records.h"
 #include "shell.h"
 #include "theme.h"
@@ -83,6 +84,7 @@ static struct {
         int      sel;
         int      minute;
         uint32_t pic_version;
+        uint8_t  link;
     } drawn;
 } pp;
 
@@ -820,6 +822,49 @@ static void update_picture(bool have, bool dim)
 
 /* ---- the screen without data ---- */
 
+/* The words of the screen without data, by what the printer link is doing. */
+static void place_empty(printer_link_state_t ls)
+{
+    const char *title = "Looking for the printer", *sub = "Waiting for its first report";
+    icon_t ic = ICON_PRINTER;
+    switch (ls) {
+    case PRINTER_LINK_OFF:
+        title = "No printer is set up";
+        sub = "Connect your Bambu printer in Settings, Printer";
+        break;
+    case PRINTER_LINK_FINDING:
+        title = "Looking for your printer";
+        sub = "Asking Bambu which printers you have";
+        break;
+    case PRINTER_LINK_CHOOSE:
+        title = "Choose your printer";
+        sub = "Open Settings, Printer and tap yours";
+        break;
+    case PRINTER_LINK_NO_PRINTER:
+        title = "No printer on your Bambu account";
+        sub = "Add it in the Bambu Handy app";
+        break;
+    case PRINTER_LINK_UNREACHABLE:
+        title = "Cannot reach Bambu";
+        sub = "Trying again in a moment";
+        break;
+    case PRINTER_LINK_REFUSED:
+        title = "The printer sign-in has run out";
+        sub = "Set it up again in Settings, Printer";
+        ic = ICON_LOCK;
+        break;
+    default:
+        break;
+    }
+    lv_image_set_src(pp.empty_icon, icons_24[ic]);
+    lv_label_set_text(pp.empty_title, title);
+    lv_label_set_text(pp.empty_sub, sub);
+    int cy = LAYOUT_SCREEN_H / 2 + LAYOUT_BAR_H / 2;
+    lv_obj_set_pos(pp.empty_icon, LAYOUT_SCREEN_W / 2 - 12, cy - 70);
+    lv_obj_set_pos(pp.empty_title, LAYOUT_SCREEN_W / 2 - text_w(pp.empty_title) / 2, cy - 30);
+    lv_obj_set_pos(pp.empty_sub, LAYOUT_SCREEN_W / 2 - text_w(pp.empty_sub) / 2, cy + 10);
+}
+
 static void build_empty(void)
 {
     pp.empty = box(pp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
@@ -827,13 +872,13 @@ static void build_empty(void)
     pp.empty_title = label(pp.empty, FONT_VALUE, COL_TEXT, "Looking for the printer", 0, 0);
     pp.empty_sub = label(pp.empty, FONT_TEXT, COL_DIM, "Waiting for its first report", 0, 0);
     int cy = LAYOUT_SCREEN_H / 2 + LAYOUT_BAR_H / 2;
-    lv_obj_set_pos(pp.empty_icon, LAYOUT_SCREEN_W / 2 - 12, cy - 70);
-    lv_obj_set_pos(pp.empty_title, LAYOUT_SCREEN_W / 2 - text_w(pp.empty_title) / 2, cy - 30);
-    lv_obj_set_pos(pp.empty_sub, LAYOUT_SCREEN_W / 2 - text_w(pp.empty_sub) / 2, cy + 10);
+    (void)cy;
+    place_empty(PRINTER_LINK_DOWN);
 }
 
-static void render(const printer_rec_t *r, state_t st, bool have, const store_info_t *info, const ctx_t *c)
+static void render(const printer_rec_t *r, state_t st, bool have, const store_info_t *info, const ctx_t *c, printer_link_state_t ls)
 {
+    bool refused = ls == PRINTER_LINK_REFUSED;   /* the data cannot be updated: say so instead of showing it */
     char note[40] = "";
     bool warn = false;
     if (have && st == STALE) {
@@ -842,11 +887,19 @@ static void render(const printer_rec_t *r, state_t st, bool have, const store_in
         snprintf(note, sizeof note, "Updated %s ago", age);
         warn = true;
     }
+    if (refused) {
+        snprintf(note, sizeof note, "Sign-in ran out");
+        warn = true;
+    }
     shell_bar_note(PAGE_PRINTER, note, warn);
 
     lv_obj_clean(pp.view);
     lv_obj_set_style_opa(pp.root, have && st == STALE ? STALE_OPA : LV_OPA_COVER, 0);
-    lv_obj_set_hidden(pp.empty, have);
+    lv_obj_set_hidden(pp.empty, have && !refused);
+    if (!have || refused) {
+        place_empty(ls);
+    }
+    have = have && !refused;
     update_picture(have, have && (r->state == PRINTER_IDLE || r->state == PRINTER_FAILED || r->state == PRINTER_FINISHED));
     if (!have) {
         return;
@@ -877,6 +930,8 @@ void printer_page_refresh(const store_t *store, uint32_t now_ms)
     c.h12 = pp.settings->v.time_fmt == TIME_FMT_12H;
     c.have_clock = store_read(store, STORE_TIME, &c.clock, sizeof c.clock, now_ms, nullptr);
 
+    printer_link_rec_t lr;
+    printer_link_state_t ls = store_read(store, STORE_PRINTER_LINK, &lr, sizeof lr, now_ms, nullptr) ? lr.state : PRINTER_LINK_OFF;
     uint16_t version = have ? info.version : 0;
     uint32_t clock_key = 0;   /* the age text changes every second under a minute and every minute after */
     if (st == STALE) {
@@ -890,7 +945,7 @@ void printer_page_refresh(const store_t *store, uint32_t now_ms)
     int minute = c.have_clock ? c.clock.hour * 60 + c.clock.minute : -1;   /* "done at" follows the clock */
     if (pp.drawn.have && pp.drawn.version == version && pp.drawn.state == st && pp.drawn.clock_key == clock_key &&
         pp.drawn.fahrenheit == c.fahrenheit && pp.drawn.h12 == c.h12 && pp.drawn.sel == pp.sel &&
-        pp.drawn.minute == minute && pp.drawn.pic_version == pic_version) {
+        pp.drawn.minute == minute && pp.drawn.pic_version == pic_version && pp.drawn.link == ls) {
         return;
     }
     pp.drawn.have = true;
@@ -902,12 +957,27 @@ void printer_page_refresh(const store_t *store, uint32_t now_ms)
     pp.drawn.sel = pp.sel;
     pp.drawn.minute = minute;
     pp.drawn.pic_version = pic_version;
-    render(&pp.last, st, have, &info, &c);
+    pp.drawn.link = ls;
+    render(&pp.last, st, have, &info, &c, ls);
 }
 
 bool printer_page_attention(void)
 {
     return pp.attention;
+}
+
+/* The mockup's night background, linear-gradient(160deg, #0D1020, #151934 58%, #1E1B3D), drawn straight down like the other pages. */
+static void tint(lv_obj_t *tile)
+{
+    static lv_grad_dsc_t grad;
+    static const lv_color_t stops[3] = {LV_COLOR_MAKE(0x0D, 0x10, 0x20), LV_COLOR_MAKE(0x15, 0x19, 0x34),
+                                        LV_COLOR_MAKE(0x1E, 0x1B, 0x3D)};
+    static const lv_opa_t opas[3] = {LV_OPA_COVER, LV_OPA_COVER, LV_OPA_COVER};
+    static const uint8_t fracs[3] = {0, 148, 255};
+    lv_grad_init_stops(&grad, stops, opas, fracs, 3);
+    lv_grad_vertical_init(&grad);
+    lv_obj_set_style_bg_grad(tile, &grad, 0);
+    lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
 }
 
 void printer_page_build(lv_obj_t *tile, settings_t *settings)
@@ -920,6 +990,7 @@ void printer_page_build(lv_obj_t *tile, settings_t *settings)
     pp.sel = -1;
     lv_obj_set_scrollable(tile, false);
     lv_obj_set_style_pad_all(tile, 0, 0);
+    tint(tile);
     pp.root = box(tile, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     pp.pic_img = lv_image_create(pp.root);
     lv_obj_set_clickable(pp.pic_img, false);

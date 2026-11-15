@@ -18,6 +18,7 @@
 #include "version.h"
 #include "hal_sim.h"
 #include "http_sim.h"
+#include "tls_sim.h"
 #include "log_sim.h"
 #include "base/logger.h"
 #include "lvgl.h"
@@ -36,6 +37,7 @@
 #include "flights/flights_fetch.h"
 #include "printer_page.h"
 #include "printer/plate_pic.h"
+#include "printer/printer_link.h"
 #include "flights_presets.h"
 #include "printer_presets.h"
 #include "printer/printer_setup.h"
@@ -84,6 +86,41 @@ static void dev_refr_ready(lv_event_t *e)
 #endif
 
 /* ---- stand-in providers: the real ones arrive with their milestones ---- */
+
+/* --printer-link-mock n: a state of the printer link, for pictures of Settings, Printer and the Printer page. The setup gets
+ * made-up credentials in memory only (nothing is saved) and the real link does not run. */
+constexpr int LINK_MOCK_COUNT = 7;
+static const char *const LINK_MOCK_NAMES[LINK_MOCK_COUNT] = {"looking for the printer", "choose from three", "no printer on the account",
+                                                            "cannot reach Bambu",     "sign in again",     "one printer",
+                                                            "not set up"};
+
+static void link_mock(int n, printer_setup_t *setup, store_t *store, uint32_t now)
+{
+    static const printer_device_t DEV[3] = {{"22E8AA000000001", "P2S", "P2S", true},
+                                            {"00M0AA304104412", "Office X1C", "X1 Carbon", false},
+                                            {"0309AA120100907", "Garage A1 mini", "A1 mini", false}};
+    printer_link_rec_t lr = {};
+    switch (n) {
+    case 0: lr.state = PRINTER_LINK_FINDING; break;
+    case 1: lr.state = PRINTER_LINK_CHOOSE; lr.count = 3; memcpy(lr.dev, DEV, sizeof DEV); break;
+    case 2: lr.state = PRINTER_LINK_NO_PRINTER; break;
+    case 3: lr.state = PRINTER_LINK_UNREACHABLE; break;
+    case 4: lr.state = PRINTER_LINK_REFUSED; lr.count = 1; lr.dev[0] = DEV[0]; break;
+    case 5: lr.state = PRINTER_LINK_ONLINE; lr.count = 1; lr.dev[0] = DEV[0]; break;
+    default: lr.state = PRINTER_LINK_OFF; break;
+    }
+    if (n != 6) {
+        printer_creds_t c = {.set = true, .added = 1'794'000'000u};
+        snprintf(c.token, sizeof c.token, "AQC-made-up-for-the-picture-not-a-token-0123456789012345678901234567890123456789");
+        if (n >= 2) {
+            snprintf(c.serial, sizeof c.serial, "%s", DEV[0].serial);
+            snprintf(c.name, sizeof c.name, "%s", DEV[0].name);
+        }
+        setup->creds = c;
+    }
+    (void)store_publish(store, STORE_PRINTER_LINK, &lr, sizeof lr, SRC_LIVE, now);
+    LOG_I("mock printer link: %s", LINK_MOCK_NAMES[n]);
+}
 
 static uint32_t sim_now(void)
 {
@@ -520,6 +557,7 @@ int main(int argc, char **argv)
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
     int edit_row = -1, edit_col = 0, stocks_mock = -1, stock_select = 0, flights_mock = -1, printer_mock = -1;
     const char *printer_pic_path = nullptr;
+    int link_mock_n = -1;   /* --printer-link-mock: a canned state of the printer link, for screenshots */
     const char *flight_select = nullptr;
     bool stocks_edit = false, stocks_add = false;
     const char *stocks_add_text = nullptr;
@@ -586,6 +624,8 @@ int main(int argc, char **argv)
             flights_mock = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--printer-pic") && i + 1 < argc) {
             printer_pic_path = argv[++i];
+        } else if (!strcmp(argv[i], "--printer-link-mock") && i + 1 < argc) {
+            link_mock_n = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--printer-mock") && i + 1 < argc) {
             printer_mock = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--flight-select") && i + 1 < argc) {
@@ -645,7 +685,7 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..3] [--printer-mock 0..12] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..3] [--printer-mock 0..12] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -696,6 +736,7 @@ int main(int argc, char **argv)
     static stocks_rec_t stocks_body;
     static flights_rec_t flights_body;
     static printer_rec_t printer_body;
+    static printer_link_rec_t printer_link_body;
     static uint8_t device_body[1];   /* its real body arrives with the device status work */
     store_init(&store, nullptr);
 #ifdef DASH_DEV_BUILD
@@ -712,6 +753,7 @@ int main(int argc, char **argv)
                  store_bind(&store, STORE_STOCKS, &stocks_body, sizeof stocks_body, STOCKS_MAX_AGE_MS) &&
                  store_bind(&store, STORE_FLIGHTS, &flights_body, sizeof flights_body, FLIGHTS_MAX_AGE_MS) &&
                  store_bind(&store, STORE_PRINTER, &printer_body, sizeof printer_body, PRINTER_MAX_AGE_MS) &&
+                 store_bind(&store, STORE_PRINTER_LINK, &printer_link_body, sizeof printer_link_body, 86'400'000) &&
                  store_bind(&store, STORE_DEVICE, device_body, sizeof device_body, 60'000);
     if (!bound) {
         LOG_E("cannot bind store records");
@@ -868,6 +910,25 @@ int main(int argc, char **argv)
         (void)plate_job;
     }
     printer_page_set_picture(&plate_pic);
+    if (link_mock_n >= LINK_MOCK_COUNT || link_mock_n < -1) {
+        fprintf(stderr, "--printer-link-mock wants 0..%d\n", LINK_MOCK_COUNT - 1);
+        return 2;
+    }
+    if (link_mock_n >= 0) {
+        link_mock(link_mock_n, &printer_setup, &store, sim_now());
+    }
+
+    /* The printer itself: the MQTT link to Bambu Cloud for the printer set up in Settings. A canned state from
+     * --printer-mock takes its place. */
+    static printer_link_t printer_link;
+    if (printer_mock < 0 && link_mock_n < 0) {
+        printer_link_init(&printer_link, &(printer_link_cfg_t){.http = hal_sim_http(), .tls = hal_sim_tls(),
+                                                               .clock = hal_sim_clock(), .kv = &kv.kv, .store = &store});
+        if (sched_add(&sched, &(sched_spec_t){.name = "printer", .run = printer_link_run, .user = &printer_link,
+                                              .period_ms = PRINTER_LINK_PERIOD_MS}, sim_now()) < 0) {
+            LOG_E("no room in the scheduler for the printer link");
+        }
+    }
 
     shell_init(lv_screen_active(), &settings, &store);
     settings_subscribe(&settings, on_location_setting, &ctl);
@@ -888,6 +949,7 @@ int main(int argc, char **argv)
     char setup_url[96];
     snprintf(setup_url, sizeof setup_url, "http://localhost:%d/printer-setup", web_port);   /* the device shows its LAN address */
     settings_page_set_printer_setup(&printer_setup, setup_url);
+    settings_page_set_printer_link(&store, &printer_link);
     static stock_search_t stock_find;
     stock_search_init(&stock_find, hal_sim_http(), hal_sim_worker_runner());
     stocks_page_set_search(&stock_find);

@@ -28,7 +28,6 @@
                             border-radius: 8px; min-height: 44px; padding: 8px 12px; width: 100%; }
   textarea { min-height: 112px; resize: vertical; word-break: break-all; font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
   #code { font-size: 28px; letter-spacing: .3em; text-align: center; }
-  #serial { text-transform: uppercase; }
   .hint { color: var(--dim); font-size: 14px; margin: 6px 0 0; }
   #state { margin: 0 0 16px; }
   details { margin-top: 12px; color: var(--dim); font-size: 14px; }
@@ -61,13 +60,11 @@
         <ol>
           <li>Sign in at bambulab.com in a browser on a computer.</li>
           <li>Press F12, open Application (Chrome, Edge) or Storage (Firefox), then Cookies, then bambulab.com.</li>
-          <li>Copy the whole value of the row named <b>token</b> and paste it here. It is a few hundred characters long.</li>
+          <li>Copy the whole value of the row named <b>token</b> and paste it here. It is a long string of letters and digits, 150 characters or more.</li>
         </ol>
       </details>
 
-      <label for="serial">Printer serial number</label>
-      <input id="serial" maxlength="15" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-      <p class="hint">15 letters and digits, on the printer's label or under Settings, Device. Not the name Bambu Studio shows.</p>
+      <p class="hint">Your printer is found automatically once this is saved. You do not need its serial number.</p>
 
       <label for="region">Bambu account region</label>
       <select id="region">
@@ -93,8 +90,6 @@ const ERRORS = {
   closed: "The setup window is closed. Tap Set up printer on the device to open it again.",
   wrong_code: "That is not the code on the device.",
   bad_token: "That does not look like a complete token. Copy the whole value, without the name of the cookie.",
-  no_user: "That token does not say whose it is. Sign in again at bambulab.com and copy a fresh one.",
-  bad_serial: "The serial number is 15 letters and digits.",
   bad_region: "Choose the region of your Bambu account.",
   not_saved: "The device could not save it. Try again.",
   bad_json: "The device could not read that. Try again."
@@ -141,7 +136,6 @@ $("form").addEventListener("submit", async (ev) => {
       body: JSON.stringify({
         code: $("code").value.trim(),
         token: $("token").value,
-        serial: $("serial").value.trim(),
         region: $("region").value
       })
     });
@@ -154,7 +148,7 @@ $("form").addEventListener("submit", async (ev) => {
   if (r.ok && body.ok) {
     $("token").value = "";
     $("code").value = "";
-    say("Done. The printer page on the device will start showing it. You can close this page.", "ok");
+    say("Done. The device is now looking for your printer. You can close this page.", "ok");
     $("state").textContent = "The printer is set up.";
     return;
   }

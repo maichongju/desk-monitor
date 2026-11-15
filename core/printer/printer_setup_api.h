@@ -2,11 +2,11 @@
  * stays what it was, and this is only for the setup page the device serves while its window is open
  * (docs/printer-design.md section 3). Knows nothing about sockets. Pure C.
  *
- *   GET  /api/printer/status   { "set": bool, "open": bool, "serial_tail": "0001", "region": "global", "expires": 1800000000 }
+ *   GET  /api/printer/status   { "set": bool, "open": bool, "serial": "22E8***0001", "name": "P2S", "region": "global", "expires": 0, "added": 1800000000 }
  *   POST /api/printer/setup    { "code": "123456", "token": "...", "serial": "22E...", "region": "global" | "cn" }
  *
  * The status never carries the token, the user id or the code. A good setup answers 200 {"ok":true}. Errors are
- * {"error": ...}: 400 `bad_json`, `bad_token`, `no_user`, `bad_serial`, `bad_region`; 403 `wrong_code` (with `tries_left`)
+ * {"error": ...}: 400 `bad_json`, `bad_token`, `bad_serial`, `bad_region`; 403 `wrong_code` (with `tries_left`)
  * or `closed`; 500 `not_saved`. Every body, error or not, is JSON. */
 #ifndef PRINTER_SETUP_API_H
 #define PRINTER_SETUP_API_H

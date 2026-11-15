@@ -49,15 +49,16 @@ static void test_status(void)
 {
     fresh();
     assert(call("GET", "/api/printer/status", nullptr) == 200);
-    assert(strcmp(out, "{\"set\":false,\"open\":false,\"serial_tail\":\"\",\"region\":\"global\",\"expires\":0}") == 0);
+    assert(strcmp(out, "{\"set\":false,\"open\":false,\"serial\":\"\",\"name\":\"\",\"region\":\"global\",\"expires\":0,\"added\":0}") == 0);
     assert(printer_setup_open(&s));
     assert(call("GET", "/api/printer/status?x=1", nullptr) == 200 && strstr(out, "\"open\":true") != nullptr);
     assert(strstr(out, "123456") == nullptr);   /* the code is never in the status */
     assert(post("123456", TOKEN, "22e8aa000000001", "cn") == 200 && strcmp(out, "{\"ok\":true}") == 0);
     assert(call("GET", "/api/printer/status", nullptr) == 200);
-    assert(strcmp(out, "{\"set\":true,\"open\":false,\"serial_tail\":\"0001\",\"region\":\"cn\",\"expires\":1800000000}") == 0);
+    assert(strstr(out, "\"set\":true") != nullptr && strstr(out, "\"serial\":\"22E8***0001\"") != nullptr);   /* the middle is hidden */
+    assert(strstr(out, "\"region\":\"cn\"") != nullptr && strstr(out, "\"expires\":1800000000") != nullptr);
     /* neither the token nor the user id nor the full serial ever appears */
-    assert(strstr(out, "eyJ") == nullptr && strstr(out, "u_") == nullptr && strstr(out, "22E8") == nullptr);
+    assert(strstr(out, "eyJ") == nullptr && strstr(out, "u_") == nullptr && strstr(out, "22E8AA000000001") == nullptr);
 }
 
 static void test_setup_errors(void)

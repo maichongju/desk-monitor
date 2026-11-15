@@ -49,6 +49,12 @@ A second window, "Simulator controls", opens next to the dashboard and is for te
 - **Mock preset**: one per glyph, extras at and just below their thresholds, all extras, missing values, an unknown weather code, a very long city name, and extreme temperatures. The record is republished at half the freshness limit so it stays fresh.
 - **Network offline**: every HTTP request fails (live source only).
 
+### A real printer
+
+With no `--printer-mock`, the simulator runs the printer link (`core/printer/printer_link.c`): once a Bambu printer is set up it connects to Bambu Cloud's MQTT broker over TLS (libcurl's connect-only mode, certificates checked against the Windows store) and the Printer page shows what the printer reports. To set one up, start with `--printer-setup-open` (or Settings, Printer, Set up printer), open `http://localhost:8080/printer-setup`, and enter the code from the log or the screen and the access token. The printer itself is found on the account: one printer is taken at once, with several the Settings screen lists them to tap.
+
+The token is the value of the cookie named `token` on bambulab.com (browser developer tools, Application, Cookies). It is a long string of about 150 characters starting `AQC`. It is stored in the settings file next to the other settings, so do not commit or share that file; Settings, Printer, Remove wipes it. The connection state goes to the log (`printer link: connecting`, `online`, or why it dropped). A token that Bambu refuses is not retried until a different one is saved.
+
 New controls for other data (System, Stocks, time) go in the same window as their providers appear. The presets live in `weather_presets.c`; add a function and a table row for a new one.
 
 ## Command-line options
@@ -84,7 +90,8 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 | `--stock-select n` | Select that stock in the list |
 | `--flights-mock 0..3` | Canned Flights data; turns the live fetch off |
 | `--printer-setup-open` | Start with the printer setup window open (its code is logged); the setup page is at `http://localhost:8080/printer-setup` |
-| `--printer-mock 0..12` | Canned Printer states (printing, idle, paused, finished, failed, stale, progressing, bare minimum, changing filament, three units, back spool, no AMS, ready with six units), replayed through the report parser |
+| `--printer-mock 0..12` | Canned Printer states (printing, idle, paused, finished, failed, stale, progressing, bare minimum, changing filament, three units, back spool, no AMS, ready with six units), replayed through the report parser. Without it, a printer set up in Settings connects live (see "A real printer" below) |
+| `--printer-link-mock 0..6` | A canned state of the printer link for pictures of Settings, Printer and the Printer page (looking for the printer, choose from three, no printer on the account, cannot reach Bambu, sign in again, one printer, not set up); the real link does not run and nothing is saved |
 | `--printer-pic file.png` | Show a PNG as the picture of the plate on the Printer page (nothing is fetched from Bambu Cloud then); without it the page fetches the picture for the job the printer reports, when a printer is set up |
 | `--flight-select callsign` | Open that plane's card |
 | `--settings-cat n` | Open Settings on that category |

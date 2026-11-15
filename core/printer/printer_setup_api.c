@@ -15,13 +15,14 @@ static int reply(char *out, size_t cap, int status, const char *body)
 
 static int status_reply(const printer_setup_t *s, bool open, char *out, size_t cap)
 {
-    char tail[8] = "";
+    char mask[PRINTER_SERIAL_MASK_MAX] = "";
     if (s->creds.set) {
-        snprintf(tail, sizeof tail, "%s", s->creds.serial + PRINTER_SERIAL_LEN - 4);
+        printer_serial_mask(s->creds.serial, mask);   /* never the whole serial */
     }
-    snprintf(out, cap, "{\"set\":%s,\"open\":%s,\"serial_tail\":\"%s\",\"region\":\"%s\",\"expires\":%u}",
-             s->creds.set ? "true" : "false", open ? "true" : "false", tail,
-             s->creds.region == PRINTER_REGION_CN ? "cn" : "global", s->creds.set ? (unsigned)s->creds.expires : 0u);
+    snprintf(out, cap, "{\"set\":%s,\"open\":%s,\"serial\":\"%s\",\"name\":\"%s\",\"region\":\"%s\",\"expires\":%u,\"added\":%u}",
+             s->creds.set ? "true" : "false", open ? "true" : "false", mask, s->creds.set ? s->creds.name : "",
+             s->creds.region == PRINTER_REGION_CN ? "cn" : "global", s->creds.set ? (unsigned)s->creds.expires : 0u,
+             s->creds.set ? (unsigned)s->creds.added : 0u);
     return 200;
 }
 
@@ -61,7 +62,6 @@ static int setup_reply(printer_setup_t *s, const char *body, size_t body_len, ch
         }
         break;
     case PRINTER_SETUP_BAD_TOKEN:  status = reply(out, cap, 400, "{\"error\":\"bad_token\"}"); break;
-    case PRINTER_SETUP_NO_USER:    status = reply(out, cap, 400, "{\"error\":\"no_user\"}"); break;
     case PRINTER_SETUP_BAD_SERIAL: status = reply(out, cap, 400, "{\"error\":\"bad_serial\"}"); break;
     case PRINTER_SETUP_BAD_REGION: status = reply(out, cap, 400, "{\"error\":\"bad_region\"}"); break;
     case PRINTER_SETUP_NOT_SAVED:  status = reply(out, cap, 500, "{\"error\":\"not_saved\"}"); break;

@@ -28,7 +28,6 @@ typedef enum : uint8_t {
     PRINTER_SETUP_CLOSED,        /* no window is open (never opened, timed out, or used up its tries) */
     PRINTER_SETUP_WRONG_CODE,    /* the window may still be open; the tries left are in `tries_left` */
     PRINTER_SETUP_BAD_TOKEN,
-    PRINTER_SETUP_NO_USER,
     PRINTER_SETUP_BAD_SERIAL,
     PRINTER_SETUP_BAD_REGION,
     PRINTER_SETUP_NOT_SAVED      /* the storage refused; the window stays open for another try */
@@ -67,6 +66,9 @@ const char *printer_setup_code(printer_setup_t *s);        /* "" when closed */
  * holds it. The code is checked first, so a wrong code learns nothing about the token. */
 printer_setup_result_t printer_setup_submit(printer_setup_t *s, const char *code, const char *token, const char *serial,
                                             int region);
+
+/* Reads the saved printer again: the printer link fills in the name and serial after the owner has entered the token. */
+void printer_setup_refresh(printer_setup_t *s);
 
 /* Removes the saved printer; the token is wiped from storage. */
 void printer_setup_forget(printer_setup_t *s);

@@ -21,6 +21,7 @@ typedef enum : uint8_t {
     STORE_STOCKS,
     STORE_FLIGHTS,
     STORE_PRINTER,
+    STORE_PRINTER_LINK,   /* the printer link's state and the printers found (printer/printer_link.h) */
     STORE_SYS,
     STORE_DEVICE,
 #ifdef DASH_DEV_BUILD

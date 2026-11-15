@@ -1,6 +1,6 @@
 # Printer page (draft 1)
 
-Status: draft for review, written 2026-11-14. Milestones 1 and 3 (section 8) are built in the simulator: the record, the report parser, the Printer page and canned states (`--printer-mock 0..7`), and the token-paste setup (setup window with a QR code and a 6-digit code, a separate setup page, the credentials stored on the device). Nothing else here is built; no real printer has been connected. It adds a Bambu Lab 3D printer status page that gets its data from Bambu Cloud. It follows [design.md](design.md) for look and rules and [architecture.md](architecture.md) for structure. Items under "Open questions" need an answer before the milestone that depends on them.
+Status: draft for review, written 2026-11-14. Milestones 1 and 3 (section 8) are built in the simulator: the record, the report parser, the Printer page and canned states (`--printer-mock 0..7`), and the token-paste setup (setup window with a QR code and a 6-digit code, a separate setup page, the credentials stored on the device). The MQTT link (milestone 2) is built in the simulator too and was run against a real P2S on 2026-11-15 (section 2.3). The email-code sign-in and the board's TLS are not built. It adds a Bambu Lab 3D printer status page that gets its data from Bambu Cloud. It follows [design.md](design.md) for look and rules and [architecture.md](architecture.md) for structure. Items under "Open questions" need an answer before the milestone that depends on them.
 
 ## 1. Goal and scope
 
@@ -29,7 +29,7 @@ The device owns the connection, like every other provider, so the page works wit
 | --- | --- |
 | Broker | `us.mqtt.bambulab.com:8883`; accounts in China use `cn.mqtt.bambulab.com` |
 | TLS | verified against the CA bundle, no insecure fallback |
-| MQTT user | `u_<uid>`, where `uid` comes from the token (a JWT) or the profile API |
+| MQTT user | `u_<uid>`. Bambu's token is opaque, so the account number comes from `GET /v1/design-user-service/my/preference` (field `uid`), asked once and kept with the token. An older JWT-style token that carries it is read directly |
 | MQTT password | the access token |
 | Subscribe | `device/<serial>/report`, QoS 0 |
 | Request | `device/<serial>/request` with `{"pushing":{"sequence_id":"<n>","command":"pushall","version":1,"push_target":1}}` |
@@ -64,6 +64,19 @@ All sit under the `print` object of a report.
 
 Values the printer sends as strings (some temperatures, `remain`) are parsed with the same tolerant number reader on both forms. A missing field stays `valid=false`, never 0 (design principle 3).
 
+### 2.3 As built (milestone 2)
+
+`core/printer/printer_link.c` is a scheduler job (every 200 ms) over `hal_tls_t` and `hal_http_t`; tested with a fake network in `test_printer_link` and `test_mqtt`.
+
+- **Finding the printer.** Setup saves only the token. The link first asks for the account number (`/v1/design-user-service/my/preference`), then for the device list (`GET /v1/iot-service/api/user/bind`, fields `dev_id`, `name`, `dev_product_name`, `online`). One printer is taken at once and its serial and name are saved with the token. Several: state CHOOSE, the list is published (`STORE_PRINTER_LINK`) and the Settings screen lists them; `printer_link_choose(index)` picks one. None: NO_PRINTER. Bambu or the network unreachable: UNREACHABLE. Both of those wait 30 s, doubling to 5 min, and `printer_link_retry()` (the Try again button) asks at once. A different token saved while waiting is tried at once. The names are cut to printable ASCII (the fonts have no more).
+- **Start.** Load the saved printer. No printer: state OFF. A JWT token whose own expiry has passed: REFUSED, nothing is sent. No account number yet: one GET of the preference call, then it is saved with the token. A 401 or 403 there is REFUSED.
+- **Connect.** TLS to the broker, CONNECT with user `u_<uid>` and the token as password (client id `dash-` and 8 hex digits, keep-alive 30 s), then SUBSCRIBE to `device/<serial>/report`, then one `pushall` once the SUBACK arrives. Return codes 4 and 5 are REFUSED. REFUSED is final until a different token is saved (checked by a hash of the token each run); everything else drops to DOWN and the scheduler's back-off (30 s, doubling to 15 min) spaces the retries.
+- **Online.** Each report on the report topic is merged into the link's own record by `bambu_report_apply` and published to the store as SRC_LIVE. A `pushall` goes out every 45 s (the printer sends deltas only, so this keeps the record complete and under the 90 s freshness limit), a ping every 15 s of silence on our side, and 150 s without hearing anything means reconnect. A message over about 32 KB is skipped, not parsed, and logged.
+- **The token** is only in the stack buffers that build the request header and CONNECT, cleared after use; it is never logged. The simulator's `hal_tls` and `hal_http` verify certificates against the Windows store.
+- **Screens:** Settings, Printer shows the link state (looking, choose, no printer, cannot reach Bambu, sign in again, or the set-up row with the name, the serial as `22E8***0001` and the day it was set up). The Printer page shows the same news when there is nothing to show, and "Sign in again" instead of old data when the token is refused. `--printer-link-mock 0..6` in the simulator shows each. **Not built:** a button on the Printer page that opens Settings, Printer; the link does not pause while Wi-Fi is down.
+
+**Checked against a real P2S on 2026-11-15** (a PC probe, then the simulator): the token works as a Bearer token on `api.bambulab.com` and as the MQTT password on `us.mqtt.bambulab.com:8883`; Bambu's edge accepted `User-Agent: SmartDashboard/0.1` from a home PC; the preference call returns `uid`; one `pushall` answers with about 100 fields in a few messages. The P2S sends `device.extruder.info[].snow` (65535 while no spool is selected), `fan_gear`, `humidity_raw` for the AMS, `task_id` as a 10-digit number and `plate_idx`; `gcode_file` is not in the `plate_N` form. The plate picture was fetched for the real job with the opaque token.
+
 ## 3. Signing in
 
 The aim is the easiest path with no password stored.
@@ -81,14 +94,14 @@ Accounts with an authenticator app (two-factor) get a `loginType: "tfa"` reply w
 
 ### 3.2 Fallback: paste a token
 
-If sign-in is blocked or the account cannot use it, the same setup page has **Paste an access token**. The owner copies the `token` cookie from bambulab.com (browser developer tools, Cookies) and the serial number from the printer. The token is long (a few hundred characters); a truncated one connects and then fails, so the page checks the length and that it parses as a JWT before saving.
+If sign-in is blocked or the account cannot use it, the same setup page has **Paste an access token**. The owner copies the `token` cookie from bambulab.com (browser developer tools, Cookies). The serial number is not typed: the device asks Bambu for the printers on the account (section 2.3). The `token` cookie is one opaque string of about 150 characters starting `AQC` (not the `eyJ` JWT earlier notes assumed; seen 2026-11-15). The cookie list also holds `refreshToken` and `expiresIn` (7776000 s, 90 days). A truncated token connects and then fails, so the page checks the length and the characters before saving. The cookie is HttpOnly: copy it from the developer tools, not from a script.
 
 ### 3.2.1 As built (milestone 3)
 
 - The setup page is its own page, `web/printer-setup.html`, served at `/printer-setup`. The watchlist page and its API are unchanged. The simulator's server serves it from `websrv_add_page`; the board's server will need the same route.
 - The API is `GET /api/printer/status` and `POST /api/printer/setup` (`core/printer/printer_setup_api.c`). The status never carries the token, the user id or the code. A wrong code costs a try; a bad token or serial does not. After the third wrong code the window closes.
 - The window lasts 10 minutes (`PRINTER_SETUP_WINDOW_MS`). The QR code and the address are shown on Settings, Printer (`ui/printer_setup_page.c`); the address text is made by the host, because only it knows the device's address.
-- The token is stored in chunks of 63 characters under `pr.t0`, `pr.t1`, ... (a stored text value is limited to 63). Removing the printer overwrites every chunk. A token must be a three-part JWT of 60 to 1200 characters with an account claim (`uid`, `sub` or `user_id`), or the device refuses it with a reason. The user id comes from the token, so the profile call is not needed yet; a token without one is answered `no_user`.
+- The token is stored in chunks of 63 characters under `pr.t0`, `pr.t1`, ... (a stored text value is limited to 63). Removing the printer overwrites every chunk. A token is 60 to 1200 characters of letters, digits, `-`, `_` (and dots for a JWT, which must then have three parts), or the device refuses it as `bad_token`. The account number is not needed at setup: `user` stays empty and the printer link fetches it the first time it connects (section 2.3).
 - The QR widget needs `LV_USE_QRCODE` in the LVGL configuration (the simulator's `lv_conf.h` has it; the board's configuration will need it too).
 
 ### 3.3 Rules
@@ -112,7 +125,8 @@ Names follow the project naming rule: named for the job, one name for file, symb
 | Report parser (JSON deltas into the record) | `bambu_report` | provider-named, like `yahoo` |
 | Sign-in state machine | `bambu_login` | email code, token paste, printer list |
 | Stream session (connect, subscribe, pushall, stale, back-off) | `printer_link` | polled by the scheduler, never blocks |
-| MQTT interface | `hal_mqtt` | `hal_sim_mqtt_*` and `hal_esp_mqtt_*` implementations |
+| MQTT packets | `mqtt` | `core/printer/mqtt.c/.h`: builds CONNECT, SUBSCRIBE, PUBLISH, PINGREQ and cuts the byte stream into packets (QoS 0 only) |
+| TLS connection | `hal_tls` | open, recv, send, close; `hal_sim_tls` uses libcurl's connect-only mode, the board will use esp-tls |
 | HTTP POST | extend `hal_http` | add `method`, `body`, `body_len` to `hal_http_req_t`; GET stays as is. Needed for the login calls; a response header reader is needed for the CSRF cookie in the two-factor step |
 | Page | `ui/printer_page.c/.h` | view-model read, no network code |
 | Setup screen with QR | `ui/printer_setup_screen.c/.h` | uses LVGL's QR widget |
@@ -175,12 +189,12 @@ Recorded messages must not contain the owner's serial, user id or file names; sa
 ## 8. Milestones
 
 1. **Record and parser** with recorded samples, plus the Printer page in the simulator (replayed data). No network.
-2. **HAL MQTT** (sim replay, then ESP-IDF client) and `printer_link`. Needs the board.
+2. **TLS HAL and `printer_link`.** Built in the simulator and run against a real P2S (section 2.3). The board's `hal_tls` (esp-tls) is still to do.
 3. **Token paste** setup path and storage, because it needs no Bambu login.
 4. **Email-code sign-in** and the QR setup screen.
 5. **Two-factor** sign-in.
 
-Milestones 1, 3 and 4 can be finished in the simulator; 2 and the real TLS, memory and block checks wait for the board.
+Milestones 1, 2, 3 and 4 can be finished in the simulator; the board's TLS, memory and block checks wait for the board.
 
 ## 9. Open questions
 

@@ -111,10 +111,11 @@ printer_setup_result_t printer_setup_submit(printer_setup_t *s, const char *code
     switch (printer_creds_make(&c, token, serial, region)) {
     case PRINTER_CREDS_OK:         break;
     case PRINTER_CREDS_BAD_TOKEN:  return PRINTER_SETUP_BAD_TOKEN;
-    case PRINTER_CREDS_NO_USER:    return PRINTER_SETUP_NO_USER;
     case PRINTER_CREDS_BAD_SERIAL: return PRINTER_SETUP_BAD_SERIAL;
     case PRINTER_CREDS_BAD_REGION: return PRINTER_SETUP_BAD_REGION;
     }
+    int64_t wall = s->cfg.clock->unix_s != nullptr ? s->cfg.clock->unix_s(s->cfg.clock->ctx) : 0;
+    c.added = wall > 0 && wall < 4'000'000'000 ? (uint32_t)wall : 0;   /* the day it was set up, for the Settings row */
     if (!printer_creds_save(s->cfg.kv, &c)) {
         LOG_E("cannot save the printer");
         return PRINTER_SETUP_NOT_SAVED;
@@ -124,6 +125,17 @@ printer_setup_result_t printer_setup_submit(printer_setup_t *s, const char *code
     s->revision++;
     LOG_I("printer set up");
     return PRINTER_SETUP_OK;
+}
+
+void printer_setup_refresh(printer_setup_t *s)
+{
+    printer_creds_t c;
+    printer_creds_load(s->cfg.kv, &c);
+    if (c.set != s->creds.set || strcmp(c.serial, s->creds.serial) != 0 || strcmp(c.name, s->creds.name) != 0) {
+        s->revision++;
+    }
+    s->creds = c;
+    memset(&c, 0, sizeof c);
 }
 
 void printer_setup_forget(printer_setup_t *s)

@@ -1162,6 +1162,14 @@ void settings_page_set_printer_setup(printer_setup_t *setup, const char *url)
     }
 }
 
+void settings_page_set_printer_link(const store_t *store, printer_link_t *link)
+{
+    printer_setup_page_set_link(store, link);
+    if (sp.cat == CAT_PRINTER && sp.pane != nullptr) {
+        request_rebuild();
+    }
+}
+
 void settings_page_open_wifi(const char *ssid)
 {
     if (wifi_page_ready()) {
