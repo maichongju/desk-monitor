@@ -7,6 +7,7 @@
 #include "place/city_search.h"
 #include "lvgl.h"
 #include "settings.h"
+#include "printer/printer_setup.h"
 #include "system/pairing.h"
 #include "system/pclink.h"
 #include "wifi.h"
@@ -45,6 +46,10 @@ void settings_page_set_wifi(wifi_t *wifi);
 /* Gives the PC category its pairing (core/system/pairing.h) and, optionally, the link to show "Connected" from. Without a
  * pairing (nullptr, the default) the category stays empty. Both must outlive the UI. */
 void settings_page_set_pairing(pairing_t *pairing, const pclink_t *link);
+
+/* Gives the Printer category its setup (core/printer/printer_setup.h) and the address of the setup page as a phone reaches it.
+ * Without a setup (nullptr, the default) the category stays empty. `setup` must outlive the UI; `url` is copied. */
+void settings_page_set_printer_setup(printer_setup_t *setup, const char *url);
 
 /* Opens the Wi-Fi password screen for the listed network `ssid`, or the hidden-network screen when `ssid` is nullptr
  * or empty (screenshots and tests). Needs a connection from settings_page_set_wifi(). */

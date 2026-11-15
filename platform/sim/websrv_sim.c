@@ -43,6 +43,13 @@ static size_t ws_recv(void *ctx, char *buf, size_t cap);
 static bool ws_send_msg(void *ctx, const char *msg, size_t len);
 static void ws_close_link(void *ctx);
 
+void websrv_add_page(websrv_t *w, const char *path, const char *page, size_t page_len)
+{
+    w->extra_path = path;
+    w->extra_page = page;
+    w->extra_len = page_len;
+}
+
 bool websrv_open(websrv_t *w, uint16_t port, const char *page, size_t page_len, websrv_handler_t handler, void *ctx)
 {
     memset(w, 0, sizeof *w);
@@ -274,6 +281,10 @@ static bool try_request(websrv_t *w, websrv_conn_t *c)
     }
     if (strcmp(method, "GET") == 0 && (strcmp(path, "/") == 0 || strcmp(path, "/index.html") == 0)) {
         reply(c, 200, "text/html; charset=utf-8", w->page, w->page_len, true);
+        return true;
+    }
+    if (strcmp(method, "GET") == 0 && w->extra_path != nullptr && strcmp(path, w->extra_path) == 0) {
+        reply(c, 200, "text/html; charset=utf-8", w->extra_page, w->extra_len, true);
         return true;
     }
     char out[WEBSRV_REPLY_MAX];

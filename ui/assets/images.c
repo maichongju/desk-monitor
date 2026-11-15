@@ -793,6 +793,96 @@ const lv_image_dsc_t icon_plane_24 = {
     .data = icon_plane_24_map,
 };
 
+alignas(4) static const uint8_t icon_printer_20_map[] = {
+#embed "icon_printer_20.bin"
+};
+const lv_image_dsc_t icon_printer_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_printer_20_map,
+};
+
+alignas(4) static const uint8_t icon_printer_24_map[] = {
+#embed "icon_printer_24.bin"
+};
+const lv_image_dsc_t icon_printer_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_printer_24_map,
+};
+
+alignas(4) static const uint8_t icon_nozzle_20_map[] = {
+#embed "icon_nozzle_20.bin"
+};
+const lv_image_dsc_t icon_nozzle_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_nozzle_20_map,
+};
+
+alignas(4) static const uint8_t icon_nozzle_24_map[] = {
+#embed "icon_nozzle_24.bin"
+};
+const lv_image_dsc_t icon_nozzle_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_nozzle_24_map,
+};
+
+alignas(4) static const uint8_t icon_bed_20_map[] = {
+#embed "icon_bed_20.bin"
+};
+const lv_image_dsc_t icon_bed_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_bed_20_map,
+};
+
+alignas(4) static const uint8_t icon_bed_24_map[] = {
+#embed "icon_bed_24.bin"
+};
+const lv_image_dsc_t icon_bed_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_bed_24_map,
+};
+
+alignas(4) static const uint8_t icon_fan_20_map[] = {
+#embed "icon_fan_20.bin"
+};
+const lv_image_dsc_t icon_fan_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_fan_20_map,
+};
+
+alignas(4) static const uint8_t icon_fan_24_map[] = {
+#embed "icon_fan_24.bin"
+};
+const lv_image_dsc_t icon_fan_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_fan_24_map,
+};
+
+alignas(4) static const uint8_t icon_bambu_20_map[] = {
+#embed "icon_bambu_20.bin"
+};
+const lv_image_dsc_t icon_bambu_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_bambu_20_map,
+};
+
+alignas(4) static const uint8_t icon_bambu_24_map[] = {
+#embed "icon_bambu_24.bin"
+};
+const lv_image_dsc_t icon_bambu_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_bambu_24_map,
+};
+
 alignas(4) static const uint8_t icon_pc_64_map[] = {
 #embed "icon_pc_64.bin"
 };

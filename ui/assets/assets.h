@@ -53,6 +53,11 @@ typedef enum : uint8_t {
     ICON_NET,
     ICON_PC,
     ICON_PLANE,
+    ICON_PRINTER,
+    ICON_NOZZLE,
+    ICON_BED,
+    ICON_FAN,
+    ICON_BAMBU,
     ICON_COUNT
 } icon_t;
 
@@ -151,6 +156,16 @@ extern const lv_image_dsc_t icon_pc_20;
 extern const lv_image_dsc_t icon_pc_24;
 extern const lv_image_dsc_t icon_plane_20;
 extern const lv_image_dsc_t icon_plane_24;
+extern const lv_image_dsc_t icon_printer_20;
+extern const lv_image_dsc_t icon_printer_24;
+extern const lv_image_dsc_t icon_nozzle_20;
+extern const lv_image_dsc_t icon_nozzle_24;
+extern const lv_image_dsc_t icon_bed_20;
+extern const lv_image_dsc_t icon_bed_24;
+extern const lv_image_dsc_t icon_fan_20;
+extern const lv_image_dsc_t icon_fan_24;
+extern const lv_image_dsc_t icon_bambu_20;
+extern const lv_image_dsc_t icon_bambu_24;
 extern const lv_image_dsc_t icon_pc_64;
 extern const lv_image_dsc_t icon_plane_48;
 extern const lv_image_dsc_t glyph_clear_day_0;

@@ -34,7 +34,12 @@
 #include "stocks_page.h"
 #include "stocks_presets.h"
 #include "flights/flights_fetch.h"
+#include "printer_page.h"
+#include "printer/plate_pic.h"
 #include "flights_presets.h"
+#include "printer_presets.h"
+#include "printer/printer_setup.h"
+#include "printer/printer_setup_api.h"
 #include "flights_page.h"
 #include "weather/weather_fetch.h"
 #include "webapi.h"
@@ -89,10 +94,19 @@ static uint32_t sim_now(void)
  * server is polled from the main loop, so a request runs on the UI thread like a touch does. */
 extern const unsigned char web_page[];
 extern const unsigned long web_page_len;
+extern const unsigned char printer_setup_page[];   /* web/printer-setup.html, served at /printer-setup */
+extern const unsigned long printer_setup_page_len;
+
+typedef struct {
+    settings_t      *settings;
+    printer_setup_t *printer;
+} web_ctx_t;
 
 static int web_handler(void *ctx, const char *method, const char *path, const char *body, size_t body_len, char *out, size_t cap)
 {
-    return webapi_handle(ctx, method, path, body, body_len, SDL_GetTicks(), out, cap);
+    web_ctx_t *w = ctx;
+    int        status = printer_setup_api_handle(w->printer, method, path, body, body_len, out, cap);   /* 0: not its path */
+    return status != 0 ? status : webapi_handle(w->settings, method, path, body, body_len, SDL_GetTicks(), out, cap);
 }
 
 /* The time record: the PC's clock, or the manual clock (Settings > Time & place > Clock) when that is chosen.
@@ -495,6 +509,7 @@ int main(int argc, char **argv)
     const char *settings_path = "sim_settings.ini";
     const char *log_path = nullptr;   /* default: dash_sim.log next to the executable */
     bool pc_link_ws = false;          /* --pc-link ws: the real agent over the WebSocket instead of the mock */
+    bool printer_setup_open_at_start = false;   /* --printer-setup-open: start with the printer setup window open */
     bool pair_open = false;           /* --pair-open: start with the pairing window open (its code is logged) */
     int web_port = 8080;              /* the web page, on localhost only; 0 turns it off */
     bool log_debug = true;   /* the simulator is a debugging tool; --quiet drops the debug lines */
@@ -503,7 +518,8 @@ int main(int argc, char **argv)
     bool offline = false, panel = true, place_forced = false;
     sim_ctl_t ctl = {};
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
-    int edit_row = -1, edit_col = 0, stocks_mock = -1, stock_select = 0, flights_mock = -1;
+    int edit_row = -1, edit_col = 0, stocks_mock = -1, stock_select = 0, flights_mock = -1, printer_mock = -1;
+    const char *printer_pic_path = nullptr;
     const char *flight_select = nullptr;
     bool stocks_edit = false, stocks_add = false;
     const char *stocks_add_text = nullptr;
@@ -568,6 +584,10 @@ int main(int argc, char **argv)
             stock_select = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--flights-mock") && i + 1 < argc) {
             flights_mock = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--printer-pic") && i + 1 < argc) {
+            printer_pic_path = argv[++i];
+        } else if (!strcmp(argv[i], "--printer-mock") && i + 1 < argc) {
+            printer_mock = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--flight-select") && i + 1 < argc) {
             flight_select = argv[++i];
         } else if (!strcmp(argv[i], "--weather-mock") && i + 1 < argc) {
@@ -594,6 +614,8 @@ int main(int argc, char **argv)
             swipe_test = true;
         } else if (!strcmp(argv[i], "--settings-file") && i + 1 < argc) {
             settings_path = argv[++i];
+        } else if (!strcmp(argv[i], "--printer-setup-open")) {
+            printer_setup_open_at_start = true;
         } else if (!strcmp(argv[i], "--pair-open")) {
             pair_open = true;
         } else if (!strcmp(argv[i], "--pc-link") && i + 1 < argc) {
@@ -623,7 +645,7 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..3] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..3] [--printer-mock 0..12] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -657,6 +679,11 @@ int main(int argc, char **argv)
     settings_init(&settings, &kv.kv);
     static pairing_t pairing;   /* which PC agent may do more than send numbers (settings_path keeps it across runs) */
     pairing_init(&pairing, &(pairing_cfg_t){.kv = &kv.kv, .clock = hal_sim_clock(), .random = hal_sim_random()});
+    static printer_setup_t printer_setup;   /* the Bambu sign-in and serial, kept in the same storage as the pairing */
+    printer_setup_init(&printer_setup, &(printer_setup_cfg_t){.kv = &kv.kv, .clock = hal_sim_clock(), .random = hal_sim_random()});
+    if (printer_setup_open_at_start && printer_setup_open(&printer_setup)) {
+        LOG_I("printer setup window open, code %s", printer_setup_code(&printer_setup));   /* the simulator may log it; the device never does */
+    }
     if (pair_open && pairing_open(&pairing)) {
         LOG_I("pairing window open, code %s", pairing_code(&pairing));   /* the simulator may log it; the device never does */
     }
@@ -668,6 +695,7 @@ int main(int argc, char **argv)
     static weather_rec_t weather_body;
     static stocks_rec_t stocks_body;
     static flights_rec_t flights_body;
+    static printer_rec_t printer_body;
     static uint8_t device_body[1];   /* its real body arrives with the device status work */
     store_init(&store, nullptr);
 #ifdef DASH_DEV_BUILD
@@ -683,6 +711,7 @@ int main(int argc, char **argv)
                  store_bind(&store, STORE_WEATHER, &weather_body, sizeof weather_body, weather_max_age_ms) &&
                  store_bind(&store, STORE_STOCKS, &stocks_body, sizeof stocks_body, STOCKS_MAX_AGE_MS) &&
                  store_bind(&store, STORE_FLIGHTS, &flights_body, sizeof flights_body, FLIGHTS_MAX_AGE_MS) &&
+                 store_bind(&store, STORE_PRINTER, &printer_body, sizeof printer_body, PRINTER_MAX_AGE_MS) &&
                  store_bind(&store, STORE_DEVICE, device_body, sizeof device_body, 60'000);
     if (!bound) {
         LOG_E("cannot bind store records");
@@ -693,7 +722,10 @@ int main(int argc, char **argv)
     sched_init(&sched, nullptr);
     web.listener = -1;
     if (web_port > 0 && web_port < 65536) {
-        if (websrv_open(&web, (uint16_t)web_port, (const char *)web_page, web_page_len, web_handler, &settings)) {
+        static web_ctx_t web_ctx;
+        web_ctx = (web_ctx_t){.settings = &settings, .printer = &printer_setup};
+        if (websrv_open(&web, (uint16_t)web_port, (const char *)web_page, web_page_len, web_handler, &web_ctx)) {
+            websrv_add_page(&web, "/printer-setup", (const char *)printer_setup_page, printer_setup_page_len);
             LOG_I("web page: http://localhost:%d/  PC agent: ws://localhost:%d/ws", web_port, web_port);
         } else {
             LOG_W("cannot open the web page on port %d", web_port);
@@ -773,6 +805,13 @@ int main(int argc, char **argv)
         sched_enable(&sched, flights_job, false, sim_now());   /* canned planes instead of the live feed */
         LOG_I("mock flights: %s", flights_preset_name(flights_mock));
     }
+    if (printer_mock >= PRINTER_PRESET_COUNT || printer_mock < -1) {
+        fprintf(stderr, "--printer-mock wants 0..%d\n", PRINTER_PRESET_COUNT - 1);
+        return 1;
+    }
+    if (printer_mock >= 0) {
+        LOG_I("mock printer: %s", printer_preset_name(printer_mock));
+    }
     if (!hal_sim_http_init()) {
         LOG_E("cannot start the HTTP client");
         return 1;
@@ -805,6 +844,31 @@ int main(int argc, char **argv)
         LOG_W("cannot open the controls window");
     }
 
+    /* The picture of the plate on the Printer page: fetched from Bambu Cloud for the job the printer reports, or, with
+     * --printer-pic, a PNG file shown as the picture (nothing is fetched then). */
+    static uint8_t plate_buf_a[PLATE_PNG_MAX], plate_buf_b[PLATE_PNG_MAX];
+    static plate_pic_t plate_pic;
+    static plate_fetch_t plate_fetch;
+    plate_pic_init(&plate_pic, plate_buf_a, plate_buf_b);
+    if (printer_pic_path != nullptr) {
+        FILE *pf = fopen(printer_pic_path, "rb");
+        size_t pn = pf != nullptr ? fread(plate_buf_a, 1, PLATE_PNG_MAX, pf) : 0;
+        if (pf != nullptr) {
+            fclose(pf);
+        }
+        static uint8_t *const keep = plate_buf_a;
+        if (pn == 0 || !plate_pic_put(&plate_pic, "sim", 1, keep, pn)) {
+            fprintf(stderr, "--printer-pic: %s is not a PNG of at most %zu bytes\n", printer_pic_path, (size_t)PLATE_PNG_MAX);
+            return 2;
+        }
+    } else {
+        plate_fetch_init(&plate_fetch, hal_sim_http(), hal_sim_clock(), &kv.kv, &store, &plate_pic);
+        int plate_job = sched_add(&sched, &(sched_spec_t){.name = "plate", .run = plate_fetch_run, .user = &plate_fetch,
+                                                          .period_ms = PLATE_RUN_PERIOD_MS}, sim_now());
+        (void)plate_job;
+    }
+    printer_page_set_picture(&plate_pic);
+
     shell_init(lv_screen_active(), &settings, &store);
     settings_subscribe(&settings, on_location_setting, &ctl);
     settings_subscribe(&settings, on_stocks_setting, &stocks_link);
@@ -821,6 +885,9 @@ int main(int argc, char **argv)
     (void)wifi_restore(&wifi);
     settings_page_set_wifi(&wifi);
     settings_page_set_pairing(&pairing, &pc_link);
+    char setup_url[96];
+    snprintf(setup_url, sizeof setup_url, "http://localhost:%d/printer-setup", web_port);   /* the device shows its LAN address */
+    settings_page_set_printer_setup(&printer_setup, setup_url);
     static stock_search_t stock_find;
     stock_search_init(&stock_find, hal_sim_http(), hal_sim_worker_runner());
     stocks_page_set_search(&stock_find);
@@ -864,6 +931,12 @@ int main(int argc, char **argv)
     int shot_done = 0;
     uint32_t next_ui_tick = 0, next_wifi_poll = 0, next_mock = weather_max_age_ms / 2, next_flights_pub = 0;
     bool flights_cached_done = false;
+    uint32_t next_printer_pub = 0;
+    bool printer_cached_done = false;
+    static printer_rec_t printer_pub;
+    if (printer_mock >= 0) {
+        (void)printer_preset_fill(printer_mock, &printer_pub);
+    }
     int fetch_page = -1;   /* the page the fetch jobs were last paused for */
 
     while (!g_quit) {
@@ -882,6 +955,18 @@ int main(int argc, char **argv)
                 flights_cached_done = true;
             }
             next_flights_pub = now + (flights_mock == 3 ? 500 : 10'000);
+        }
+
+        if (printer_mock >= 0 && (int32_t)(now - next_printer_pub) >= 0) {
+            if (printer_mock == 6) {
+                printer_preset_advance(&printer_pub);   /* a small report every second, merged into the record */
+            }
+            if (printer_mock != 5 || !printer_cached_done) {   /* a stale preset is published once and left to age */
+                (void)store_publish(&store, STORE_PRINTER, &printer_pub, sizeof printer_pub,
+                                    printer_mock == 5 ? SRC_CACHED : SRC_LIVE, sim_now());
+                printer_cached_done = true;
+            }
+            next_printer_pub = now + (printer_mock == 6 ? 1000 : 10'000);
         }
 
         if (offline_after_ms && now >= offline_after_ms) {

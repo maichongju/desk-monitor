@@ -398,6 +398,17 @@ ICONS = {
     "pc": [("stroke", "M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"), ("stroke", "M9 20h6M12 16v4")],
     # The Flights page (docs/mockups/flights.html): a plane seen from above, nose up, rotated to its heading.
     "plane": [("fill", "M12 1.5l1.8 7.2 8.2 4.3v2.2l-8.2-2.3-.6 5.6 2.6 1.9v1.6L12 20.7l-3.8 1.3v-1.6l2.6-1.9-.6-5.6L2 15.2V13l8.2-4.3z")],
+    # The Printer page: a 3D printer (frame, nozzle, bed), the nozzle alone, and the heated bed.
+    "printer": [("stroke", "M4 3h16v18H4z"), ("stroke", "M9 7h6v3l-3 3-3-3z"), ("stroke", "M7 18h10")],
+    "nozzle": [("stroke", "M8 4h8v5l-4 5-4-5z"), ("stroke", "M12 17v3")],
+    "bed": [("stroke", "M3 14h18v4H3z"), ("stroke", "M8 10V6M12 10V6M16 10V6")],
+    "fan": [("dot", (12, 12, 1.8)),
+            ("stroke", "M12 10.2C12 6 10 3.5 7.5 4.5 5.5 5.5 7 9 10.3 10.8M13.8 12c4.2 0 6.7 2 5.7 4.5-1 2-4.5.5-6.3-2.8"
+                       "M12 13.8c0 4.2 2 6.7 4.5 5.7 2-1 .5-4.5-2.8-6.3M10.2 12c-4.2 0-6.7-2-5.7-4.5 1-2 4.5-.5 6.3 2.8")],
+    # The Bambu Lab mark (Simple Icons), shown before the material of a spool with a Bambu RFID tag.
+    "bambu": [("fill", "M12.662 24V8.959l8.535 3.369V24zm-9.859-.003v-7.521l8.534-3.371-.001 10.892zM2.803 0h8.533l.001 "
+                       "11.672-8.534 3.369zm9.859 0h8.535v10.892l-8.535-3.371z")],
+
 }
 
 ICON_SIZES = (20, 24)

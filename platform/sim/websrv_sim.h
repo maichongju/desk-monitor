@@ -27,7 +27,7 @@ typedef int (*websrv_handler_t)(void *ctx, const char *method, const char *path,
                                 char *out, size_t cap);
 
 constexpr int WEBSRV_MAX_CONNS = 4;
-constexpr size_t WEBSRV_REQUEST_MAX = 2048;   /* headers and body together */
+constexpr size_t WEBSRV_REQUEST_MAX = 4096;   /* headers and body together */
 constexpr size_t WEBSRV_REPLY_MAX = 1024;     /* the largest handler body */
 constexpr uint32_t WEBSRV_IDLE_MS = 5000;     /* a connection that does not finish its request is dropped */
 
@@ -60,6 +60,9 @@ typedef struct {
     uint16_t         port;
     const char      *page;       /* served at "/" and "/index.html", not copied */
     size_t           page_len;
+    const char      *extra_path;   /* a second page, served at this path (websrv_add_page); nullptr = none */
+    const char      *extra_page;
+    size_t           extra_len;
     websrv_handler_t handler;
     void            *ctx;
     websrv_conn_t    conns[WEBSRV_MAX_CONNS];
@@ -69,6 +72,9 @@ typedef struct {
 
 /* Starts listening on 127.0.0.1:`port`. False when the port is taken or sockets are unavailable. */
 bool websrv_open(websrv_t *w, uint16_t port, const char *page, size_t page_len, websrv_handler_t handler, void *ctx);
+
+/* Serves one more static page at `path` (for example "/printer-setup"). Not copied. A second call replaces the first. */
+void websrv_add_page(websrv_t *w, const char *path, const char *page, size_t page_len);
 
 /* Accepts, reads, answers and closes whatever is ready; never blocks. Call every loop turn. */
 void websrv_poll(websrv_t *w, uint32_t now_ms);

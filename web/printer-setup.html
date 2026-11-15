@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Printer setup</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1c2026; --dim: #6b7380; --line: #e1e4e9;
+    --accent: #2f6fed; --accent-text: #ffffff; --bad: #d23b3b; --ok: #1f9d55;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171b; --card: #1d2127; --text: #e8ebef; --dim: #8f98a5; --line: #2c323a;
+      --accent: #5b8def; --accent-text: #0e1116; --bad: #ef6b6b; --ok: #4cc27f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--dim); text-transform: uppercase;
+          letter-spacing: .04em; margin: 16px 0 6px; }
+  label:first-child { margin-top: 0; }
+  input, textarea, select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+                            border-radius: 8px; min-height: 44px; padding: 8px 12px; width: 100%; }
+  textarea { min-height: 112px; resize: vertical; word-break: break-all; font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+  #code { font-size: 28px; letter-spacing: .3em; text-align: center; }
+  #serial { text-transform: uppercase; }
+  .hint { color: var(--dim); font-size: 14px; margin: 6px 0 0; }
+  #state { margin: 0 0 16px; }
+  details { margin-top: 12px; color: var(--dim); font-size: 14px; }
+  summary { cursor: pointer; }
+  ol { margin: 8px 0 0; padding-left: 20px; }
+  button { font: inherit; color: var(--accent-text); background: var(--accent); border: 1px solid var(--accent);
+           border-radius: 8px; min-height: 44px; padding: 0 20px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 20px; }
+  button:disabled { opacity: .4; cursor: default; }
+  #msg { margin-top: 12px; font-size: 14px; color: var(--dim); min-height: 1.4em; }
+  #msg.bad { color: var(--bad); }
+  #msg.ok { color: var(--ok); }
+  #closed { color: var(--bad); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Printer setup</h1>
+
+  <section>
+    <p id="state" class="hint" role="status" aria-live="polite">Checking the device...</p>
+    <form id="form" autocomplete="off">
+      <label for="code">Code on the device</label>
+      <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required>
+
+      <label for="token">Bambu access token</label>
+      <textarea id="token" spellcheck="false" autocomplete="off" autocapitalize="off" required></textarea>
+      <details>
+        <summary>Where do I find the token?</summary>
+        <ol>
+          <li>Sign in at bambulab.com in a browser on a computer.</li>
+          <li>Press F12, open Application (Chrome, Edge) or Storage (Firefox), then Cookies, then bambulab.com.</li>
+          <li>Copy the whole value of the row named <b>token</b> and paste it here. It is a few hundred characters long.</li>
+        </ol>
+      </details>
+
+      <label for="serial">Printer serial number</label>
+      <input id="serial" maxlength="15" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      <p class="hint">15 letters and digits, on the printer's label or under Settings, Device. Not the name Bambu Studio shows.</p>
+
+      <label for="region">Bambu account region</label>
+      <select id="region">
+        <option value="global">Europe, Americas and the rest</option>
+        <option value="cn">China</option>
+      </select>
+
+      <button type="submit" id="go">Set up printer</button>
+      <p id="msg" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <p class="hint">This page runs on your home network without encryption, so use it only on a network you trust. The token is kept
+    on the device and is never shown again.</p>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+// What the device answers with, in words. Nothing from a reply is put into the page as markup.
+const ERRORS = {
+  closed: "The setup window is closed. Tap Set up printer on the device to open it again.",
+  wrong_code: "That is not the code on the device.",
+  bad_token: "That does not look like a complete token. Copy the whole value, without the name of the cookie.",
+  no_user: "That token does not say whose it is. Sign in again at bambulab.com and copy a fresh one.",
+  bad_serial: "The serial number is 15 letters and digits.",
+  bad_region: "Choose the region of your Bambu account.",
+  not_saved: "The device could not save it. Try again.",
+  bad_json: "The device could not read that. Try again."
+};
+
+function say(text, kind) {
+  const m = $("msg");
+  m.textContent = text;
+  m.className = kind || "";
+}
+
+function setEnabled(on) {
+  for (const el of $("form").elements) el.disabled = !on;
+}
+
+async function status() {
+  try {
+    const r = await fetch("/api/printer/status", { cache: "no-store" });
+    const s = await r.json();
+    if (s.open) {
+      $("state").textContent = "Enter the code shown on the device, then your Bambu details.";
+      setEnabled(true);
+    } else {
+      $("state").textContent = s.set
+        ? "A printer is already set up. To change it, tap Set up printer on the device."
+        : "The setup window is closed. Tap Set up printer on the device, then reload this page.";
+      setEnabled(false);
+    }
+  } catch (e) {
+    $("state").textContent = "Cannot reach the device.";
+    setEnabled(false);
+  }
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  say("Setting up...");
+  setEnabled(false);
+  let r, body;
+  try {
+    r = await fetch("/api/printer/setup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: $("code").value.trim(),
+        token: $("token").value,
+        serial: $("serial").value.trim(),
+        region: $("region").value
+      })
+    });
+    body = await r.json();
+  } catch (e) {
+    say("Cannot reach the device.", "bad");
+    setEnabled(true);
+    return;
+  }
+  if (r.ok && body.ok) {
+    $("token").value = "";
+    $("code").value = "";
+    say("Done. The printer page on the device will start showing it. You can close this page.", "ok");
+    $("state").textContent = "The printer is set up.";
+    return;
+  }
+  let text = ERRORS[body.error] || "The device refused that.";
+  if (body.error === "wrong_code" && typeof body.tries_left === "number") {
+    text += " " + body.tries_left + (body.tries_left === 1 ? " try" : " tries") + " left.";
+  }
+  say(text, "bad");
+  if (body.error === "closed") await status(); else setEnabled(true);
+});
+
+setEnabled(false);
+status();
+</script>
+</body>
+</html>

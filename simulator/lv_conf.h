@@ -27,8 +27,16 @@
 /* SDL window + mouse (simulator only) */
 #define LV_USE_SDL 1
 
+/* The QR code on the printer setup screen */
+#define LV_USE_QRCODE 1
+
 /* Used for the --screenshot option */
 #define LV_USE_SNAPSHOT 1
+
+/* The picture of the plate on the Printer page is a PNG in memory; decoded pictures are kept so a redraw does not decode
+ * it again. */
+#define LV_USE_LODEPNG 1
+#define LV_CACHE_DEF_SIZE (4 * 1024 * 1024)
 
 #define LV_GRADIENT_MAX_STOPS 3   /* the Weather background has three stops */
 

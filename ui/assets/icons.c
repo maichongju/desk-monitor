@@ -46,6 +46,11 @@ const lv_image_dsc_t *const icons_20[ICON_COUNT] = {
     [ICON_NET] = &icon_net_20,
     [ICON_PC] = &icon_pc_20,
     [ICON_PLANE] = &icon_plane_20,
+    [ICON_PRINTER] = &icon_printer_20,
+    [ICON_NOZZLE] = &icon_nozzle_20,
+    [ICON_BED] = &icon_bed_20,
+    [ICON_FAN] = &icon_fan_20,
+    [ICON_BAMBU] = &icon_bambu_20,
 };
 
 const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
@@ -93,4 +98,9 @@ const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
     [ICON_NET] = &icon_net_24,
     [ICON_PC] = &icon_pc_24,
     [ICON_PLANE] = &icon_plane_24,
+    [ICON_PRINTER] = &icon_printer_24,
+    [ICON_NOZZLE] = &icon_nozzle_24,
+    [ICON_BED] = &icon_bed_24,
+    [ICON_FAN] = &icon_fan_24,
+    [ICON_BAMBU] = &icon_bambu_24,
 };

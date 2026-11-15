@@ -55,7 +55,7 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 
 | Option | Meaning |
 | --- | --- |
-| `--page 0..4` | Start on that page (Home, System, Stocks, Weather, Flights) |
+| `--page 0..5` | Start on that page (Home, System, Stocks, Weather, Flights, Printer) |
 | `--shade` | Start with the pull-down shade open (`--popup` still works) |
 | `--settings` | Start in Settings |
 | `--settings-wifi-join ssid` | Open the Wi-Fi password screen for a listed network (screenshots) |
@@ -83,6 +83,9 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 | `--stocks-mock 0..4` | Canned Stocks data for each market state (open, pre-market, after hours, overnight, closed); turns the live fetch off |
 | `--stock-select n` | Select that stock in the list |
 | `--flights-mock 0..3` | Canned Flights data; turns the live fetch off |
+| `--printer-setup-open` | Start with the printer setup window open (its code is logged); the setup page is at `http://localhost:8080/printer-setup` |
+| `--printer-mock 0..12` | Canned Printer states (printing, idle, paused, finished, failed, stale, progressing, bare minimum, changing filament, three units, back spool, no AMS, ready with six units), replayed through the report parser |
+| `--printer-pic file.png` | Show a PNG as the picture of the plate on the Printer page (nothing is fetched from Bambu Cloud then); without it the page fetches the picture for the job the printer reports, when a printer is set up |
 | `--flight-select callsign` | Open that plane's card |
 | `--settings-cat n` | Open Settings on that category |
 | `--settings-picker n` | Open that time picker in Settings |

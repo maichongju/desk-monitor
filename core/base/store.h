@@ -20,6 +20,7 @@ typedef enum : uint8_t {
     STORE_WEATHER,
     STORE_STOCKS,
     STORE_FLIGHTS,
+    STORE_PRINTER,
     STORE_SYS,
     STORE_DEVICE,
 #ifdef DASH_DEV_BUILD
