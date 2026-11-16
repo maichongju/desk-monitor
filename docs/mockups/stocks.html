@@ -738,7 +738,7 @@ var M=[
  ['AAPL','Apple','231.40','0.8',1,72,'228.10','233.90','0,26 15,24 30,27 45,19 60,21 75,12 95,14 120,7'],
  ['NVDA','Nvidia','141.20','1.2',0,18,'139.80','145.60','0,8 15,12 30,8 45,17 60,15 75,24 95,21 120,28'],
  ['MSFT','Microsoft','418.90','0.3',1,55,'414.20','421.50','0,22 15,20 30,23 45,18 60,20 75,14 95,16 120,13'],
- ['GOOGL','Alphabet','172.10','0.5',1,80,'169.40','173.00','0,24 15,22 30,25 45,20 60,21 75,16 95,17 120,12'],
+ ['GOOG','Alphabet','172.10','0.5',1,80,'169.40','173.00','0,24 15,22 30,25 45,20 60,21 75,16 95,17 120,12'],
  ['TSLA','Tesla','248.70','2.1',0,8,'247.90','259.30','0,6 15,10 30,14 45,12 60,20 75,24 95,22 120,30'],
  ['AMZN','Amazon','198.30','1.1',1,90,'194.70','198.90','0,28 15,25 30,26 45,20 60,18 75,14 95,10 120,6']];
 function cg(s){return '<span class="chg '+(s[4]?'up':'dn')+'"><span class="ic fill" data-i="'+(s[4]?'aup':'adn')+'"></span>'+s[3]+'%</span>'}
@@ -752,7 +752,7 @@ var S=[
  ['AAPL','Apple','231.40','1.84','0.8',1,228.10,233.90,164.10,260.10,1.2,6.4,18.2,0.35],
  ['NVDA','Nvidia','141.20','1.72','1.2',0,139.80,145.60,86.60,152.90,-2.1,108.2,146.3,-0.42],
  ['MSFT','Microsoft','418.90','1.26','0.3',1,414.20,421.50,344.80,468.40,0.4,-3.1,5.6,0.18],
- ['GOOGL','Alphabet','172.10','0.86','0.5',1,169.40,173.00,140.50,191.20,1.0,-2.2,11.0,-0.10],
+ ['GOOG','Alphabet','172.10','0.86','0.5',1,169.40,173.00,140.50,191.20,1.0,-2.2,11.0,-0.10],
  ['TSLA','Tesla','248.70','5.33','2.1',0,247.90,259.30,138.80,488.50,-6.2,12.5,-4.1,-1.25],
  ['AMZN','Amazon','198.30','2.16','1.1',1,194.70,198.90,151.60,242.50,2.3,-5.0,9.0,0.40],
  ['SHOP.TO','Shopify','158.60','2.30','1.5',1,155.80,159.40,89.20,172.50,2.4,-3.9,31.2,0.40],
@@ -807,7 +807,7 @@ function detail(idx,s,mode){var v=view(s,mode),P=v.P,c=v.up?'up':'dn',tg=TAGS[mo
 var STM={reg:'open',pre:'pre',after:'after',night:'night',closed:'closed'};
 
 /* more-info options (narrow list, wider detail) */
-var OV={AAPL:['229.80','52.1M'],NVDA:['140.60','212M'],MSFT:['416.20','18.4M'],GOOGL:['170.30','21.7M'],TSLA:['255.10','97.3M'],AMZN:['196.40','34.8M'],META:['560.10','12.3M'],'BRK.A':['710800','0.01M']};
+var OV={AAPL:['229.80','52.1M'],NVDA:['140.60','212M'],MSFT:['416.20','18.4M'],GOOG:['170.30','21.7M'],TSLA:['255.10','97.3M'],AMZN:['196.40','34.8M'],META:['560.10','12.3M'],'BRK.A':['710800','0.01M']};
 function slider(lab,x,lo,hi){var p=Math.max(0,Math.min(100,(x-lo)/(hi-lo)*100));return '<div class="dr"><span class="k2">'+lab+'</span><span>'+fp(lo)+'</span><div class="rng"><i style="left:'+p.toFixed(0)+'%"></i></div><span>'+fp(hi)+'</span></div>'}
 function sl2(lab,x,lo,hi){var p=Math.max(0,Math.min(100,(x-lo)/(hi-lo)*100));return '<div class="s2"><div class="k2">'+lab+'</div><div class="rng"><i style="left:'+p.toFixed(0)+'%"></i></div><div class="lh"><span>'+fp(lo)+'</span><span>'+fp(hi)+'</span></div></div>'}
 function ret3(s){return rt('5D',s[10])+rt('3M',s[11])+rt('YTD',s[12])}
@@ -833,8 +833,8 @@ function erow(s,k,n){return '<div class="sr ed"><span class="sy">'+s[0]+'</span>
 function splitE(n){var rows=S.slice(0,n).map(function(s,k){return erow(s,k,n)}).join('');
  return '<div class="stS fD ew"><div class="sl">'+rows+'</div><div class="ebar"><div class="el"><b>Edit watchlist</b><span>Tap the red cross to remove a stock. Use the arrows to change the order.</span></div><div class="er"><em>'+n+' of 8</em><span class="abtn'+(n>=8?' off':'')+'">'+ico('plus')+'Add stock</span><span class="abtn fill">Done</span></div></div></div>'}
 function aframe(title,inner,tm){return '<div class="wrap"><div class="scr night"><div class="bar"><span class="st" style="color:var(--mist)">'+ico('back')+'<span class="sb-t">'+title+'</span></span><span class="t">'+(tm||'14:20')+'</span><span class="rt"><span class="st">'+ico('bright')+'</span><span class="st gear">'+ico('gear')+'</span></span></div>'+inner+'</div></div>'}
-var PO=[['AAPL','Apple'],['MSFT','Microsoft'],['NVDA','Nvidia'],['AMZN','Amazon'],['GOOGL','Alphabet'],['META','Meta'],['TSLA','Tesla'],['BRK.B','Berkshire'],['JPM','JPMorgan'],['V','Visa'],['WMT','Walmart'],['XOM','Exxon Mobil']];
-var HAVE={AAPL:1,NVDA:1,MSFT:1,GOOGL:1,TSLA:1};
+var PO=[['AAPL','Apple'],['MSFT','Microsoft'],['NVDA','Nvidia'],['AMZN','Amazon'],['GOOG','Alphabet'],['META','Meta'],['TSLA','Tesla'],['BRK.B','Berkshire'],['JPM','JPMorgan'],['V','Visa'],['WMT','Walmart'],['XOM','Exxon Mobil']];
+var HAVE={AAPL:1,NVDA:1,MSFT:1,GOOG:1,TSLA:1};
 function popular(){return '<div class="pop">'+PO.map(function(x){var h=HAVE[x[0]];return '<div class="'+(h?'have':'')+'"><b>'+x[0]+'</b><span>'+x[1]+'</span>'+(h?'<i>'+ico('check')+'</i>':'')+'</div>'}).join('')+'</div>'}
 var K1=['q w e r t y u i o p','a s d f g h j k l','z x c v b n m'];
 function kbd(){var r=K1.map(function(row,i){var k=row.split(' ').map(function(c){return '<span class="key">'+c+'</span>'}).join('');

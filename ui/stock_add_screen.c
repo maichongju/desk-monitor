@@ -32,7 +32,7 @@ typedef struct {
 
 static const popular_t POPULAR[12] = {
     {"AAPL", "Apple"},      {"MSFT", "Microsoft"}, {"NVDA", "Nvidia"},    {"AMZN", "Amazon"},
-    {"GOOGL", "Alphabet"},  {"META", "Meta"},      {"TSLA", "Tesla"},     {"BRK-B", "Berkshire"},
+    {"GOOG", "Alphabet"},  {"META", "Meta"},      {"TSLA", "Tesla"},     {"BRK-B", "Berkshire"},
     {"JPM", "JPMorgan"},    {"V", "Visa"},         {"WMT", "Walmart"},    {"XOM", "Exxon Mobil"},
 };
 
