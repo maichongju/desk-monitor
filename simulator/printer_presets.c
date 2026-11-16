@@ -31,6 +31,7 @@ static void apply(printer_rec_t *r, const char *json)
 static const char *const NAMES[PRINTER_PRESET_COUNT] = {
     "printing", "idle", "paused", "finished", "failed, door open", "printing, stale", "printing, progressing", "bare minimum",
     "changing filament", "three units", "back spool", "no AMS", "ready, six units",
+    "one warning", "three warnings", "seven warnings", "one notice", "undescribed (skipped)",
 };
 
 const char *printer_preset_name(int index)
@@ -72,6 +73,25 @@ bool printer_preset_fill(int index, printer_rec_t *rec)
     case 4:
         apply(rec, "{\"print\":{\"gcode_state\":\"FAILED\",\"print_error\":83902467,\"stat\":\"00800000\","
                    "\"hms\":[{\"attr\":83902464,\"code\":65539}],\"nozzle_target_temper\":0,\"bed_target_temper\":0}}");
+        break;
+    case 13:  /* one warning: the nozzle is clogged (serious) */
+        apply(rec, "{\"print\":{\"hms\":[{\"attr\":50338304,\"code\":131074}]}}");
+        break;
+    case 14:  /* three: a clogged nozzle, an AMS spool that ran out (serious), and a notice (the door is open) */
+        apply(rec, "{\"print\":{\"hms\":[{\"attr\":83887104,\"code\":196616},{\"attr\":50338304,\"code\":131074},"
+                   "{\"attr\":117449216,\"code\":131073}]}}");
+        break;
+    case 15:  /* seven: more than the list shows at once */
+        apply(rec, "{\"print\":{\"hms\":[{\"attr\":50338304,\"code\":131074},{\"attr\":117449216,\"code\":131073},"
+                   "{\"attr\":50334976,\"code\":65543},{\"attr\":50339840,\"code\":65540},"
+                   "{\"attr\":50332416,\"code\":131074},{\"attr\":83887104,\"code\":196616},"
+                   "{\"attr\":201327360,\"code\":196616}]}}");
+        break;
+    case 16:  /* only a notice Bambu describes (the door is open) */
+        apply(rec, "{\"print\":{\"hms\":[{\"attr\":83887104,\"code\":196616}]}}");
+        break;
+    case 17:  /* what the real printer sent once: a notice Bambu has no description for, so nothing shows */
+        apply(rec, "{\"print\":{\"hms\":[{\"attr\":83886592,\"code\":196618}]}}");
         break;
     case 8:   /* changing filament: the second spool, the nozzle still heating */
         apply(rec, "{\"print\":{\"stg_cur\":4,\"nozzle_temper\":188,\"ams\":{\"tray_now\":\"1\"}}}");

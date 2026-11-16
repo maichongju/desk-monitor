@@ -21,6 +21,7 @@ constexpr int PRINTER_TASK_MAX = 24;         /* Bambu Cloud's job id (a number a
 constexpr int PRINTER_TRAY_NAME_MAX = 16;    /* "PLA Basic", "PETG HF" and the terminator */
 constexpr int PRINTER_TRAYS_MAX = 16;        /* four AMS units of four slots; the tray of unit u, slot s is u * 4 + s */
 constexpr int PRINTER_HT_MAX = 4;            /* AMS HT units, one slot each; the printer numbers them 128 to 131 */
+constexpr int PRINTER_HMS_MAX = 16;          /* health messages kept; the printer rarely reports more than a few */
 constexpr int PRINTER_UNITS_MAX = 8;         /* humidity and presence slots: AMS 0..3, then AMS HT 4..7 */
 constexpr int16_t PRINTER_TRAY_EXTERNAL = 254;   /* tray_now while the spool on the back of the printer feeds it */
 constexpr int16_t PRINTER_NONE = INT16_MIN;  /* a temperature the printer did not send */
@@ -46,6 +47,12 @@ typedef struct {
     bool     bambu;                            /* a Bambu Lab spool: its RFID tag was read */
 } printer_tray_t;
 
+/* One health message (HMS) as the printer reports it: `attr` and `code` are its two 32-bit numbers. The part of the
+ * printer is the top byte of `attr`; the severity (1 fatal .. 4 info) is the upper half of `code`. See hms.h. */
+typedef struct {
+    uint32_t attr, code;
+} printer_hms_t;
+
 /* STORE_PRINTER. Temperatures are whole degrees C. */
 typedef struct {
     printer_state_t state;
@@ -57,7 +64,8 @@ typedef struct {
     int16_t         chamber;                   /* PRINTER_NONE on a printer without a chamber sensor */
     int8_t          door;                      /* -1 unknown, 0 closed, 1 open */
     uint32_t        error;                     /* the printer's print_error code, 0 = none */
-    uint8_t         hms_count;                 /* how many health messages are active */
+    uint8_t         hms_count;                 /* how many health messages are active (at most PRINTER_HMS_MAX) */
+    printer_hms_t   hms[PRINTER_HMS_MAX];      /* the first hms_count of them */
     char            file[PRINTER_FILE_MAX];    /* what is printing or was printed last; empty when unknown */
     char            task_id[PRINTER_TASK_MAX]; /* the cloud job being printed; empty for a print started from the SD card */
     int16_t         plate;                     /* the plate of the job (1 and up); 0 = not known yet */
@@ -84,7 +92,8 @@ void printer_rec_init(printer_rec_t *r);
 /* A print is under way or about to be: prepare, running or paused. */
 [[nodiscard]] bool printer_active(const printer_rec_t *r);
 
-/* Something wants the owner's eye: the print failed, or an error code or a health message is active. */
+/* Something wants the owner's eye: the print failed, or there is a warning (hms.h: a print error, or a health message
+ * that is fatal, serious or of a severity this software does not know). A notice or an info message does not count. */
 [[nodiscard]] bool printer_attention(const printer_rec_t *r);
 
 /* How many trays hold a spool: AMS, AMS HT and the back spool. */

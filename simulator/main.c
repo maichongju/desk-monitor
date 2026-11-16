@@ -717,7 +717,7 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..3] [--printer-mock 0..12] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..3] [--printer-mock 0..17] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }

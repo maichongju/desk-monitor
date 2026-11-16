@@ -32,6 +32,7 @@ typedef enum : uint8_t {
     ICON_INFO,
     ICON_BACK,
     ICON_CHEV,
+    ICON_WARN,
     ICON_BKSP,
     ICON_SHIFT,
     ICON_GEAR,
@@ -114,6 +115,8 @@ extern const lv_image_dsc_t icon_back_20;
 extern const lv_image_dsc_t icon_back_24;
 extern const lv_image_dsc_t icon_chev_20;
 extern const lv_image_dsc_t icon_chev_24;
+extern const lv_image_dsc_t icon_warn_20;
+extern const lv_image_dsc_t icon_warn_24;
 extern const lv_image_dsc_t icon_bksp_20;
 extern const lv_image_dsc_t icon_bksp_24;
 extern const lv_image_dsc_t icon_shift_20;

@@ -8,6 +8,7 @@
 #include "clockfmt.h"
 #include "layout.h"
 #include "pages.h"
+#include "printer/hms.h"
 #include "printer/printer.h"
 #include "printer/printer_link.h"
 #include "records.h"
@@ -40,6 +41,7 @@ constexpr int UNITS_LIST_MAX = PRINTER_TRAYS_MAX / 4 + PRINTER_HT_MAX + 1;
 
 typedef enum : uint8_t { LOADING, LIVE, STALE } state_t;
 typedef enum : uint8_t { UNIT_AMS, UNIT_HT, UNIT_EXT } unit_kind_t;
+typedef enum : uint8_t { OVER_NONE, OVER_LIST, OVER_DETAIL } over_mode_t;
 
 /* One stop of the spool row: an AMS (four slots), an AMS HT (one) or the spool on the back of the printer. */
 typedef struct {
@@ -68,6 +70,11 @@ static struct {
     uint32_t           pic_version;
     lv_obj_t          *pic_img;
     lv_obj_t     *tile, *root, *view;
+    lv_obj_t     *over;              /* the warnings list and detail screen, over everything, hidden when closed */
+    over_mode_t   mode;
+    bool          from_list;         /* the detail screen was opened from the list */
+    printer_alert_t al[PRINTER_HMS_MAX + 1];   /* what the list shows */
+    size_t        al_n;
     settings_t   *settings;
     lv_obj_t     *empty, *empty_icon, *empty_title, *empty_sub;
     printer_rec_t last;
@@ -634,16 +641,234 @@ static void overview_view(lv_obj_t *p, const ctx_t *c, const unit_t *u, int n)
     }
 }
 
+/* ---- warnings: the chip on the page, the list over it and the detail screen (docs/mockups/printer.html, "Warnings") ---- */
+
+constexpr int OVER_ROW_H = 72;
+constexpr int OVER_HEAD_H = 64;
+constexpr int OVER_SHEET_X = LAYOUT_MARGIN;
+constexpr int OVER_SHEET_Y = 48;
+constexpr int OVER_SHEET_H = 392;
+constexpr int QR_BOX = 260;
+constexpr int QR_PAD = 16;
+constexpr int CHIP_MAX_W = 330;            /* the room for the chip in the title row */
+
+static void tint(lv_obj_t *tile);
+
+static lv_color_t alert_col(hms_sev_t sev)
+{
+    return sev == HMS_COMMON ? COL_WARN : sev == HMS_INFO ? COL_DIM : COL_HOT;
+}
+
+static void over_list(void);
+static void over_detail(const printer_alert_t *a, bool from_list);
+
+/* Closes the list or the detail screen and gives the top bar back. */
+static void over_close(void)
+{
+    if (pp.mode == OVER_NONE) {
+        return;
+    }
+    bool bar = pp.mode == OVER_DETAIL;
+    pp.mode = OVER_NONE;
+    lv_obj_clean(pp.over);
+    lv_obj_set_hidden(pp.over, true);
+    if (bar) {
+        shell_bar_subpage("Warning", nullptr);
+    }
+}
+
+/* Tapping the list's dim background, its X or a row changes what is on screen, which deletes the object that is
+ * handling the tap, so these run after the event. */
+static void async_close(void *unused)
+{
+    (void)unused;
+    over_close();
+}
+
+static void async_row(void *row)
+{
+    int i = (int)(intptr_t)row;
+    if (pp.mode == OVER_LIST && i >= 0 && (size_t)i < pp.al_n) {
+        over_detail(&pp.al[i], true);
+    }
+}
+
+static void tap_close(lv_event_t *e)
+{
+    (void)e;
+    lv_async_call(async_close, nullptr);
+}
+
+static void tap_row(lv_event_t *e)
+{
+    lv_async_call(async_row, lv_event_get_user_data(e));
+}
+
+static void detail_back(void)
+{
+    if (pp.from_list && pp.al_n > 1) {
+        pp.mode = OVER_NONE;   /* the bar is handed back here, then the list opens */
+        shell_bar_subpage("Warning", nullptr);
+        over_list();
+    } else {
+        over_close();
+    }
+}
+
+static void over_detail(const printer_alert_t *a, bool from_list)
+{
+    printer_alert_t d = *a;   /* `a` may point into what is cleaned below */
+    lv_obj_clean(pp.over);
+    lv_obj_set_hidden(pp.over, false);
+    pp.mode = OVER_DETAIL;
+    pp.from_list = from_list;
+    shell_bar_subpage("Warning", detail_back);
+
+    lv_obj_t *s = box(pp.over, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
+    tint(s);
+    lv_obj_set_clickable(s, true);   /* nothing under it may be tapped */
+    lv_color_t col = alert_col(d.sev);
+    icon(s, ICON_WARN, 24, col, L, 114);
+    char b[48];
+    hms_title(&d, b, sizeof b);
+    lv_obj_t *t = label(s, FONT_VALUE, COL_TEXT, b, L + 40, 96);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_width(t, 720);
+    snprintf(b, sizeof b, "%s - %s", d.part, d.is_error ? "Print error" : hms_sev_name(d.sev));
+    label(s, FONT_TEXT, COL_DIM, b, L + 40, 144);
+    label(s, FONT_TEXT, COL_DIM, d.code, L + 40, 184);
+    /* Bambu's own sentence when it has one (up to three lines), else a line that says there is none */
+    char why[160];
+    (void)hms_detail(&d, why, sizeof why);
+    lv_obj_t *n = label(s, FONT_TEXT, COL_TEXT, why[0] != '\0' ? why : "Bambu has no description for this code. Scan it to see their page.",
+                        L + 40, 236);
+    if (why[0] == '\0') {
+        lv_obj_set_style_text_color(n, COL_DIM, 0);
+    }
+    lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(n, 680, 3 * lv_font_get_line_height(FONT_TEXT));
+
+    lv_obj_t *qb = rect(s, 900, 84, QR_BOX, QR_BOX, lv_color_hex(0xE6EAF0), 10);
+    char url[HMS_URL_MAX];
+    (void)hms_url(&d, url, sizeof url);
+    lv_obj_t *qr = lv_qrcode_create(qb);
+    lv_qrcode_set_size(qr, QR_BOX - 2 * QR_PAD);
+    lv_qrcode_set_dark_color(qr, lv_color_hex(0x0E1116));
+    lv_qrcode_set_light_color(qr, lv_color_hex(0xE6EAF0));
+    (void)lv_qrcode_update(qr, url, (uint32_t)strlen(url));
+    lv_obj_set_pos(qr, QR_PAD, QR_PAD);
+    lv_obj_t *cap = label(s, FONT_LABEL, COL_DIM, "Scan to learn more", 0, 358);
+    lv_obj_set_x(cap, 900 + QR_BOX / 2 - text_w(cap) / 2);
+}
+
+/* The list: one row per alert, four and a bit visible, scrolling when there are more. */
+static void over_list(void)
+{
+    pp.al_n = printer_alerts(&pp.last, pp.al, PRINTER_HMS_MAX + 1);
+    if (pp.al_n == 0) {
+        over_close();
+        return;
+    }
+    lv_obj_clean(pp.over);
+    lv_obj_set_hidden(pp.over, false);
+    pp.mode = OVER_LIST;
+
+    lv_obj_t *dim = rect(pp.over, 0, LAYOUT_BAR_H, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H - LAYOUT_BAR_H, lv_color_hex(0x05060B), 0);
+    lv_obj_set_style_bg_opa(dim, LV_OPA_60, 0);
+    lv_obj_set_clickable(dim, true);
+    lv_obj_add_event_cb(dim, tap_close, LV_EVENT_CLICKED, nullptr);
+
+    int w = LAYOUT_SCREEN_W - 2 * OVER_SHEET_X;
+    lv_obj_t *sh = rect(pp.over, OVER_SHEET_X, OVER_SHEET_Y, w, OVER_SHEET_H, lv_color_hex(0x090C1A), 14);
+    lv_obj_set_style_bg_opa(sh, LV_OPA_90, 0);
+    lv_obj_set_style_border_width(sh, 1, 0);
+    lv_obj_set_style_border_color(sh, lv_color_hex(0x2A2E3E), 0);
+    lv_obj_set_clickable(sh, true);   /* a tap on the sheet itself does nothing, it must not reach the dim background */
+
+    /* the same count as the chip on the page: warnings, then the notices that are not counted there */
+    int warns = printer_warning_count(&pp.last);
+    int notes = (int)pp.al_n - warns;
+    char cnt[40];
+    if (notes > 0 && warns > 0) {
+        snprintf(cnt, sizeof cnt, "%d warning%s, %d notice%s", warns, warns == 1 ? "" : "s", notes, notes == 1 ? "" : "s");
+    } else if (notes > 0) {
+        snprintf(cnt, sizeof cnt, "%d notice%s", notes, notes == 1 ? "" : "s");
+    } else {
+        snprintf(cnt, sizeof cnt, "%d warning%s", warns, warns == 1 ? "" : "s");
+    }
+    label_c(sh, FONT_TEXT, COL_TEXT, cnt, 28, OVER_HEAD_H / 2);
+    lv_obj_t *x = box(sh, w - OVER_HEAD_H - 2, 0, OVER_HEAD_H, OVER_HEAD_H);
+    icon(x, ICON_CLOSE, 24, COL_TEXT, OVER_HEAD_H / 2 - 12, OVER_HEAD_H / 2);
+    lv_obj_set_clickable(x, true);
+    lv_obj_add_event_cb(x, tap_close, LV_EVENT_CLICKED, nullptr);
+
+    int view_h = OVER_SHEET_H - OVER_HEAD_H - 2;
+    lv_obj_t *list = box(sh, 0, OVER_HEAD_H, w - 2, view_h);
+    lv_obj_set_scrollable(list, true);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_width(list, 4, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(list, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(list, 6, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list, COL_DIM, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(list, LV_OPA_COVER, LV_PART_SCROLLBAR);
+    lv_obj_set_clickable(list, true);
+    rect(sh, 0, OVER_HEAD_H - 1, w - 2, 1, lv_color_hex(0x2A2E3E), 0);
+
+    for (size_t i = 0; i < pp.al_n; i++) {
+        const printer_alert_t *a = &pp.al[i];
+        lv_obj_t *row = box(list, 0, (int)i * OVER_ROW_H, w - 2, OVER_ROW_H);
+        lv_obj_set_clickable(row, true);
+        lv_obj_add_event_cb(row, tap_row, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        icon(row, ICON_WARN, 24, alert_col(a->sev), 28, OVER_ROW_H / 2);
+        char t[48];
+        hms_title(a, t, sizeof t);
+        lv_obj_t *tl = label_c(row, FONT_TEXT, COL_TEXT, t, 76, 22);
+        lv_label_set_long_mode(tl, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_width(tl, w - 76 - 90);
+        char sub[48];
+        snprintf(sub, sizeof sub, "%s - %s", a->part, a->is_error ? "Print error" : hms_sev_name(a->sev));
+        label_c(row, FONT_LABEL, COL_DIM, sub, 76, 50);
+        icon(row, ICON_CHEV, 24, COL_DIM, w - 2 - 28 - 24, OVER_ROW_H / 2);
+    }
+}
+
+/* The record changed: what the list shows follows it, and the screens close when nothing is left. */
+static void over_sync(void)
+{
+    if (pp.mode == OVER_LIST) {
+        printer_alert_t now[PRINTER_HMS_MAX + 1];
+        size_t n = printer_alerts(&pp.last, now, PRINTER_HMS_MAX + 1);
+        bool same = n == pp.al_n;
+        for (size_t i = 0; same && i < n; i++) {
+            same = now[i].is_error == pp.al[i].is_error && now[i].attr == pp.al[i].attr && now[i].num == pp.al[i].num;
+        }
+        if (!same) {
+            over_list();
+        }
+    }
+}
+
+/* A tap on the chip: the one warning, or the list when there are several. */
+static void chip_click(lv_event_t *e)
+{
+    (void)e;
+    printer_alert_t al[PRINTER_HMS_MAX + 1];
+    size_t n = printer_alerts(&pp.last, al, PRINTER_HMS_MAX + 1);
+    if (n == 1) {
+        over_detail(&al[0], false);
+    } else if (n > 1) {
+        over_list();
+    }
+}
+
 /* ---- the page ---- */
 
 static void alerts_view(lv_obj_t *p, const printer_rec_t *r)
 {
-    char b[32] = "";
-    if (r->error != 0) {
-        snprintf(b, sizeof b, "Error %04X-%04X", (unsigned)(r->error >> 16), (unsigned)(r->error & 0xFFFF));
-    } else if (r->hms_count != 0) {
-        snprintf(b, sizeof b, "%u warning%s", (unsigned)r->hms_count, r->hms_count == 1 ? "" : "s");
-    }
+    printer_alert_t al[PRINTER_HMS_MAX + 1];
+    size_t n = printer_alerts(r, al, PRINTER_HMS_MAX + 1);
+    int warns = printer_warning_count(r);
     int right = R + RW;
     if (r->door == 1) {
         lv_obj_t *d = label_c(p, FONT_TEXT, COL_WARN, "Door open", 0, TITLE_Y + 18);
@@ -651,10 +876,37 @@ static void alerts_view(lv_obj_t *p, const printer_rec_t *r)
         lv_obj_set_x(d, right);
         right -= 24;
     }
-    if (b[0] != '\0') {
-        lv_obj_t *e = label_c(p, FONT_TEXT, COL_HOT, b, 0, TITLE_Y + 18);
-        lv_obj_set_x(e, right - text_w(e));
+    if (n == 0) {
+        return;
     }
+    /* "Nozzle clogged", or how many when there are several; red for warnings, amber when there are only notices */
+    char b[48];
+    if (n == 1) {
+        hms_title(&al[0], b, sizeof b);
+    } else if (warns > 0) {
+        snprintf(b, sizeof b, "%d warning%s", warns, warns == 1 ? "" : "s");
+    } else {
+        snprintf(b, sizeof b, "%u notices", (unsigned)n);
+    }
+    lv_color_t col = warns > 0 ? COL_HOT : COL_WARN;
+    int cy = TITLE_Y + 18;
+    int chev_x = right - 20;
+    icon(p, ICON_CHEV, 20, COL_DIM, chev_x, cy);
+    lv_obj_t *e = label_c(p, FONT_TEXT, col, b, 0, cy);
+    lv_label_set_long_mode(e, LV_LABEL_LONG_MODE_DOTS);
+    int maxw = CHIP_MAX_W - 24 - 8 - 20 - 8 - (r->door == 1 ? 130 : 0);
+    int w = text_w(e);
+    if (w > maxw) {
+        lv_obj_set_width(e, maxw);
+        w = maxw;
+    }
+    int ex = chev_x - 8 - w;
+    lv_obj_set_x(e, ex);
+    int ix = ex - 8 - 24;
+    icon(p, ICON_WARN, 24, col, ix, cy);
+    lv_obj_t *hit = box(p, ix - 12, cy - 30, right + 8 - (ix - 12), 60);
+    lv_obj_set_clickable(hit, true);
+    lv_obj_add_event_cb(hit, chip_click, LV_EVENT_CLICKED, nullptr);
 }
 
 static void right_text(lv_obj_t *p, const char *s, lv_color_t color)
@@ -700,7 +952,8 @@ static void page_view(lv_obj_t *p, const ctx_t *c)
     }
     facts_view(p, r);
 
-    bool alert = r->error != 0 || r->hms_count != 0 || r->door == 1;
+    printer_alert_t scratch[PRINTER_HMS_MAX + 1];
+    bool alert = printer_alerts(r, scratch, PRINTER_HMS_MAX + 1) != 0 || r->door == 1;
     const char *stage = "";
     lv_color_t stage_col = COL_DIM;
     if (r->state == PRINTER_PAUSED) {
@@ -892,6 +1145,11 @@ static void render(const printer_rec_t *r, state_t st, bool have, const store_in
         warn = true;
     }
     shell_bar_note(PAGE_PRINTER, note, warn);
+    if (!have || refused) {
+        over_close();   /* nothing to explain */
+    } else {
+        over_sync();
+    }
 
     lv_obj_clean(pp.view);
     lv_obj_set_style_opa(pp.root, have && st == STALE ? STALE_OPA : LV_OPA_COVER, 0);
@@ -913,6 +1171,9 @@ void printer_page_refresh(const store_t *store, uint32_t now_ms)
         return;
     }
     pp.now_ms = now_ms;
+    if (pp.mode != OVER_NONE && shell_page() != PAGE_PRINTER) {
+        over_close();   /* swiped away */
+    }
     store_info_t info = {};
     bool have = store_read(store, STORE_PRINTER, &pp.last, sizeof pp.last, now_ms, &info);
     state_t st = !have ? LOADING : info.freshness == REC_FRESH && info.src == SRC_LIVE ? LIVE : STALE;
@@ -997,6 +1258,8 @@ void printer_page_build(lv_obj_t *tile, settings_t *settings)
     lv_obj_set_hidden(pp.pic_img, true);
     pp.view = box(pp.root, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     build_empty();
+    pp.over = box(tile, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
+    lv_obj_set_hidden(pp.over, true);
     printer_rec_init(&pp.last);
     lv_obj_set_hidden(pp.empty, false);
 }

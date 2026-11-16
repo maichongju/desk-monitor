@@ -375,6 +375,33 @@ static bool start(printer_link_t *l, uint32_t now)
 
 /* ---- the stream ---- */
 
+/* The printer's own warning is shown as "1 warning" by the page; the log says which one, once per change, so the code
+ * can be looked up on Bambu's wiki. `payload` is the report just applied. */
+static void log_health(printer_link_t *l, const char *payload, size_t len)
+{
+    if (l->rec.error == l->logged_error && l->rec.hms_count == l->logged_hms) {
+        return;
+    }
+    l->logged_error = l->rec.error;
+    l->logged_hms = l->rec.hms_count;
+    char hms[200] = "";
+    for (size_t i = 0; i + 7 < len; i++) {
+        if (memcmp(payload + i, "\"hms\":[", 7) == 0) {
+            size_t n = 0;
+            for (size_t j = i + 6; j < len && n + 1 < sizeof hms; j++) {
+                hms[n++] = payload[j];
+                if (payload[j] == ']') {
+                    break;
+                }
+            }
+            hms[n] = '\0';
+            break;
+        }
+    }
+    LOG_I("printer link: health: print_error %u (0x%08X), %u health message(s) %s", (unsigned)l->rec.error,
+          (unsigned)l->rec.error, (unsigned)l->rec.hms_count, hms);
+}
+
 /* Returns false when the connection should be dropped (or was refused and is already closed). */
 static bool handle(printer_link_t *l, const mqtt_pkt_t *p, uint32_t now)
 {
@@ -400,6 +427,7 @@ static bool handle(printer_link_t *l, const mqtt_pkt_t *p, uint32_t now)
         if (l->state == PRINTER_LINK_ONLINE && p->topic_len == strlen(l->report_topic) &&
             memcmp(p->topic, l->report_topic, p->topic_len) == 0 &&
             bambu_report_apply(&l->rec, (const char *)p->payload, p->payload_len) == BAMBU_REPORT_APPLIED) {
+            log_health(l, (const char *)p->payload, p->payload_len);
             (void)store_publish(l->cfg.store, STORE_PRINTER, &l->rec, sizeof l->rec, SRC_LIVE, now);
         }
         return true;

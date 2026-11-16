@@ -666,6 +666,29 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .pr .h112 small{font-size:30px;font-weight:400;color:var(--dim);letter-spacing:0;margin-left:14px}
 .pr .vr{width:1px;background:rgba(233,236,245,.12)}
 .pr .stage{font-size:24px;color:var(--dim)}
+.pr .wdim{left:0;right:0;top:40px;bottom:0;background:rgba(5,6,11,.62)}
+.pr .wsh{left:36px;right:36px;top:48px;height:392px;border-radius:14px;background:rgba(9,12,26,.96);border:1px solid var(--line);overflow:hidden}
+.pr .wh{position:absolute;left:0;right:0;top:0;height:64px;padding:0 0 0 28px;display:flex;align-items:center;font-size:24px;color:var(--dim)}
+.pr .wcl{margin-left:auto;width:64px;height:64px;display:flex;align-items:center;justify-content:center;color:var(--mist)}
+.pr .wcl .ic{width:28px;height:28px}
+.pr .wl{position:absolute;left:0;right:0;top:64px;overflow:hidden;border-top:1px solid var(--line)}
+.pr .wsb{position:absolute;right:6px;top:0;bottom:0;width:4px;border-radius:2px;background:rgba(233,236,245,.08)}
+.pr .wsb i{position:absolute;left:0;right:0;border-radius:2px;background:var(--dim);display:block}
+.pr .wh span{color:var(--mist);margin-left:8px}
+.pr .wr{position:absolute;left:0;right:0;height:72px;display:flex;align-items:center;gap:20px;padding:0 28px}
+.pr .wr>.ic{width:30px;height:30px}
+.pr .wr .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pr .wr .tx b{font-weight:400;font-size:24px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr .wr .tx span{font-size:20px;color:var(--dim)}
+.pr .wr>.ic:last-child{width:24px;height:24px;color:var(--dim)}
+.pr .wic{left:36px;top:72px}.pr .wic .ic{width:56px;height:56px}
+.pr .wti{left:36px;top:150px;width:700px;font-size:30px;line-height:1.25;color:var(--mist)}
+.pr .wsub{left:36px;top:196px;font-size:24px;color:var(--dim)}
+.pr .wcode{left:36px;top:236px;font-size:24px;color:var(--dim);letter-spacing:.03em}
+.pr .wnote{left:36px;top:284px;width:700px;font-size:24px;color:var(--dim)}
+.pr .wqr{left:900px;top:84px;width:260px;height:260px;border-radius:10px;overflow:hidden}
+.pr .wqr svg{width:100%;height:100%;display:block}
+.pr .wqc{left:900px;top:358px;width:260px;text-align:center;font-size:20px;color:var(--dim)}
 .pr .sp.rows{flex-direction:column;gap:8px}
 .pr .sp.rows .un+.un{margin-left:0}
 .pr .sp i.act{outline:2px solid var(--cool);outline-offset:3px}
@@ -864,7 +887,8 @@ var IC={
  printer:'<path d="M4 3h16v18H4z"/><path d="M9 7h6v3l-3 3-3-3z"/><path d="M7 18h10"/>',
  bambu:'<path style="fill:currentColor;stroke:none" d="M12.662 24V8.959l8.535 3.369V24zm-9.859-.003v-7.521l8.534-3.371-.001 10.892zM2.803 0h8.533l.001 11.672-8.534 3.369zm9.859 0h8.535v10.892l-8.535-3.371z"/>',
  nozzle:'<path d="M8 4h8v5l-4 5-4-5z"/><path d="M12 17v3"/>',
- bed:'<path d="M3 14h18v4H3z"/><path d="M8 10V6M12 10V6M16 10V6"/>'
+ bed:'<path d="M3 14h18v4H3z"/><path d="M8 10V6M12 10V6M16 10V6"/>',
+ warn:'<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>'
 
 };
 function ic(n){return '<svg viewBox="0 0 24 24">'+IC[n]+'</svg>'}
@@ -1164,7 +1188,43 @@ function partPic(dim){return '<svg viewBox="0 0 230 230" width="230" height="230
  '<rect x="78" y="96" width="70" height="44" rx="4" fill="#e85d0c"/>'+
  '<rect x="92" y="62" width="40" height="34" rx="4" fill="#ff7a2a"/>'+
  '<circle cx="128" cy="118" r="8" fill="#a33f05"/></svg>'}
-document.getElementById('opts').innerHTML=DE+'<h2 class="pg-h" style="margin-top:46px">Other screens</h2>'+mkD1()+D2+D3+D4+S1+S2+S3a+S3b+S3c+S3d+S3e+S3f+S3+PH+Q;
+/* ---- Warnings: chip on the page, list popup, detail screen with a QR code ---- */
+var SEV={1:['Fatal','hot'],2:['Serious','hot'],3:['Notice','warm'],4:['Info','dim']};
+/* w: {sev, text (short, may be ''), mod, code} */
+var W1={sev:2,text:'Nozzle clogged',mod:'Main board',code:'0500-0200-0001-0003'};
+var W2={sev:1,text:'AMS A: filament tangled',mod:'AMS A',code:'0700-0200-0002-0004'};
+var W3={sev:3,text:'',mod:'Main board',code:'0500-0200-0003-000A'};
+function wcol(w){return 'var(--'+SEV[w.sev][1]+')'}
+function wname(w){return w.text||(w.mod+' '+SEV[w.sev][0].toLowerCase())}
+function wchip(txt,col){return '<span style="color:'+col+';display:inline-flex;align-items:center;gap:8px;font-size:24px">'+I('warn').replace('class="ic"','class="ic" style="width:24px;height:24px"')+txt+I('chev').replace('class="ic"','class="ic" style="width:20px;height:20px;opacity:.7"')+'</span>'}
+function pageW(chip,extra,over){
+ var h=pageE(mix(ER,{err:chip}));
+ if(over){var i=h.lastIndexOf('</div></div>');h=h.slice(0,i)+over+h.slice(i)}
+ return h}
+function sheet(ws,more){
+ var rows=ws.map(function(w,i){return '<div class="wr" style="top:'+(i*72)+'px">'+I('warn').replace('class="ic"','class="ic" style="color:'+wcol(w)+'"')+'<div class="tx"><b>'+wname(w)+'</b><span>'+w.mod+' - '+SEV[w.sev][0]+'</span></div>'+I('chev')+'</div>'}).join('');
+ var total=ws.length*72,view=324,bar=total>view?'<div class="wsb"><i style="height:'+Math.round(view*view/total)+'px;top:'+Math.round((more||0)*view/total)+'px"></i></div>':'';
+ return '<div class="a wdim"></div><div class="a wsh"><div class="wh">Warnings <span>'+(more?7:ws.length)+'</span><div class="wcl">'+I('close')+'</div></div><div class="wl" style="height:'+view+'px"><div style="position:absolute;left:0;right:0;top:'+(-(more||0))+'px">'+rows+'</div>'+bar+'</div></div>'}
+function detail(w,note){
+ var col=wcol(w);
+ var l='<div class="a wic" style="color:'+col+'">'+I('warn')+'</div>'+
+  '<div class="a wti">'+wname(w)+'</div>'+
+  '<div class="a wsub">'+w.mod+' - '+SEV[w.sev][0]+'</div>'+
+  '<div class="a wcode">'+w.code+'</div>'+
+  (note?'<div class="a wnote">'+note+'</div>':'');
+ var q='<div class="a wqr">'+qr()+'</div><div class="a wqc">Scan to learn more</div>';
+ return '<div class="wrap"><div class="scr night pr"><div class="bar" style="gap:18px"><span class="ic" data-i="back" style="width:30px;height:30px;color:var(--mist)"></span><span style="font-size:24px;color:var(--mist)">Printer</span><span class="t">10:41</span></div>'+l+q+'</div></div>'}
+var WN='<h2 class="pg-h" style="margin-top:46px">Warnings <span>short text, and a QR code for the rest</span></h2><p class="cap" style="margin-top:6px">The printer reports warnings (HMS) and a print error as codes. The screen is small, so it shows only a few words and a QR code that opens Bambu&rsquo;s own page for the code, as the printer&rsquo;s screen does. The chip and the list use a few words we wrote for the common codes; a code without them shows its part of the printer and its severity. Bambu&rsquo;s own sentence for the code is on the detail screen. The chip sits where &ldquo;1 warning&rdquo; sits today.</p>'+
+ opt('1. One warning','The chip says what it is, in coral for fatal and serious, with an arrow. Tap it to open the detail screen. The words are always short enough for the chip.',pageW(wchip(W1.text,'var(--hot)')))+
+ opt('2. Several warnings','With more than one the chip says how many. Only fatal and serious ones count here.',pageW(wchip('3 warnings','var(--hot)')))+
+ opt('3. The list','Tapping the chip with several warnings opens a list over the page: the short text, where it comes from and how bad it is. To close it: the X at the top right, or a tap on the dimmed page outside it. Closing does not clear anything; the warnings stay until the printer stops reporting them.',pageW(wchip('3 warnings','var(--hot)'),'',sheet([W1,W2,W3])))+
+ opt('3b. The list, with more than fit','Four rows and a bit of the fifth fit. The half-cut row and a thin scroll bar on the right say there is more; drag to scroll. The header counts what the chip counts, then the notices (&ldquo;4 warnings, 3 notices&rdquo;); the chip on the page only says the warnings and does not grow.',pageW(wchip('7 warnings','var(--hot)'),'',sheet([W1,W2,W3,W1,W2,W3,W1],140)))+
+ opt('4. Detail screen','Opened from the chip or a list row. The short text, its code, Bambu&rsquo;s own sentence for the code (up to three lines; generated into the firmware from Bambu&rsquo;s public list of codes), and a QR code to scan with a phone. The back arrow returns to the page (or the list).',detail(W1,'The nozzle is clogged with filament.'))+
+ opt('5. A code Bambu has no description for <span class="nw">your 0500-0200-0003-000A</span>','Bambu publishes some codes with no description, and its own screens and app show nothing for them. We do the same: the message is skipped, the page shows no chip, and the gear gets no dot. The exceptions are a code that says it is fatal and the print error, which always show (their detail screen then says Bambu has no description, and the QR code still works). The printer&rsquo;s own report is still written to the log.',
+  pageW(''))+
+ opt('6. Print error','A failed print carries one error code. It uses the same detail screen. The chip on the page keeps its words (&ldquo;Error 0500-4003&rdquo;) and gets the arrow.',
+  detail({sev:1,text:'Print stopped: nozzle clogged',mod:'Print error',code:'0500-4003'}));
+document.getElementById('opts').innerHTML=DE+WN+'<h2 class="pg-h" style="margin-top:46px">Other screens</h2>'+mkD1()+D2+D3+D4+S1+S2+S3a+S3b+S3c+S3d+S3e+S3f+S3+PH+Q;
 mockInit();
 </script>
 </body>

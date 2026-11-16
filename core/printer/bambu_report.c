@@ -299,7 +299,15 @@ bambu_report_result_t bambu_report_apply(printer_rec_t *rec, const char *text, s
     json_t hms = json_get(print, "hms");
     if (json_present(hms) && hms.p[0] == '[') {
         size_t n = json_len(hms);
-        rec->hms_count = n > 255 ? 255 : (uint8_t)n;
+        rec->hms_count = n > PRINTER_HMS_MAX ? PRINTER_HMS_MAX : (uint8_t)n;
+        for (size_t i = 0; i < rec->hms_count; i++) {
+            json_t it = json_at(hms, i);
+            double a = 0, k = 0;
+            (void)num_any(json_get(it, "attr"), &a);
+            (void)num_any(json_get(it, "code"), &k);
+            rec->hms[i].attr = a < 0 ? 0 : (uint32_t)a;
+            rec->hms[i].code = k < 0 ? 0 : (uint32_t)k;
+        }
     }
 
     uint64_t stat;

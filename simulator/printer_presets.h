@@ -6,7 +6,7 @@
 
 #include "printer/printer.h"
 
-constexpr int PRINTER_PRESET_COUNT = 13;
+constexpr int PRINTER_PRESET_COUNT = 18;
 
 const char *printer_preset_name(int index);
 

@@ -90,7 +90,7 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 | `--stock-select n` | Select that stock in the list |
 | `--flights-mock 0..3` | Canned Flights data; turns the live fetch off |
 | `--printer-setup-open` | Start with the printer setup window open (its code is logged); the setup page is at `http://localhost:8080/printer-setup` |
-| `--printer-mock 0..12` | Canned Printer states (printing, idle, paused, finished, failed, stale, progressing, bare minimum, changing filament, three units, back spool, no AMS, ready with six units), replayed through the report parser. Without it, a printer set up in Settings connects live (see "A real printer" below) |
+| `--printer-mock 0..17` | Canned Printer states (printing, idle, paused, finished, failed, stale, progressing, bare minimum, changing filament, three units, back spool, no AMS, ready with six units, one warning, three warnings, seven warnings, one notice, a message Bambu has no description for, which is skipped), replayed through the report parser. Without it, a printer set up in Settings connects live (see "A real printer" below) |
 | `--printer-link-mock 0..6` | A canned state of the printer link for pictures of Settings, Printer and the Printer page (looking for the printer, choose from three, no printer on the account, cannot reach Bambu, sign in again, one printer, not set up); the real link does not run and nothing is saved |
 | `--printer-pic file.png` | Show a PNG as the picture of the plate on the Printer page (nothing is fetched from Bambu Cloud then); without it the page fetches the picture for the job the printer reports, when a printer is set up |
 | `--flight-select callsign` | Open that plane's card |

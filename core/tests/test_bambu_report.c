@@ -128,8 +128,22 @@ static void test_door_and_errors(void)
     assert(apply(&r, "{\"print\":{\"print_error\":83902467,\"hms\":[{\"attr\":1,\"code\":2},{\"attr\":3,\"code\":4}]}}") ==
            BAMBU_REPORT_APPLIED);
     assert(r.error == 83902467u && r.hms_count == 2 && printer_attention(&r));
+    assert(r.hms[0].attr == 1 && r.hms[0].code == 2 && r.hms[1].attr == 3 && r.hms[1].code == 4);
     assert(apply(&r, "{\"print\":{\"print_error\":0,\"hms\":[]}}") == BAMBU_REPORT_APPLIED);
     assert(r.error == 0 && r.hms_count == 0 && !printer_attention(&r));
+
+    /* the message the printer really sent: a notice, so not a warning */
+    assert(apply(&r, "{\"print\":{\"print_error\":0,\"hms\":[{\"attr\":83886592,\"code\":196618,\"ts_boot\":104312}]}}") ==
+           BAMBU_REPORT_APPLIED);
+    assert(r.hms_count == 1 && r.hms[0].attr == 83886592u && r.hms[0].code == 196618u && !printer_attention(&r));
+    /* more messages than the record keeps: the count is capped */
+    char big[1200] = "{\"print\":{\"hms\":[";
+    for (int i = 0; i < 20; i++) {
+        strcat(big, i ? ",{\"attr\":5,\"code\":65538}" : "{\"attr\":5,\"code\":65538}");
+    }
+    strcat(big, "]}}");
+    assert(apply(&r, big) == BAMBU_REPORT_APPLIED);
+    assert(r.hms_count == PRINTER_HMS_MAX && printer_attention(&r));
 }
 
 static void test_not_a_print_report(void)

@@ -46,6 +46,8 @@ int main(void)
     assert(printer_attention(&r));
     r.error = 0;
     r.hms_count = 1;
+    assert(!printer_attention(&r));   /* a message Bambu has no description for is skipped */
+    r.hms[0] = (printer_hms_t){0x03001A00, 0x00020002};   /* "Nozzle clogged", serious */
     assert(printer_attention(&r));
 
     r.tray[0].present = true;

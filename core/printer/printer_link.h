@@ -100,6 +100,8 @@ typedef struct {
     char                 profile[PRINTER_LINK_PROFILE_MAX];
     size_t               profile_len;
     bool                 profile_over;
+    uint32_t             logged_error;         /* what the last health log line said, so a change is logged once */
+    uint8_t              logged_hms;
     net_result_t         why;                  /* why the last run reported a drop, when it knew */
 } printer_link_t;
 

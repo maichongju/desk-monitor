@@ -369,6 +369,7 @@ ICONS = {
     "info": [("ring", (12, 12, 9)), ("stroke", "M12 11v6M12 7.5v.5")],
     "back": [("stroke", "M15 5l-7 7 7 7")],
     "chev": [("stroke", "M9 5l7 7-7 7")],
+    "warn": [("stroke", "M12 3.5l9.5 16.5h-19z"), ("stroke", "M12 10v4.5M12 17.2v.3")],
     "bksp": [("stroke", "M9 5h11v14H9l-6-7z"), ("stroke", "M12.5 9.5l5 5M17.5 9.5l-5 5")],
     "shift": [("stroke", "M12 4l8 9h-5v7H9v-7H4z")],
     "gear": [("ring", (12, 12, 3)),

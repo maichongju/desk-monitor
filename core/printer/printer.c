@@ -1,5 +1,7 @@
 #include "printer/printer.h"
 
+#include "printer/hms.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -37,7 +39,7 @@ bool printer_active(const printer_rec_t *r)
 
 bool printer_attention(const printer_rec_t *r)
 {
-    return r->state == PRINTER_FAILED || r->error != 0 || r->hms_count != 0;
+    return r->state == PRINTER_FAILED || printer_warning_count(r) != 0;
 }
 
 int printer_tray_count(const printer_rec_t *r)
