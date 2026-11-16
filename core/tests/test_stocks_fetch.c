@@ -92,7 +92,7 @@ int main(void)
     net.result = (hal_http_result_t){.err = HAL_HTTP_OK, .status = 200};
 
     /* Nothing to do without a list. */
-    assert(stocks_fetch_run(&f) && net.calls == 0);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 0);
 
     /* The list is published at once: invalid symbols dropped, entries still loading. */
     const char *list[] = {"aapl", "bad symbol", "NVDA", "NOPE"};
@@ -103,50 +103,50 @@ int main(void)
 
     /* One request per run: the symbols in order, with a browser User-Agent. */
     net.not_found = "/NOPE?";
-    assert(stocks_fetch_run(&f) && net.calls == 1 && strstr(net.urls[0], "/AAPL?interval=5m") && net.had_agent);
-    assert(stocks_fetch_run(&f) && stocks_fetch_run(&f) && net.calls == 3);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 1 && strstr(net.urls[0], "/AAPL?interval=5m") && net.had_agent);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net_succeeded(stocks_fetch_run(&f)) && net.calls == 3);
     r = published();
     assert(r.s[0].have && r.s[0].price.v == 15000 && r.s[0].session == STOCK_REGULAR && r.s[1].have);
     assert(!r.s[2].have && strcmp(r.s[2].symbol, "NOPE") == 0);   /* a symbol problem is not a network failure */
 
     /* The year call is on demand: first for the first stock (the default focus), then idle. */
-    assert(stocks_fetch_run(&f) && strstr(net.urls[3], "/AAPL?interval=1d&range=1y"));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.urls[3], "/AAPL?interval=1d&range=1y"));
     r = published();
     assert(r.s[0].ret_5d.valid && r.s[0].ret_5d.v == 1064 && r.s[0].ref_pct.v == 200);   /* 104 against 94; 102 against 100 */
     assert(!r.s[1].ret_5d.valid);   /* NVDA has not been asked for */
-    assert(stocks_fetch_run(&f) && net.calls == 4);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 4);
     /* Selecting NVDA asks for its returns, once; the cached AAPL ones stay. */
     stocks_fetch_set_focus(&f, "NVDA");
-    assert(stocks_fetch_run(&f) && strstr(net.urls[4], "/NVDA?interval=1d&range=1y") && net.calls == 5);
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.urls[4], "/NVDA?interval=1d&range=1y") && net.calls == 5);
     assert(published().s[1].ret_5d.valid && published().s[0].ret_5d.valid);
     stocks_fetch_set_focus(&f, "AAPL");
-    assert(stocks_fetch_run(&f) && net.calls == 5);   /* cached: no new call */
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 5);   /* cached: no new call */
 
     /* While the market trades a stock refreshes every minute, whatever the user's interval; nothing is due
      * before that, and after it the day calls come again. */
     assert(f.refresh_ms == STOCKS_REFRESH_DEFAULT_MS);
     fake_now += STOCKS_TRADING_REFRESH_MS - 1;
-    assert(stocks_fetch_run(&f) && net.calls == 5);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 5);
     fake_now += 1;
-    assert(stocks_fetch_run(&f) && net.calls == 6 && strstr(net.urls[5], "/AAPL?interval=5m"));
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 6 && strstr(net.urls[5], "/AAPL?interval=5m"));
     r = published();
     assert(r.s[0].ret_5d.valid);   /* same trading day: the returns survive a new quote */
 
     /* A network failure keeps what is on screen and asks for back-off. */
     net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_TIMEOUT};
-    assert(!stocks_fetch_run(&f) && net.calls == 7);
+    assert(!net_succeeded(stocks_fetch_run(&f)) && net.calls == 7);
     r = published();
     assert(r.s[0].have && r.s[1].have);
     net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_STATUS, .status = 429};
-    assert(!stocks_fetch_run(&f));
+    assert(!net_succeeded(stocks_fetch_run(&f)));
     net.result = (hal_http_result_t){.err = HAL_HTTP_OK, .status = 200};
 
     /* A reply cut off is a failure too, and the stock keeps its data. */
     net.body = "{\"chart\":{\"result\":[{\"meta\":{\"regularMar";
-    assert(!stocks_fetch_run(&f));
+    assert(!net_succeeded(stocks_fetch_run(&f)));
     assert(published().s[0].have && published().s[0].price.v == 15000);
     net.body = nullptr;
-    assert(stocks_fetch_run(&f));   /* and the next try works */
+    assert(net_succeeded(stocks_fetch_run(&f)));   /* and the next try works */
 
     /* Reordering the list keeps the data of the symbols that stay. */
     const char *list2[] = {"NVDA", "AAPL", "MSFT"};
@@ -154,17 +154,17 @@ int main(void)
     r = published();
     assert(r.count == 3 && strcmp(r.s[0].symbol, "NVDA") == 0 && r.s[0].have && r.s[1].have && !r.s[2].have);
     int before = net.calls;
-    assert(stocks_fetch_run(&f) && net.calls == before + 1 && strstr(net.urls[before], "/MSFT?interval=5m"));
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before + 1 && strstr(net.urls[before], "/MSFT?interval=5m"));
 
     /* The extended-hours switch makes everything due again, once. */
     for (int i = 0; i < 4; i++) {
-        assert(stocks_fetch_run(&f));
+        assert(net_succeeded(stocks_fetch_run(&f)));
     }
     before = net.calls;
-    assert(stocks_fetch_run(&f) && net.calls == before);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before);
     stocks_fetch_set_extended(&f, false);
     stocks_fetch_set_extended(&f, false);
-    assert(stocks_fetch_run(&f) && net.calls == before + 1);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before + 1);
     stocks_fetch_set_refresh(&f, 60'000);
     assert(f.refresh_ms == 60'000);
 
@@ -174,16 +174,16 @@ int main(void)
     stocks_fetch_set_refresh(&f, 300'000);
     stocks_fetch_set_list(&f, list, 1);
     for (int k = 0; k < 3; k++) {
-        assert(stocks_fetch_run(&f));
+        assert(net_succeeded(stocks_fetch_run(&f)));
     }
     assert(published().s[0].session == STOCK_CLOSED && published().s[0].gmtoff == -18000);
     before = net.calls;
     fake_now += 300'000;
-    assert(stocks_fetch_run(&f) && net.calls == before);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before);
     fake_now += STOCKS_CLOSED_MAX_MS - 300'000 - 1;
-    assert(stocks_fetch_run(&f) && net.calls == before);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before);
     fake_now += 1;
-    assert(stocks_fetch_run(&f) && net.calls == before + 1);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before + 1);
     assert(STOCKS_CLOSED_MAX_MS < STOCKS_MAX_AGE_MS);
 
     /* Sunday 19:50 in New York, ten minutes before overnight trading starts: the next call lands at the
@@ -192,31 +192,31 @@ int main(void)
     stocks_fetch_set_extended(&f, true);   /* an earlier step left it off */
     stocks_fetch_set_refresh(&f, 60'000);
     before = net.calls;
-    assert(stocks_fetch_run(&f) && net.calls == before + 1 && strstr(net.last_url, "includePrePost=true"));
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before + 1 && strstr(net.last_url, "includePrePost=true"));
     fake_now += 10 * 60'000 - 1;
-    assert(stocks_fetch_run(&f) && net.calls == before + 1);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before + 1);
     fake_now += 1;
-    assert(stocks_fetch_run(&f) && net.calls == before + 2);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before + 2);
     stocks_fetch_set_extended(&f, false);
-    assert(stocks_fetch_run(&f) && net.calls == before + 3 && strstr(net.last_url, "includePrePost") == nullptr);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before + 3 && strstr(net.last_url, "includePrePost") == nullptr);
     fake_now += 10 * 60'000;
-    assert(stocks_fetch_run(&f) && net.calls == before + 3);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before + 3);
     fake_now += STOCKS_CLOSED_MAX_MS - 10 * 60'000;
-    assert(stocks_fetch_run(&f) && net.calls == before + 4);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before + 4);
     stocks_fetch_set_extended(&f, true);
 
     /* A list can be emptied. */
     stocks_fetch_set_list(&f, nullptr, 0);
     assert(published().count == 0);
-    assert(stocks_fetch_run(&f));
+    assert(net_succeeded(stocks_fetch_run(&f)));
 
     /* A new list is filled with the focused stock first, then in list order. */
     const char *list3[] = {"TSLA", "AMD", "META"};
     stocks_fetch_set_list(&f, list3, 3);
     stocks_fetch_set_focus(&f, "META");
-    assert(stocks_fetch_run(&f) && strstr(net.last_url, "/META?"));
-    assert(stocks_fetch_run(&f) && strstr(net.last_url, "/TSLA?"));
-    assert(stocks_fetch_run(&f) && strstr(net.last_url, "/AMD?"));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.last_url, "/META?"));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.last_url, "/TSLA?"));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.last_url, "/AMD?"));
     stocks_fetch_set_focus(&f, "");
     stocks_fetch_set_list(&f, nullptr, 0);
 
@@ -224,13 +224,23 @@ int main(void)
     sched_t sched;
     sched_init(&sched, nullptr);
     stocks_fetch_set_list(&f, list2, 3);
-    int id = sched_add(&sched, &(sched_spec_t){.name = "stocks", .run = stocks_fetch_run, .user = &f,
+    int id = sched_add(&sched, &(sched_spec_t){.name = "stocks", .run_net = stocks_fetch_run, .user = &f,
                                                .period_ms = STOCKS_RUN_PERIOD_MS}, fake_now);
     assert(id >= 0);
-    net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_NETWORK};
+    net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_TIMEOUT};
     f.slot[0].day_done = false;
     sched_step(&sched, fake_now);
     assert(sched_failures(&sched, id) == 1);
+    net_result_t last;
+    assert(sched_last(&sched, id, &last) && last.status == NET_TIMEOUT);
+
+    /* No connection is its own status and does not climb the back-off. */
+    net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_NETWORK};
+    fake_now += 120'000;
+    f.slot[0].day_done = false;
+    sched_step(&sched, fake_now);
+    assert(sched_failures(&sched, id) == 1);
+    assert(sched_last(&sched, id, &last) && last.status == NET_NO_CONNECTION);
 
     printf("test_stocks_fetch: ok\n");
     return 0;

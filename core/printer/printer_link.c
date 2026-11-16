@@ -459,9 +459,8 @@ static bool pump(printer_link_t *l, uint32_t now)
     return true;
 }
 
-bool printer_link_run(void *link)
+static bool run_once(printer_link_t *l)
 {
-    printer_link_t *l = link;
     uint32_t now = l->cfg.clock->now_ms(l->cfg.clock->ctx);
 
     if (l->state != PRINTER_LINK_CONNECTING && l->state != PRINTER_LINK_ONLINE) {
@@ -478,6 +477,7 @@ bool printer_link_run(void *link)
     if (l->state == PRINTER_LINK_CONNECTING) {
         if (now - l->t_state >= PRINTER_LINK_CONNECT_MS) {
             LOG_W("printer link: the broker did not answer");
+            l->why = net_result(NET_TIMEOUT);
             go_down(l, now);
             return false;
         }
@@ -486,6 +486,7 @@ bool printer_link_run(void *link)
     /* online */
     if (now - l->t_rx >= PRINTER_LINK_SILENCE_MS) {
         LOG_W("printer link: silent for too long, reconnecting");
+        l->why = net_result(NET_TIMEOUT);
         go_down(l, now);
         return false;
     }
@@ -503,4 +504,15 @@ bool printer_link_run(void *link)
         return false;
     }
     return true;
+}
+
+net_result_t printer_link_run(void *link)
+{
+    printer_link_t *l = link;
+    l->why = net_result(NET_OK);
+    if (run_once(l)) {
+        return net_result(NET_OK);
+    }
+    /* A connection that was up has dropped: a silent broker is a timeout, a failed send or a lost stream is the connection. */
+    return l->why.status != NET_OK ? l->why : net_result(NET_NO_CONNECTION);
 }

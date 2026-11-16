@@ -8,6 +8,7 @@
 
 #include "base/json.h"
 #include "base/logger.h"
+#include "base/net_status.h"
 
 ipgeo_status_t ipgeo_parse(const char *text, size_t len, ipgeo_result_t *out)
 {
@@ -77,7 +78,7 @@ static bool same_place(const ipgeo_result_t *a, const ipgeo_result_t *b)
            fabs(a->place.longitude - b->place.longitude) < 0.01;
 }
 
-bool ipgeo_run(void *user)
+net_result_t ipgeo_run(void *user)
 {
     ipgeo_t *g = user;
     g->len = 0;
@@ -85,15 +86,16 @@ bool ipgeo_run(void *user)
     hal_http_req_t req = {.url = IPGEO_URL, .timeout_ms = IPGEO_HTTP_TIMEOUT_MS};
     hal_http_result_t res = g->http->get(g->http->ctx, &req, collect, g);
     if (res.err != HAL_HTTP_OK) {
-        LOG_W("lookup failed (error %d, status %d)", (int)res.err, res.status);
-        return false;
+        net_result_t r = net_from_http(res);
+        LOG_W("lookup failed: %s (error %d, status %d)", net_status_name(r.status), (int)res.err, res.status);
+        return r;
     }
 
     ipgeo_result_t found;
     ipgeo_status_t st = ipgeo_parse(g->reply, g->len, &found);
     if (st != IPGEO_OK) {
         LOG_W("reply not usable (parser status %d, %zu bytes)", (int)st, g->len);
-        return false;
+        return (net_result_t){.status = NET_BAD_REPLY, .http_code = res.status};
     }
     bool changed = !g->have_last || !same_place(&g->last, &found);
     g->last = found;
@@ -103,5 +105,5 @@ bool ipgeo_run(void *user)
     if (changed && g->on_place != nullptr) {
         g->on_place(g->user, &found);
     }
-    return true;
+    return (net_result_t){.status = NET_OK, .http_code = res.status};
 }

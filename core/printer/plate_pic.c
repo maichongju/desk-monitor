@@ -118,30 +118,30 @@ static bool png_sink(void *user, const void *data, size_t len)
     return true;
 }
 
-bool plate_fetch_run(void *user)
+net_result_t plate_fetch_run(void *user)
 {
     plate_fetch_t *f = user;
     printer_rec_t rec;
     uint32_t now = f->clock->now_ms(f->clock->ctx);
     if (!store_read(f->store, STORE_PRINTER, &rec, sizeof rec, now, nullptr)) {
-        return true;
+        return net_result(NET_OK);
     }
     plate_pic_t *pic = f->pic;
     if (rec.task_id[0] == '\0') {
         if (pic->task[0] != '\0') {
             publish(pic, "", 0, 0);   /* a print from the SD card has no cloud picture: drop the last one */
         }
-        return true;
+        return net_result(NET_OK);
     }
     if (rec.plate <= 0 || (strcmp(rec.task_id, pic->task) == 0 && rec.plate == pic->plate)) {
-        return true;   /* the plate is not known yet, or the picture is already the right one */
+        return net_result(NET_OK);   /* the plate is not known yet, or the picture is already the right one */
     }
 
     printer_creds_t creds;
     printer_creds_load(f->kv, &creds);
     int64_t wall = f->clock->unix_s != nullptr ? f->clock->unix_s(f->clock->ctx) : 0;
     if (!creds.set || printer_creds_expired(&creds, wall > 0 ? (uint32_t)wall : 0)) {
-        return true;
+        return net_result(NET_OK);
     }
 
     /* the token goes in one header; it is never logged */
@@ -151,7 +151,7 @@ bool plate_fetch_run(void *user)
     char url[640];
     if (plate_task_url(url, sizeof url, creds.region, rec.task_id) == 0) {
         memset(auth, 0, sizeof auth);
-        return true;
+        return net_result(NET_OK);
     }
     f->json_len = 0;
     f->json_over = false;
@@ -161,10 +161,11 @@ bool plate_fetch_run(void *user)
     memset(auth, 0, sizeof auth);
     memset(&creds, 0, sizeof creds);
     if (r.err != HAL_HTTP_OK || f->json_over) {
-        return false;
+        net_result_t bad = net_from_http(r);
+        return bad.status == NET_OK ? net_result(NET_BAD_REPLY) : bad;
     }
     if (!plate_thumb_url(f->json, f->json_len, rec.plate, url, sizeof url)) {
-        return false;
+        return net_result(NET_BAD_REPLY);
     }
 
     /* the picture comes from Bambu's storage, which wants no sign-in: the token is not sent there */
@@ -174,9 +175,13 @@ bool plate_fetch_run(void *user)
     f->png_dst = pic->buf[1 - atomic_load(&pic->shown)];
     r = f->http->get(f->http->ctx, &(hal_http_req_t){.url = url, .headers = plain, .timeout_ms = PLATE_HTTP_TIMEOUT_MS},
                      png_sink, f);
-    if (r.err != HAL_HTTP_OK || f->png_over || !is_png(f->png_dst, f->png_len)) {
-        return false;
+    if (r.err != HAL_HTTP_OK || f->png_over) {
+        net_result_t bad = net_from_http(r);
+        return bad.status == NET_OK ? net_result(NET_BAD_REPLY) : bad;
+    }
+    if (!is_png(f->png_dst, f->png_len)) {
+        return net_result(NET_BAD_REPLY);
     }
     publish(pic, rec.task_id, rec.plate, f->png_len);
-    return true;
+    return net_result(NET_OK);
 }

@@ -207,12 +207,12 @@ static bool read_link(printer_link_rec_t *r)
 /* Gets a link to ONLINE: connect, CONNACK, SUBACK. */
 static void bring_online(void)
 {
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
     feed_connack(0);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     feed_suback();
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_ONLINE);
 }
 
@@ -237,7 +237,7 @@ static void test_user_from_profile(void)
 static void test_no_printer(void)
 {
     reset(nullptr);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_OFF);
     assert(net.opens == 0 && net.http_calls == 0);
 }
@@ -245,7 +245,7 @@ static void test_no_printer(void)
 static void test_connect_flow(void)
 {
     reset(TOKEN);
-    assert(printer_link_run(&link_));   /* asks for the account number, then connects */
+    assert(net_succeeded(printer_link_run(&link_)));   /* asks for the account number, then connects */
     assert(net.http_calls == 1 && net.http_has_bearer);
     assert(strstr(net.http_url, "https://api.bambulab.com/v1/design-user-service/my/preference") == net.http_url);
     assert(net.opens == 1 && strcmp(net.host, "us.mqtt.bambulab.com") == 0);
@@ -258,13 +258,13 @@ static void test_connect_flow(void)
 
     size_t before = net.sent_len;
     feed_connack(0);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.sent_len > before && net.sent[before] == 0x82 && contains(REPORT_TOPIC));   /* SUBSCRIBE */
     assert(printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
 
     before = net.sent_len;
     feed_suback();
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_ONLINE);
     assert(net.sent[before] == 0x30 && contains(REQUEST_TOPIC) && contains("pushall"));
 
@@ -276,7 +276,7 @@ static void test_connect_flow(void)
         snprintf(d.user, sizeof d.user, "u_99");
         assert(printer_creds_save(&kv.kv, &d));
     }
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.http_calls == 0 && net.opens == 1 && contains("u_99"));
 }
 
@@ -286,30 +286,30 @@ static void test_reports(void)
     bring_online();
 
     feed_report(REPORT_TOPIC, "{\"print\":{\"gcode_state\":\"RUNNING\",\"mc_percent\":42,\"layer_num\":7}}");
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     printer_rec_t r;
     assert(read_rec(&r) && r.state == PRINTER_RUNNING && r.percent == 42 && r.layer == 7);
 
     /* a later report carries only what changed */
     feed_report(REPORT_TOPIC, "{\"print\":{\"mc_percent\":43}}");
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(read_rec(&r) && r.state == PRINTER_RUNNING && r.percent == 43 && r.layer == 7);
 
     /* another topic, an info message and broken JSON change nothing */
     feed_report("device/OTHERSERIAL000/report", "{\"print\":{\"mc_percent\":99}}");
     feed_report(REPORT_TOPIC, "{\"info\":{\"command\":\"get_version\"}}");
     feed_report(REPORT_TOPIC, "not json");
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(read_rec(&r) && r.percent == 43);
 
     /* a report cut in two by the network */
     static uint8_t b[512];
     size_t n = publish_packet(b, sizeof b, REPORT_TOPIC, "{\"print\":{\"mc_percent\":44}}", 27);
     feed(b, 20);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(read_rec(&r) && r.percent == 43);
     feed(b + 20, n - 20);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(read_rec(&r) && r.percent == 44);
 }
 
@@ -328,7 +328,7 @@ static void test_big_message_is_skipped(void)
     feed(big, 4 + rem);
     feed_report(REPORT_TOPIC, "{\"print\":{\"mc_percent\":61}}");
     for (int i = 0; i < 4; i++) {
-        assert(printer_link_run(&link_));
+        assert(net_succeeded(printer_link_run(&link_)));
     }
     printer_rec_t r;
     assert(read_rec(&r) && r.percent == 61);
@@ -341,10 +341,10 @@ static void test_keeping_alive(void)
     bring_online();
     size_t before = net.sent_len;
     fake_now += 14'000;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.sent_len == before);                       /* nothing yet */
     fake_now += 2'000;                                    /* 16 s since anything was sent: a ping */
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.sent_len == before + 2 && net.sent[before] == 0xC0);
 
     /* a full report is asked for again every 45 s */
@@ -353,7 +353,7 @@ static void test_keeping_alive(void)
     for (int i = 0; i < 4; i++) {
         feed(pong, sizeof pong);
         fake_now += 10'000;
-        assert(printer_link_run(&link_));
+        assert(net_succeeded(printer_link_run(&link_)));
     }
     assert(contains("pushall") && net.sent_len > before);
     assert(printer_link_state(&link_) == PRINTER_LINK_ONLINE);
@@ -365,66 +365,66 @@ static void test_drops(void)
     reset(TOKEN);
     bring_online();
     fake_now += PRINTER_LINK_SILENCE_MS + 1;
-    assert(!printer_link_run(&link_));
+    assert(!net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_DOWN && net.closes >= 1);
     int opens = net.opens;
-    assert(printer_link_run(&link_));   /* the scheduler's back-off has passed: connects again */
+    assert(net_succeeded(printer_link_run(&link_)));   /* the scheduler's back-off has passed: connects again */
     assert(net.opens == opens + 1 && printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
 
     /* the peer closes */
     reset(TOKEN);
     bring_online();
     net.peer_closed = true;
-    assert(!printer_link_run(&link_));
+    assert(!net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_DOWN);
 
     /* no answer to CONNECT */
     reset(TOKEN);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     fake_now += PRINTER_LINK_CONNECT_MS + 1;
-    assert(!printer_link_run(&link_));
+    assert(!net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_DOWN);
 
     /* the broker cannot be reached, or the account number cannot be read */
     reset(TOKEN);
     net.open_fails = true;
-    assert(printer_link_run(&link_));   /* true: the link waits and tries again by itself */
+    assert(net_succeeded(printer_link_run(&link_)));   /* true: the link waits and tries again by itself */
     assert(printer_link_state(&link_) == PRINTER_LINK_UNREACHABLE);
     reset(TOKEN);
     net.http_fails = true;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.opens == 0 && printer_link_state(&link_) == PRINTER_LINK_UNREACHABLE);
 
     /* garbage instead of MQTT */
     reset(TOKEN);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     const uint8_t junk[] = {0x30, 0x80, 0x80, 0x80, 0x80, 0x01};
     feed(junk, sizeof junk);
-    assert(!printer_link_run(&link_));
+    assert(!net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_DOWN);
 
     /* the subscription is refused */
     reset(TOKEN);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     feed_connack(0);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     const uint8_t nosub[] = {0x90, 3, 0, 1, 0x80};
     feed(nosub, sizeof nosub);
-    assert(!printer_link_run(&link_));
+    assert(!net_succeeded(printer_link_run(&link_)));
 }
 
 static void test_refused(void)
 {
     /* the broker says the token is bad: no retry with the same token */
     reset(TOKEN);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     feed_connack(5);
-    assert(printer_link_run(&link_));   /* true: nothing for the scheduler to back off */
+    assert(net_succeeded(printer_link_run(&link_)));   /* true: nothing for the scheduler to back off */
     assert(printer_link_state(&link_) == PRINTER_LINK_REFUSED);
     int opens = net.opens;
     for (int i = 0; i < 5; i++) {
         fake_now += 1'000;
-        assert(printer_link_run(&link_));
+        assert(net_succeeded(printer_link_run(&link_)));
     }
     assert(net.opens == opens && printer_link_state(&link_) == PRINTER_LINK_REFUSED);
 
@@ -434,15 +434,15 @@ static void test_refused(void)
         assert(printer_creds_make(&c, TOKEN2, SERIAL, PRINTER_REGION_GLOBAL) == PRINTER_CREDS_OK);
         assert(printer_creds_save(&kv.kv, &c));
     }
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.opens == opens + 1 && printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
 
     /* the account service refuses it */
     reset(TOKEN);
     net.http_status = 401;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_REFUSED && net.opens == 0);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.http_calls == 1);   /* not asked again */
 
     /* an expired token is not even sent: the JWT below expired in 2023 */
@@ -453,7 +453,7 @@ static void test_refused(void)
         assert(printer_creds_make(&c, OLD, SERIAL, PRINTER_REGION_GLOBAL) == PRINTER_CREDS_OK && c.expires == 1'670'000'000u);
         assert(printer_creds_save(&kv.kv, &c));
     }
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_REFUSED && net.opens == 0 && net.http_calls == 0);
 }
 
@@ -463,15 +463,15 @@ static void test_forget_and_region(void)
     bring_online();
     printer_creds_forget(&kv.kv);
     net.peer_closed = true;
-    assert(!printer_link_run(&link_));          /* the connection drops */
-    assert(printer_link_run(&link_));           /* and with nothing saved there is nothing to connect to */
+    assert(!net_succeeded(printer_link_run(&link_)));          /* the connection drops */
+    assert(net_succeeded(printer_link_run(&link_)));           /* and with nothing saved there is nothing to connect to */
     assert(printer_link_state(&link_) == PRINTER_LINK_OFF);
 
     reset(nullptr);
     printer_creds_t c;
     assert(printer_creds_make(&c, TOKEN, SERIAL, PRINTER_REGION_CN) == PRINTER_CREDS_OK);
     assert(printer_creds_save(&kv.kv, &c));
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(strcmp(net.host, "cn.mqtt.bambulab.com") == 0 && strstr(net.http_url, "api.bambulab.cn") != nullptr);
 }
 
@@ -498,7 +498,7 @@ static void test_finds_the_printer(void)
     /* only the token was saved; the account has one printer, which is taken without asking */
     reset_with(TOKEN, "");
     net.devices = 1;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.http_calls == 2 && net.bind_calls == 1 && strstr(net.http_url, "/user/bind") != nullptr);
     assert(printer_link_state(&link_) == PRINTER_LINK_CONNECTING && net.opens == 1);
     assert(contains("device/22E8AJ000000001") == false);   /* the topic comes with SUBSCRIBE, not CONNECT */
@@ -506,13 +506,13 @@ static void test_finds_the_printer(void)
     printer_creds_load(&kv.kv, &c);
     assert(strcmp(c.serial, "22E8AJ000000001") == 0 && strcmp(c.name, "P2S") == 0 && strcmp(c.user, "u_4455667788") == 0);
     feed_connack(0);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(contains("device/22E8AJ000000001/report"));
     printer_link_rec_t r;
     assert(read_link(&r) && r.state == PRINTER_LINK_CONNECTING && r.count == 1);
 
     /* the next start knows everything and asks nothing */
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     reset_with(nullptr, "");
     {
         printer_creds_t d;
@@ -521,7 +521,7 @@ static void test_finds_the_printer(void)
         snprintf(d.serial, sizeof d.serial, "22E8AJ000000001");
         assert(printer_creds_save(&kv.kv, &d));
     }
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.http_calls == 0 && net.opens == 1);
 }
 
@@ -529,7 +529,7 @@ static void test_several_printers(void)
 {
     reset_with(TOKEN, "");
     net.devices = 2;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_CHOOSE && net.opens == 0);
     printer_link_rec_t r;
     assert(read_link(&r) && r.state == PRINTER_LINK_CHOOSE && r.count == 2);
@@ -539,15 +539,15 @@ static void test_several_printers(void)
     int calls = net.http_calls;
     for (int i = 0; i < 5; i++) {
         fake_now += 5'000;
-        assert(printer_link_run(&link_));
+        assert(net_succeeded(printer_link_run(&link_)));
     }
     assert(net.http_calls == calls && printer_link_state(&link_) == PRINTER_LINK_CHOOSE);
     printer_link_choose(&link_, 7);   /* not on the list: ignored */
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_CHOOSE);
 
     printer_link_choose(&link_, 1);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.http_calls == calls && net.opens == 1 && printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
     printer_creds_t c;
     printer_creds_load(&kv.kv, &c);
@@ -559,35 +559,35 @@ static void test_no_printer_and_retry(void)
 {
     reset_with(TOKEN, "");
     net.devices = 0;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_NO_PRINTER && net.opens == 0);
     printer_link_rec_t r;
     assert(read_link(&r) && r.state == PRINTER_LINK_NO_PRINTER && r.count == 0);
 
     int binds = net.bind_calls;
     fake_now += 10'000;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.bind_calls == binds);   /* not before the wait is over */
 
     /* Try again asks at once, and now there is a printer */
     net.devices = 1;
     printer_link_retry(&link_);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.bind_calls == binds + 1 && printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
 
     /* without a tap, the link looks again by itself after 30 s, then 60 s */
     reset_with(TOKEN, "");
     net.devices = 0;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     binds = net.bind_calls;
     fake_now += PRINTER_LINK_RETRY_MIN_MS + 1;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.bind_calls == binds + 1 && printer_link_state(&link_) == PRINTER_LINK_NO_PRINTER);
     fake_now += PRINTER_LINK_RETRY_MIN_MS + 1;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.bind_calls == binds + 1);   /* the second wait is twice as long */
     fake_now += PRINTER_LINK_RETRY_MIN_MS + 1;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(net.bind_calls == binds + 2);
 }
 
@@ -595,22 +595,22 @@ static void test_unreachable_and_retry(void)
 {
     reset_with(TOKEN, "");
     net.http_fails = true;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     printer_link_rec_t r;
     assert(read_link(&r) && r.state == PRINTER_LINK_UNREACHABLE);
     int calls = net.http_calls;
     fake_now += 5'000;
-    assert(printer_link_run(&link_) && net.http_calls == calls);   /* waiting */
+    assert(net_succeeded(printer_link_run(&link_)) && net.http_calls == calls);   /* waiting */
     net.http_fails = false;
     net.devices = 1;
     printer_link_retry(&link_);
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
 
     /* a different token while waiting is tried at once */
     reset_with(TOKEN, "");
     net.http_fails = true;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     net.http_fails = false;
     net.devices = 1;
     {
@@ -618,13 +618,13 @@ static void test_unreachable_and_retry(void)
         assert(printer_creds_make(&c, TOKEN2, "", PRINTER_REGION_GLOBAL) == PRINTER_CREDS_OK);
         assert(printer_creds_save(&kv.kv, &c));
     }
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
 
     /* refused while looking for the printer */
     reset_with(TOKEN, "");
     net.http_status = 403;
-    assert(printer_link_run(&link_));
+    assert(net_succeeded(printer_link_run(&link_)));
     assert(read_link(&r) && r.state == PRINTER_LINK_REFUSED);
 }
 

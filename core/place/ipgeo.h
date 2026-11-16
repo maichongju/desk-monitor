@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "hal.h"
+#include "base/net_status.h"
 #include "place/place.h"
 
 #ifdef __cplusplus
@@ -54,8 +55,9 @@ typedef struct {
 /* Everything passed in must outlive `g`. `on_place` may be nullptr. */
 void ipgeo_init(ipgeo_t *g, const hal_http_t *http, ipgeo_on_place_t on_place, void *user);
 
-/* One run, for sched_spec_t.run with `user` = the ipgeo_t. True when a place was found. */
-bool ipgeo_run(void *user);
+/* One run, for sched_spec_t.run_net with `user` = the ipgeo_t. NET_OK when a place was found. `on_place` is called on
+ * the worker that runs this, so it must only hand the place over (see the pending place in the simulator's main). */
+net_result_t ipgeo_run(void *user);
 
 #ifdef __cplusplus
 }

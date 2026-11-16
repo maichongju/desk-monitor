@@ -10,6 +10,7 @@
 
 #include "hal.h"
 #include "weather/openmeteo.h"
+#include "base/net_status.h"
 #include "base/store.h"
 
 #ifdef __cplusplus
@@ -25,7 +26,9 @@ typedef struct {
     const hal_http_t  *http;
     const hal_clock_t *clock;
     store_t           *store;
+    const hal_lock_t  *lock;      /* set after init when the UI and a worker both use `f`; nullptr = one task. Guards place. */
     place_t            place;
+    unsigned           place_gen; /* counts changes of the place, so a run can tell it was overtaken */
     char               reply[OPENMETEO_REPLY_MAX];
     size_t             len;
     bool               overflow;
@@ -41,8 +44,12 @@ void weather_fetch_init(weather_fetch_t *f, const hal_http_t *http, const hal_cl
 /* Changes the place; the caller then triggers the job so the page does not wait for the next period. */
 void weather_fetch_set_place(weather_fetch_t *f, const place_t *place);
 
-/* One run, for sched_spec_t.run with `user` = the weather_fetch_t. True when a record was published. */
-bool weather_fetch_run(void *user);
+/* The place now in use (a copy; safe from the UI while a worker runs). */
+void weather_fetch_get_place(weather_fetch_t *f, place_t *out);
+
+/* One run, for sched_spec_t.run_net with `user` = the weather_fetch_t. NET_OK when a record was published; a place
+ * changed during the request gives NET_CANCELLED and nothing is published (the scheduler runs it again at once). */
+net_result_t weather_fetch_run(void *user);
 
 #ifdef __cplusplus
 }

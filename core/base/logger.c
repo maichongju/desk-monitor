@@ -17,6 +17,10 @@ static struct {
     int             tag_count;
 } g = { .level = HAL_LOG_INFO };
 
+static const hal_lock_t *g_lock;   /* outlives logger_reset(): it belongs to the platform, not to a test's settings */
+
+void logger_set_lock(const hal_lock_t *lock) { g_lock = lock; }
+
 void logger_set_clock(uint32_t (*now_ms)(void)) { g.now_ms = now_ms; }
 
 void logger_set_level(hal_log_level_t level) { g.level = level; }
@@ -75,11 +79,11 @@ static void emit(hal_log_level_t level, const char *tag, const char *file, int l
     if (!tag) {
         tag = "?";
     }
+    char msg[LOGGER_LINE_MAX];   /* formatted before the lock is taken, so a slow sink is the only thing inside it */
     if (g.sink_count == 0 || level > level_for(tag)) {
         return;
     }
 
-    char msg[LOGGER_LINE_MAX];
     int n = 0;
     if (file) {
         const char *base = file;
@@ -108,8 +112,14 @@ static void emit(hal_log_level_t level, const char *tag, const char *file, int l
     }
 
     uint32_t ms = g.now_ms ? g.now_ms() : 0;
+    if (g_lock != nullptr) {
+        g_lock->lock(g_lock->ctx);
+    }
     for (int i = 0; i < g.sink_count; i++) {
         g.sinks[i].write(g.sinks[i].ctx, level, ms, tag, msg);
+    }
+    if (g_lock != nullptr) {
+        g_lock->unlock(g_lock->ctx);
     }
 }
 

@@ -88,12 +88,22 @@ A provider is a small module with `init`, `tick(now)` and a declared **descripto
 
 Failure policy, the same for all: back off exponentially (30 s to 15 min), keep the last good record, mark stale, set the gear's coral dot only for conditions Settings can explain (no Wi-Fi, no SD, no key). A provider that fails never blocks another; each HTTP call has a hard timeout (10 s starting value).
 
-### 2.3 Scheduler and tasks (ESP-IDF)
+### 2.3 Scheduler, net manager and tasks (ESP-IDF)
+
+The scheduler (`core/base/scheduler.c`) is also the **net manager**. No code on the UI task waits on the network. Every provider that does is a job of the net manager, run by a small pool of worker tasks:
+
+- **Priority.** A free worker takes the due job with the highest priority, and among equals the one that has waited longest. Urgent: something the user is waiting for. High: the data of the page on screen. Normal: the cards of Home, the location lookup, the printer link. Low: the details that only decorate (flight routes and types, the plate picture). `sched_set_priority()` lets the shell raise a job while its page is shown.
+- **One run per job.** A job is never run by two workers at once, so a provider keeps its state without locking against itself. A trigger that arrives while it runs makes it run again as soon as it ends.
+- **Shared state.** Whatever a provider shares with the UI has a lock (`hal_lock_t`, never recursive; order: the provider's lock, then the store's). The UI changes a provider only through its setters. A run that was overtaken by a change (a new place, a new radius) returns `NET_CANCELLED` and publishes nothing.
+- **Status.** A job returns a `net_result_t` (`core/base/net_status.h`): `NET_OK`, `NET_NOT_FOUND` (a valid "no such thing", counted as success), `NET_NO_CONNECTION`, `NET_TIMEOUT`, `NET_RATE_LIMITED` (with the server's retry-after), `NET_SERVER_ERROR`, `NET_BAD_REPLY`, `NET_CANCELLED` and the catch-all `NET_ERROR_OTHER` (with the platform's raw code). The HAL's `hal_http_result_t` becomes one in a single place, `net_from_http()`. The scheduler backs off by status: no connection looks again every 10 s without climbing the back-off, a rate limit waits at least what the server asked, a cancelled run goes again at once, every other failure doubles from 30 s up to 15 min. `sched_last()` gives a screen the last status of a job.
+- **Leaving a page.** The shell pauses the jobs the new page does not need at once, and `sched_pause()` asks a request already in flight to stop: fetchers pass `sched_cancelled` as `hal_http_req_t.cancelled`, the HAL polls it (libcurl's progress callback, about once a second) and drops the request with `HAL_HTTP_ERR_CANCELLED`, which is `NET_CANCELLED`, so the worker is free within about a second and the plane or symbol is not marked as failed. `sched_stop()` does the same for shutdown. **Arriving** is the other way round: a page's jobs resume only after it has stayed on screen for 400 ms (`PAGE_SETTLE_MS`), so swiping through pages starts no request nobody looks at.
+- **Flights** are two jobs for that reason: the positions (high, every 8 s) and the route and type lookups (low, one request per second), so the slow decoration never holds up the radar.
+- **Cheap local jobs** (time, PC link) stay on a second scheduler stepped by the main loop, because the web server they use is polled from there.
 
 | Task | Priority | Stack | Role |
 | --- | --- | --- | --- |
 | `ui` (LVGL timer handler) | high | 8 KB | only task that touches LVGL; takes display lock |
-| `net` | medium | 8 KB | Wi-Fi events, scheduler, runs providers one at a time |
+| `net` workers (2 to 4, `sched_start_workers`) | medium | 8 KB each | the net manager: Wi-Fi events, and every job that waits on the network, taken by priority, one run per job at a time |
 | `httpd` | medium | 6 KB | web page, REST, WebSocket server |
 | `store` (writer) | low | 4 KB | NVS and SD writes, flushes caches |
 | esp_hosted / lwIP | system | | Wi-Fi to the C5 over SDIO |
@@ -160,7 +170,7 @@ Small interfaces, one implementation each for ESP and the simulator:
 | `hal_fs` | FATFS on SD and data partition | host folder |
 | `hal_time` | SNTP and RTC | system clock |
 | `hal_log_sink` | `esp_log` | console and `dash_sim.log` |
-| `hal_clock`, `hal_lock`, `hal_runner` (scheduler and store) | `esp_timer`, FreeRTOS mutex, `xTaskCreate` | host monotonic clock, no lock, no tasks (main loop calls `sched_step`) |
+| `hal_clock`, `hal_lock`, `hal_runner` (scheduler and store) | `esp_timer`, FreeRTOS mutex, `xTaskCreate` | host monotonic clock, Win32 or pthread mutexes, one detached thread per net worker; the local scheduler is still stepped by the main loop (`hal_sim_runner` spawns nothing) |
 | `hal_wifi` (`hal.h`: scan, connect, disconnect, status, all polled) | esp_hosted / esp_wifi_remote | fake radio: six networks, connected to Home-WiFi at start; a secured network takes any password of 8 to 63 characters |
 | `hal_display`, `hal_touch` | MIPI-DSI and AXS15260D, I2C touch | SDL window and mouse |
 

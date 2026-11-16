@@ -37,6 +37,10 @@ extern "C" {
 /* Monotonic ms clock used for timestamps. NULL (the default) stamps every line with 0. */
 void logger_set_clock(uint32_t (*now_ms)(void));
 
+/* A lock for the sinks, so tasks may log at the same time and their lines do not mix. Set it before the first task
+ * starts and keep it for good; nullptr (the default) means one task logs. A sink must not log itself. */
+void logger_set_lock(const hal_lock_t *lock);
+
 /* Global runtime level, default HAL_LOG_INFO. Lines above it are dropped. */
 void logger_set_level(hal_log_level_t level);
 

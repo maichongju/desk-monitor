@@ -22,6 +22,7 @@ typedef struct {
     int             count;
     char            path[260];   /* empty = memory only */
     bool            dirty;
+    const hal_lock_t *lock;      /* set after hal_sim_kv_open() when a worker reads it too (printer sign-in); nullptr = one thread */
     hal_kv_t        kv;          /* hand this to the app */
 } hal_sim_kv_t;
 

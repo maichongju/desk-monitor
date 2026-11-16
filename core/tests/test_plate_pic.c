@@ -157,15 +157,15 @@ static void test_fetch(void)
 {
     /* nothing printing: nothing asked */
     reset(true);
-    assert(plate_fetch_run(&fetch) && net.calls == 0);
+    assert(net_succeeded(plate_fetch_run(&fetch)) && net.calls == 0);
 
     /* a job without a plate yet waits */
     publish_rec("{\"print\":{\"gcode_state\":\"RUNNING\",\"task_id\":\"555\"}}");
-    assert(plate_fetch_run(&fetch) && net.calls == 0);
+    assert(net_succeeded(plate_fetch_run(&fetch)) && net.calls == 0);
 
     /* the plate arrives: the job is asked for with the token, the picture without it */
     publish_rec("{\"print\":{\"plate_idx\":\"2\"}}");
-    assert(plate_fetch_run(&fetch));
+    assert(net_succeeded(plate_fetch_run(&fetch)));
     assert(net.calls == 2);
     assert(strcmp(net.urls[0], "https://api.bambulab.com/v1/iot-service/api/user/task/555") == 0);
     assert(net.has_auth[0] && strncmp(net.auth[0], "eyJhbGci", 8) == 0);
@@ -177,12 +177,12 @@ static void test_fetch(void)
     assert(png != nullptr && len == sizeof PNG && memcmp(png, PNG, sizeof PNG) == 0 && v0 == 1);
 
     /* the same job again: nothing more is asked */
-    assert(plate_fetch_run(&fetch) && net.calls == 2);
+    assert(net_succeeded(plate_fetch_run(&fetch)) && net.calls == 2);
 
     /* a new job: a new picture, in the other buffer */
     publish_rec("{\"print\":{\"task_id\":\"556\",\"plate_idx\":1}}");
     const uint8_t *before = png;
-    assert(plate_fetch_run(&fetch) && net.calls == 4);
+    assert(net_succeeded(plate_fetch_run(&fetch)) && net.calls == 4);
     uint32_t v1;
     png = plate_pic_get(&pic, &len, &v1);
     assert(png != nullptr && png != before && v1 == v0 + 1);
@@ -193,7 +193,7 @@ static void test_fetch(void)
     assert(store_read(&store, STORE_PRINTER, &r, sizeof r, fake_now, nullptr));
     r.task_id[0] = '\0';
     assert(store_publish(&store, STORE_PRINTER, &r, sizeof r, SRC_LIVE, fake_now));
-    assert(plate_fetch_run(&fetch));
+    assert(net_succeeded(plate_fetch_run(&fetch)));
     assert(plate_pic_get(&pic, &len, nullptr) == nullptr && len == 0);
 }
 
@@ -202,37 +202,37 @@ static void test_failures(void)
     /* no printer set up: nothing asked, and nothing to retry */
     reset(false);
     publish_rec("{\"print\":{\"task_id\":\"555\",\"plate_idx\":1}}");
-    assert(plate_fetch_run(&fetch) && net.calls == 0);
+    assert(net_succeeded(plate_fetch_run(&fetch)) && net.calls == 0);
 
     /* the cloud refuses: the job fails (so the scheduler backs it off) and no picture appears */
     reset(true);
     publish_rec("{\"print\":{\"task_id\":\"555\",\"plate_idx\":1}}");
     net.job_fails = true;
-    assert(!plate_fetch_run(&fetch));
+    assert(!net_succeeded(plate_fetch_run(&fetch)));
     size_t len;
     assert(plate_pic_get(&pic, &len, nullptr) == nullptr);
     net.job_fails = false;
 
     /* a plate the job does not have */
     publish_rec("{\"print\":{\"plate_idx\":9}}");
-    assert(!plate_fetch_run(&fetch));
+    assert(!net_succeeded(plate_fetch_run(&fetch)));
 
     /* something that is not a PNG, and one that is too large, are refused */
     publish_rec("{\"print\":{\"plate_idx\":1}}");
     net.png_not_png = true;
-    assert(!plate_fetch_run(&fetch) && plate_pic_get(&pic, &len, nullptr) == nullptr);
+    assert(!net_succeeded(plate_fetch_run(&fetch)) && plate_pic_get(&pic, &len, nullptr) == nullptr);
     net.png_not_png = false;
     net.png_too_big = true;
-    assert(!plate_fetch_run(&fetch) && plate_pic_get(&pic, &len, nullptr) == nullptr);
+    assert(!net_succeeded(plate_fetch_run(&fetch)) && plate_pic_get(&pic, &len, nullptr) == nullptr);
     net.png_too_big = false;
-    assert(plate_fetch_run(&fetch) && plate_pic_get(&pic, &len, nullptr) != nullptr);
+    assert(net_succeeded(plate_fetch_run(&fetch)) && plate_pic_get(&pic, &len, nullptr) != nullptr);
 
     /* a token past its expiry is not sent anywhere */
     reset(true);
     publish_rec("{\"print\":{\"task_id\":\"555\",\"plate_idx\":1}}");
     plate_fetch_t *f2 = &fetch;
     plate_fetch_init(f2, &http_, &late_clock, &kv.kv, &store, &pic);
-    assert(plate_fetch_run(f2) && net.calls == 0);
+    assert(net_succeeded(plate_fetch_run(f2)) && net.calls == 0);
 }
 
 static void test_put(void)

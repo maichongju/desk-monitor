@@ -113,6 +113,51 @@ static bool spawn_thread(void *ctx, const char *name, hal_task_fn_t entry, void 
     return true;
 }
 
+/* A plain mutex (not recursive), as the board's will be. Never freed: locks live as long as the program. */
+typedef struct {
+#ifdef _WIN32
+    CRITICAL_SECTION cs;
+#else
+    pthread_mutex_t mu;
+#endif
+    hal_lock_t lock;
+} sim_lock_t;
+
+static void lock_fn(void *ctx)
+{
+    sim_lock_t *l = ctx;
+#ifdef _WIN32
+    EnterCriticalSection(&l->cs);
+#else
+    pthread_mutex_lock(&l->mu);
+#endif
+}
+
+static void unlock_fn(void *ctx)
+{
+    sim_lock_t *l = ctx;
+#ifdef _WIN32
+    LeaveCriticalSection(&l->cs);
+#else
+    pthread_mutex_unlock(&l->mu);
+#endif
+}
+
+const hal_lock_t *hal_sim_lock_new(void)
+{
+    sim_lock_t *l = calloc(1, sizeof *l);
+    if (l == nullptr) {
+        return nullptr;
+    }
+#ifdef _WIN32
+    InitializeCriticalSection(&l->cs);
+#else
+    pthread_mutex_init(&l->mu, nullptr);
+#endif
+    l->lock = (hal_lock_t){.ctx = l, .lock = lock_fn, .unlock = unlock_fn};
+    return &l->lock;
+}
+
 const hal_runner_t *hal_sim_worker_runner(void)
 {
     static const hal_runner_t runner = {.spawn = spawn_thread};

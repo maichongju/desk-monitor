@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "hal.h"
+#include "base/net_status.h"
 #include "base/store.h"
 #include "stocks/stocks.h"
 #include "stocks/yahoo.h"
@@ -33,6 +34,7 @@ typedef struct {
     const hal_http_t  *http;
     const hal_clock_t *clock;
     store_t           *store;
+    const hal_lock_t  *lock;         /* set after init when the UI and a worker both use `f`; nullptr = one task. Guards the state below the reply buffer. */
     bool               extended;     /* pre-market, after hours and overnight switch */
     uint32_t           refresh_ms;
     stocks_rec_t       rec;          /* what was last published */
@@ -56,7 +58,8 @@ void stocks_fetch_set_list(stocks_fetch_t *f, const char *const *symbols, size_t
 
 /* Order of calls: a symbol never fetched first (the focused one before the rest), then the day call most
  * overdue, then the year call. The returns (5D, 3M, YTD) come on demand, from one year call for the stock the page shows, and are kept
- * for the day. Call this when the selection changes (from the task that owns `f`). */
+ * for the day. Call this when the selection changes. All the setters are safe to call from the UI while a worker runs
+ * (give `lock` a mutex first): a symbol that leaves the list while its request is out is dropped when the answer arrives. */
 void stocks_fetch_set_focus(stocks_fetch_t *f, const char *symbol);
 
 /* Settings: the extended-hours switch and the refresh interval. Both make every symbol due again. */
@@ -69,8 +72,9 @@ const session_row_t *stocks_sessions(stock_market_t market, size_t *count);
 /* The sessions the provider draws on the trend for a market, for stocks_axis(). */
 uint8_t stocks_trend_sessions(stock_market_t market);
 
-/* One run, for sched_spec_t.run with `user` = the stocks_fetch_t. True when nothing failed. */
-bool stocks_fetch_run(void *user);
+/* One run, for sched_spec_t.run_net with `user` = the stocks_fetch_t. NET_OK or NET_NOT_FOUND when the symbol asked about was
+ * answered, whatever the answer; anything else is the network or the service. */
+net_result_t stocks_fetch_run(void *user);
 
 #ifdef __cplusplus
 }

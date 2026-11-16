@@ -26,6 +26,7 @@
 #include <stdint.h>
 
 #include "hal.h"
+#include "base/net_status.h"
 #include "base/store.h"
 #include "printer/printer.h"
 #include "printer/printer_creds.h"
@@ -99,12 +100,15 @@ typedef struct {
     char                 profile[PRINTER_LINK_PROFILE_MAX];
     size_t               profile_len;
     bool                 profile_over;
+    net_result_t         why;                  /* why the last run reported a drop, when it knew */
 } printer_link_t;
 
 void printer_link_init(printer_link_t *l, const printer_link_cfg_t *cfg);
 
-/* One run of the job. False means a connection that was up has dropped, so the scheduler backs off. */
-bool printer_link_run(void *link);
+/* One run of the job, for sched_spec_t.run_net. Anything but NET_OK means a connection that was up has dropped
+ * (NET_TIMEOUT when the broker went silent, else NET_NO_CONNECTION), so the scheduler backs off. The link waits
+ * out its own unreachable and refused states, so those still return NET_OK; STORE_PRINTER_LINK says which. */
+net_result_t printer_link_run(void *link);
 
 [[nodiscard]] printer_link_state_t printer_link_state(const printer_link_t *l);
 

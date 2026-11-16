@@ -88,18 +88,23 @@ typedef struct hal_runner {
 
 /* HTTP GET. The body is handed to `sink` in chunks as it arrives, so a caller can keep a bounded
  * buffer or parse as it goes; the sink returns false to abort. The call blocks until the reply is
- * complete or `timeout_ms` has passed, so only the net task (or the simulator's main loop) calls it. */
+ * complete or `timeout_ms` has passed, so only the net manager's workers (base/scheduler.h) call it, never the UI
+ * task. Several workers may call it at the same time, each with its own request. */
 typedef enum {
     HAL_HTTP_OK = 0,
     HAL_HTTP_ERR_NETWORK,   /* no connection, DNS or TLS failure */
     HAL_HTTP_ERR_TIMEOUT,
     HAL_HTTP_ERR_STATUS,    /* the server answered, but not with 2xx; see `status` */
-    HAL_HTTP_ERR_ABORTED    /* the sink refused the data (for example the reply was too big) */
+    HAL_HTTP_ERR_ABORTED,   /* the sink refused the data (for example the reply was too big) */
+    HAL_HTTP_ERR_OTHER,     /* any failure the platform cannot sort into the classes above; see platform_code */
+    HAL_HTTP_ERR_CANCELLED  /* the request's `cancelled` hook asked to stop; nothing is wrong with the network */
 } hal_http_err_t;
 
 typedef struct {
     hal_http_err_t err;
-    int            status;   /* HTTP status code, 0 when no reply arrived */
+    int            status;           /* HTTP status code, 0 when no reply arrived */
+    uint32_t       retry_after_ms;   /* from a Retry-After header (429, 503), 0 when there was none */
+    int            platform_code;    /* the raw error of the platform (libcurl, ESP-IDF), 0 when none; for logs only */
 } hal_http_result_t;
 
 typedef struct {
@@ -107,6 +112,11 @@ typedef struct {
     /* nullptr-terminated list of "Name: value" lines, or nullptr for none. */
     const char *const *headers;
     uint32_t           timeout_ms;
+    /* Optional. The platform calls it while the request is out (at least about once a second, from the thread that
+     * made the request); when it returns true the request is dropped at once with HAL_HTTP_ERR_CANCELLED. It must be
+     * quick and must not block. Lets a worker be freed when nobody wants the answer any more. */
+    bool             (*cancelled)(void *arg);
+    void              *cancel_arg;
 } hal_http_req_t;
 
 typedef bool (*hal_http_sink_t)(void *user, const void *data, size_t len);

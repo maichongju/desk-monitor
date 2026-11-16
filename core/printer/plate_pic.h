@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #include "hal.h"
+#include "base/net_status.h"
 #include "base/store.h"
 #include "printer/printer.h"
 #include "printer/printer_creds.h"
@@ -72,10 +73,10 @@ typedef struct {
 void plate_fetch_init(plate_fetch_t *f, const hal_http_t *http, const hal_clock_t *clock, hal_kv_t *kv,
                       const store_t *store, plate_pic_t *pic);
 
-/* One run, for sched_spec_t.run with `user` = the plate_fetch_t: fetches the picture when the printer reports a job the
- * shown picture is not of. Nothing is asked when no printer is set up or the sign-in has run out. True when nothing
- * failed; a failure backs the job off. */
-bool plate_fetch_run(void *user);
+/* One run, for sched_spec_t.run_net with `user` = the plate_fetch_t: fetches the picture when the printer reports a job the
+ * shown picture is not of. Nothing is asked when no printer is set up or the sign-in has run out (NET_OK). Any other
+ * status says why the picture was not fetched and backs the job off. */
+net_result_t plate_fetch_run(void *user);
 
 #ifdef __cplusplus
 }

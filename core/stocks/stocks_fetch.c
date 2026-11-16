@@ -5,7 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/lockutil.h"
 #include "base/logger.h"
+#include "base/scheduler.h"
 
 static uint32_t now_ms(const stocks_fetch_t *f)
 {
@@ -36,6 +38,7 @@ void stocks_fetch_init(stocks_fetch_t *f, const hal_http_t *http, const hal_cloc
 
 void stocks_fetch_set_list(stocks_fetch_t *f, const char *const *symbols, size_t count)
 {
+    lock_take(f->lock);
     stocks_rec_t next = {};
     typeof(f->slot) slots = {};
     for (size_t i = 0; i < count && next.count < STOCKS_MAX; i++) {
@@ -57,11 +60,14 @@ void stocks_fetch_set_list(stocks_fetch_t *f, const char *const *symbols, size_t
     f->rec = next;
     memcpy(f->slot, slots, sizeof f->slot);
     publish(f);
+    lock_give(f->lock);
 }
 
 void stocks_fetch_set_focus(stocks_fetch_t *f, const char *symbol)
 {
+    lock_take(f->lock);
     snprintf(f->focus, sizeof f->focus, "%s", symbol);
+    lock_give(f->lock);
 }
 
 /* Every symbol is due at once; the data on screen stays until the new reply replaces it. */
@@ -74,18 +80,22 @@ static void make_all_due(stocks_fetch_t *f)
 
 void stocks_fetch_set_extended(stocks_fetch_t *f, bool extended)
 {
+    lock_take(f->lock);
     if (f->extended != extended) {
         f->extended = extended;
         make_all_due(f);
     }
+    lock_give(f->lock);
 }
 
 void stocks_fetch_set_refresh(stocks_fetch_t *f, uint32_t refresh_ms)
 {
+    lock_take(f->lock);
     if (refresh_ms > 0 && f->refresh_ms != refresh_ms) {
         f->refresh_ms = refresh_ms;
         make_all_due(f);
     }
+    lock_give(f->lock);
 }
 
 const session_row_t *stocks_sessions(stock_market_t market, size_t *count)
@@ -110,35 +120,24 @@ static bool collect(void *user, const void *data, size_t len)
     return true;
 }
 
-static const char *describe(hal_http_err_t err)
-{
-    switch (err) {
-    case HAL_HTTP_OK:          return "ok";
-    case HAL_HTTP_ERR_NETWORK: return "no connection";
-    case HAL_HTTP_ERR_TIMEOUT: return "timeout";
-    case HAL_HTTP_ERR_STATUS:  return "server error";
-    default:                   return "reply too big";
-    }
-}
-
-typedef enum { GET_OK, GET_FAILED, GET_NOT_FOUND } get_t;
-
-/* A 404 is about the symbol; anything else that is not a reply is the network or the service. */
-static get_t get(stocks_fetch_t *f, const char *url, const char *symbol)
+/* One request. Only the worker touches the reply buffer, so no lock is held here. A 404 is about the symbol
+ * (NET_NOT_FOUND); anything else that is not a reply is the network or the service. */
+static net_result_t get(stocks_fetch_t *f, const char *url, const char *symbol)
 {
     f->len = 0;
     f->overflow = false;
-    hal_http_req_t req = {.url = url, .headers = yahoo_headers(), .timeout_ms = STOCKS_HTTP_TIMEOUT_MS};
+    hal_http_req_t req = {.url = url, .headers = yahoo_headers(), .timeout_ms = STOCKS_HTTP_TIMEOUT_MS,
+                          .cancelled = sched_cancelled};
     hal_http_result_t res = f->http->get(f->http->ctx, &req, collect, f);
-    if (res.err == HAL_HTTP_OK) {
-        return GET_OK;
-    }
-    if (res.err == HAL_HTTP_ERR_STATUS && res.status == 404) {
+    net_result_t r = net_from_http(res);
+    if (r.status == NET_NOT_FOUND) {
         LOG_W("%s: not found", symbol);
-        return GET_NOT_FOUND;
+    } else if (r.status == NET_CANCELLED) {
+        LOG_I("%s: fetch dropped: not needed any more", symbol);
+    } else if (r.status != NET_OK) {
+        LOG_W("%s: fetch failed: %s (status %d)", symbol, net_status_name(r.status), res.status);
     }
-    LOG_W("%s: fetch failed: %s (status %d)", symbol, describe(res.err), res.status);
-    return GET_FAILED;
+    return r;
 }
 
 /* The stock the page shows: the selected one, or the first while nothing is selected. */
@@ -228,27 +227,26 @@ static int pick(const stocks_fetch_t *f, uint32_t now, bool *year)
     return -1;
 }
 
-static bool run_day(stocks_fetch_t *f, int i, uint32_t now)
+static int find_symbol(const stocks_fetch_t *f, const char *symbol)
+{
+    for (int i = 0; i < f->rec.count; i++) {
+        if (strcmp(f->rec.s[i].symbol, symbol) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* The day reply (or the lack of one) goes into the symbol's record. The lock is held. */
+static net_result_t apply_day(stocks_fetch_t *f, int i, uint32_t now, net_result_t got)
 {
     stock_t *s = &f->rec.s[i];
-    char url[YAHOO_URL_MAX];
-    if (yahoo_url_day(url, sizeof url, s->symbol, f->extended) == 0) {
-        LOG_E("%s: url does not fit", s->symbol);
-        f->slot[i].day_done = true;
-        f->slot[i].day_ms = now;
-        f->slot[i].day_wait_ms = f->refresh_ms;
-        return true;
-    }
-    get_t g = get(f, url, s->symbol);
-    if (g == GET_FAILED) {
-        return false;
-    }
     stock_t fresh = *s;
-    yahoo_status_t st = g == GET_OK ? yahoo_parse_day(f->reply, f->len, now_unix(f), f->extended, &fresh)
-                                    : YAHOO_API_ERROR;
+    yahoo_status_t st = got.status == NET_OK ? yahoo_parse_day(f->reply, f->len, now_unix(f), f->extended, &fresh)
+                                             : YAHOO_API_ERROR;
     if (st == YAHOO_BAD_JSON) {
         LOG_W("%s: reply cut off (%zu bytes)", s->symbol, f->len);
-        return false;   /* try again after the back-off; the data on screen stays */
+        return (net_result_t){.status = NET_BAD_REPLY, .http_code = got.http_code};   /* the data on screen stays */
     }
     f->slot[i].day_done = true;
     f->slot[i].day_ms = now;
@@ -258,7 +256,7 @@ static bool run_day(stocks_fetch_t *f, int i, uint32_t now)
         snprintf(s->symbol, sizeof s->symbol, "%s", fresh.symbol);   /* shown as unavailable until the next try */
         f->slot[i].day_wait_ms = f->refresh_ms;
         publish(f);
-        return true;
+        return got;
     }
     /* Returns come from the year call; they stay valid for the same trading day. */
     if (s->have && s->close_day == fresh.close_day) {
@@ -275,40 +273,70 @@ static bool run_day(stocks_fetch_t *f, int i, uint32_t now)
     f->slot[i].day_wait_ms = wait_after_day(f, i);
     publish(f);
     LOG_I("%s: %s %s", s->symbol, stocks_session_word(s->session), s->price.valid ? "ok" : "no price");
-    return true;
+    return got;
 }
 
-static bool run_year(stocks_fetch_t *f, int i, uint32_t now)
+static net_result_t apply_year(stocks_fetch_t *f, int i, uint32_t now, net_result_t got)
 {
     stock_t *s = &f->rec.s[i];
-    char url[YAHOO_URL_MAX];
-    if (yahoo_url_year(url, sizeof url, s->symbol) == 0) {
-        f->slot[i].year_done = true;
-        f->slot[i].year_ms = now;
-        return true;
-    }
-    get_t g = get(f, url, s->symbol);
-    if (g == GET_FAILED) {
-        return false;
-    }
     f->slot[i].year_done = true;
     f->slot[i].year_ms = now;
-    if (g == GET_OK && yahoo_parse_year(f->reply, f->len, s) == YAHOO_OK) {
+    if (got.status == NET_OK && yahoo_parse_year(f->reply, f->len, s) == YAHOO_OK) {
         publish(f);
     } else {
         LOG_W("%s: year reply not usable", s->symbol);
     }
-    return true;
+    return got;
 }
 
-bool stocks_fetch_run(void *user)
+net_result_t stocks_fetch_run(void *user)
 {
     stocks_fetch_t *f = user;
     uint32_t now = now_ms(f);
+
+    /* Decide what to ask under the lock, then ask without it: the list may change while the request is out. */
+    lock_take(f->lock);
     bool year;
     int i = pick(f, now, &year);
-    if (i < 0) {
-        return true;
+    char symbol[STOCK_SYMBOL_MAX] = "";
+    bool extended = f->extended;
+    if (i >= 0) {
+        snprintf(symbol, sizeof symbol, "%s", f->rec.s[i].symbol);
     }
-    return year ? run_year(f, i, now) : run_day(f, i, now);
+    lock_give(f->lock);
+    if (i < 0) {
+        return net_result(NET_OK);
+    }
+
+    char url[YAHOO_URL_MAX];
+    size_t n = year ? yahoo_url_year(url, sizeof url, symbol) : yahoo_url_day(url, sizeof url, symbol, extended);
+    net_result_t got = net_result(NET_OK);
+    if (n != 0) {
+        got = get(f, url, symbol);
+        if (!net_succeeded(got)) {
+            return got;
+        }
+    } else {
+        LOG_E("%s: url does not fit", symbol);
+    }
+
+    lock_take(f->lock);
+    i = find_symbol(f, symbol);
+    net_result_t out = got;
+    if (i < 0) {
+        out = net_result(NET_OK);   /* the symbol left the list while we asked: nothing to keep */
+    } else if (n == 0) {   /* nothing to ask about: mark it done so the pick moves on */
+        if (year) {
+            f->slot[i].year_done = true;
+            f->slot[i].year_ms = now;
+        } else {
+            f->slot[i].day_done = true;
+            f->slot[i].day_ms = now;
+            f->slot[i].day_wait_ms = f->refresh_ms;
+        }
+    } else {
+        out = year ? apply_year(f, i, now, got) : apply_day(f, i, now, got);
+    }
+    lock_give(f->lock);
+    return out;
 }

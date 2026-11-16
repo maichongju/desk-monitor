@@ -81,41 +81,41 @@ int main(void)
     net.result = (hal_http_result_t){.err = HAL_HTTP_OK, .status = 200};
     net.body = TORONTO;
     net.chunk = 13;
-    assert(ipgeo_run(&g));
+    assert(net_succeeded(ipgeo_run(&g)));
     assert(strstr(net.url, "https://ipwho.is/") == net.url);
     assert(seen.calls == 1 && strcmp(seen.last.place.name, "Toronto") == 0);
 
     /* the same place again is a success without a second report */
-    assert(ipgeo_run(&g) && seen.calls == 1);
+    assert(net_succeeded(ipgeo_run(&g)) && seen.calls == 1);
 
     /* a different place is reported again */
     net.body = "{\"success\":true,\"city\":\"Paris\",\"country\":\"France\",\"country_code\":\"FR\","
                "\"latitude\":48.8566,\"longitude\":2.3522}";
-    assert(ipgeo_run(&g) && seen.calls == 2 && strcmp(seen.last.country_code, "FR") == 0);
+    assert(net_succeeded(ipgeo_run(&g)) && seen.calls == 2 && strcmp(seen.last.country_code, "FR") == 0);
 
     /* failures report nothing and keep the last place */
     net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_NETWORK};
-    assert(!ipgeo_run(&g));
+    assert(!net_succeeded(ipgeo_run(&g)));
     net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_TIMEOUT};
-    assert(!ipgeo_run(&g));
+    assert(!net_succeeded(ipgeo_run(&g)));
     net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_STATUS, .status = 429};
-    assert(!ipgeo_run(&g));
+    assert(!net_succeeded(ipgeo_run(&g)));
     net.result = (hal_http_result_t){.err = HAL_HTTP_OK, .status = 200};
     net.body = "<html>captive portal</html>";
-    assert(!ipgeo_run(&g));
+    assert(!net_succeeded(ipgeo_run(&g)));
     net.body = failed;
-    assert(!ipgeo_run(&g));
+    assert(!net_succeeded(ipgeo_run(&g)));
     static char huge[IPGEO_REPLY_MAX + 100];
     memset(huge, ' ', sizeof huge - 1);
     net.body = huge;
-    assert(!ipgeo_run(&g) && g.overflow);
+    assert(!net_succeeded(ipgeo_run(&g)) && g.overflow);
     assert(seen.calls == 2 && strcmp(g.last.place.name, "Paris") == 0);
 
     /* no callback is fine */
     ipgeo_t quiet;
     ipgeo_init(&quiet, &http, nullptr, nullptr);
     net.body = TORONTO;
-    assert(ipgeo_run(&quiet));
+    assert(net_succeeded(ipgeo_run(&quiet)));
 
     /* driven by the scheduler: runs at once, then once a day; a Wi-Fi join triggers it early */
     sched_t sched;
@@ -123,7 +123,7 @@ int main(void)
     ipgeo_t job_state;
     ipgeo_init(&job_state, &http, nullptr, nullptr);
     net.calls = 0;
-    int job = sched_add(&sched, &(sched_spec_t){.name = "ipgeo", .run = ipgeo_run, .user = &job_state,
+    int job = sched_add(&sched, &(sched_spec_t){.name = "ipgeo", .run_net = ipgeo_run, .user = &job_state,
                                                 .period_ms = IPGEO_FETCH_PERIOD_MS}, 0);
     assert(job >= 0);
     (void)sched_step(&sched, 0);

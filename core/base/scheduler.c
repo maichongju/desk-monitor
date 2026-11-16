@@ -1,19 +1,21 @@
 #include "base/scheduler.h"
 
+#include "base/lockutil.h"
+
 constexpr unsigned FAILURE_CAP = 16;   /* far above the point where the back-off reaches its maximum */
+
+/* The job this thread is running, for sched_cancelled(). */
+static thread_local sched_t *cur_sched;
+static thread_local int cur_id = -1;
 
 static void take(const sched_t *s)
 {
-    if (s->lock) {
-        s->lock->lock(s->lock->ctx);
-    }
+    lock_take(s->lock);
 }
 
 static void give(const sched_t *s)
 {
-    if (s->lock) {
-        s->lock->unlock(s->lock->ctx);
-    }
+    lock_give(s->lock);
 }
 
 static bool valid_id(const sched_t *s, int id)
@@ -27,6 +29,16 @@ static int32_t overdue_by(uint32_t now_ms, uint32_t due_ms)
     return (int32_t)(now_ms - due_ms);
 }
 
+static uint32_t max_u32(uint32_t a, uint32_t b)
+{
+    return a > b ? a : b;
+}
+
+static bool runnable(const sched_job_t *j)
+{
+    return j->used && j->enabled && !j->paused && !j->running;
+}
+
 void sched_init(sched_t *s, const hal_lock_t *lock)
 {
     *s = (sched_t){.lock = lock};
@@ -34,7 +46,7 @@ void sched_init(sched_t *s, const hal_lock_t *lock)
 
 int sched_add(sched_t *s, const sched_spec_t *spec, uint32_t now_ms)
 {
-    if (spec == nullptr || spec->run == nullptr || spec->period_ms == 0) {
+    if (spec == nullptr || (spec->run == nullptr && spec->run_net == nullptr) || spec->period_ms == 0) {
         return -1;
     }
     int id = -1;
@@ -66,6 +78,9 @@ bool sched_trigger(sched_t *s, int id, uint32_t now_ms)
     }
     take(s);
     s->jobs[id].next_due_ms = now_ms;
+    if (s->jobs[id].running) {
+        s->jobs[id].kick = true;   /* the run in progress may have read the old settings */
+    }
     give(s);
     return true;
 }
@@ -82,6 +97,9 @@ bool sched_enable(sched_t *s, int id, bool enabled, uint32_t now_ms)
         j->next_due_ms = now_ms;
     }
     j->enabled = enabled;
+    if (!enabled && j->running) {
+        j->cancel = true;
+    }
     give(s);
     return true;
 }
@@ -93,8 +111,44 @@ bool sched_pause(sched_t *s, int id, bool paused)
     }
     take(s);
     s->jobs[id].paused = paused;
+    s->jobs[id].cancel = paused && s->jobs[id].running;   /* resuming takes the request back: it may carry on */
     give(s);
     return true;
+}
+
+bool sched_cancelled(void *unused)
+{
+    (void)unused;
+    sched_t *s = cur_sched;
+    if (s == nullptr) {
+        return false;
+    }
+    take(s);
+    bool stop = s->jobs[cur_id].cancel;
+    give(s);
+    return stop || atomic_load(&s->stop);
+}
+
+bool sched_set_priority(sched_t *s, int id, sched_prio_t priority)
+{
+    if (!valid_id(s, id)) {
+        return false;
+    }
+    take(s);
+    s->jobs[id].spec.priority = priority;
+    give(s);
+    return true;
+}
+
+bool sched_is_enabled(const sched_t *s, int id)
+{
+    if (!valid_id(s, id)) {
+        return false;
+    }
+    take(s);
+    bool on = s->jobs[id].enabled;
+    give(s);
+    return on;
 }
 
 uint32_t sched_backoff_ms(unsigned failures)
@@ -107,53 +161,112 @@ uint32_t sched_backoff_ms(unsigned failures)
     return ms > SCHED_BACKOFF_MAX_MS ? SCHED_BACKOFF_MAX_MS : (uint32_t)ms;
 }
 
+static void count_failure(sched_job_t *j)
+{
+    if (j->failures < FAILURE_CAP) {
+        j->failures++;
+    }
+}
+
+/* What a finished run means for the timer. The lock is held. */
+static void settle(sched_job_t *j, net_result_t res, uint32_t now_ms)
+{
+    uint32_t period = j->spec.period_ms;
+    uint32_t delay = period;
+    switch (res.status) {
+    case NET_OK:
+    case NET_NOT_FOUND:      /* the service answered: nothing to retry */
+        j->failures = 0;
+        break;
+    case NET_NO_CONNECTION:  /* waiting for the network is not the job's fault: look again soon, without climbing */
+        delay = max_u32(period, SCHED_OFFLINE_RETRY_MS);
+        break;
+    case NET_CANCELLED:      /* its settings changed under it: again at once, with the new ones */
+        delay = 0;
+        break;
+    case NET_RATE_LIMITED:   /* leave the service alone for as long as it asked, at least the usual back-off */
+        count_failure(j);
+        delay = max_u32(max_u32(period, sched_backoff_ms(j->failures)), res.retry_after_ms);
+        break;
+    case NET_TIMEOUT:
+    case NET_SERVER_ERROR:
+    case NET_BAD_REPLY:
+    case NET_ERROR_OTHER:
+    case NET_STATUS_COUNT:
+        count_failure(j);
+        delay = max_u32(period, sched_backoff_ms(j->failures));
+        break;
+    }
+    j->next_due_ms = now_ms + delay;
+}
+
 uint32_t sched_step(sched_t *s, uint32_t now_ms)
 {
-    /* Pick the due job that has waited longest; copy what we need so the job runs without the lock. */
+    /* Pick the due job with the highest priority, and among those the one that has waited longest; mark it running
+     * and copy what we need so the job runs without the lock. */
     int pick = -1;
     sched_run_fn_t run = nullptr;
+    sched_net_fn_t run_net = nullptr;
     void *user = nullptr;
     take(s);
     int32_t worst = -1;
+    int prio = 0;
     for (int i = 0; i < SCHED_MAX_JOBS; i++) {
         const sched_job_t *j = &s->jobs[i];
-        if (!j->used || !j->enabled || j->paused) {
+        if (!runnable(j)) {
             continue;
         }
         int32_t late = overdue_by(now_ms, j->next_due_ms);
-        if (late >= 0 && late > worst) {
-            worst = late;
+        if (late < 0) {
+            continue;
+        }
+        int p = (int)j->spec.priority;
+        if (pick < 0 || p > prio || (p == prio && late > worst)) {
             pick = i;
+            prio = p;
+            worst = late;
         }
     }
     if (pick >= 0) {
+        s->jobs[pick].running = true;
+        s->jobs[pick].kick = false;
+        s->jobs[pick].cancel = false;
         run = s->jobs[pick].spec.run;
+        run_net = s->jobs[pick].spec.run_net;
         user = s->jobs[pick].spec.user;
     }
     give(s);
 
     if (pick >= 0) {
-        bool ok = run(user);
+        cur_sched = s;
+        cur_id = pick;
+        net_result_t res = run_net != nullptr ? run_net(user)
+                                              : net_result(run(user) ? NET_OK : NET_ERROR_OTHER);
+        cur_sched = nullptr;
+        cur_id = -1;
+        if (s->clock != nullptr && res.took_ms == 0) {
+            res.took_ms = s->clock->now_ms(s->clock->ctx) - now_ms;
+        }
         take(s);
         sched_job_t *j = &s->jobs[pick];
-        if (ok) {
-            j->failures = 0;
-            j->next_due_ms = now_ms + j->spec.period_ms;
-        } else {
-            if (j->failures < FAILURE_CAP) {
-                j->failures++;
-            }
-            uint32_t back = sched_backoff_ms(j->failures);
-            j->next_due_ms = now_ms + (back > j->spec.period_ms ? back : j->spec.period_ms);
+        settle(j, res, now_ms);
+        if (j->kick) {
+            j->next_due_ms = now_ms;
+            j->kick = false;
         }
+        j->last = res;
+        j->runs++;
+        j->running = false;
+        j->cancel = false;
         give(s);
     }
 
-    uint32_t wait = SCHED_IDLE_WAIT_MS;
+    uint32_t idle = s->idle_wait_ms != 0 ? s->idle_wait_ms : SCHED_IDLE_WAIT_MS;
+    uint32_t wait = idle;
     take(s);
     for (int i = 0; i < SCHED_MAX_JOBS; i++) {
         const sched_job_t *j = &s->jobs[i];
-        if (!j->used || !j->enabled || j->paused) {
+        if (!runnable(j)) {   /* one another worker is in is not waiting for us */
             continue;
         }
         int32_t late = overdue_by(now_ms, j->next_due_ms);
@@ -168,7 +281,24 @@ uint32_t sched_step(sched_t *s, uint32_t now_ms)
 
 int sched_failures(const sched_t *s, int id)
 {
-    return valid_id(s, id) ? s->jobs[id].failures : -1;
+    if (!valid_id(s, id)) {
+        return -1;
+    }
+    take(s);
+    int n = s->jobs[id].failures;
+    give(s);
+    return n;
+}
+
+bool sched_last(const sched_t *s, int id, net_result_t *out)
+{
+    if (!valid_id(s, id)) {
+        return false;
+    }
+    take(s);
+    *out = s->jobs[id].last;
+    give(s);
+    return true;
 }
 
 void sched_run(sched_t *s, const hal_clock_t *clock)
@@ -186,16 +316,34 @@ static void task_entry(void *arg)
 {
     sched_t *s = arg;
     sched_run(s, s->clock);
+    atomic_fetch_sub(&s->active, 1);
+}
+
+int sched_start_workers(sched_t *s, const hal_clock_t *clock, const hal_runner_t *runner, int workers)
+{
+    if (clock == nullptr || runner == nullptr || runner->spawn == nullptr || workers < 1) {
+        return 0;
+    }
+    if (workers > SCHED_MAX_WORKERS) {
+        workers = SCHED_MAX_WORKERS;
+    }
+    s->clock = clock;
+    atomic_store(&s->stop, false);
+    int started = 0;
+    for (int i = 0; i < workers; i++) {
+        atomic_fetch_add(&s->active, 1);
+        if (!runner->spawn(runner->ctx, "sched", task_entry, s)) {
+            atomic_fetch_sub(&s->active, 1);
+            break;
+        }
+        started++;
+    }
+    return started;
 }
 
 bool sched_start(sched_t *s, const hal_clock_t *clock, const hal_runner_t *runner)
 {
-    if (clock == nullptr || runner == nullptr || runner->spawn == nullptr) {
-        return false;
-    }
-    s->clock = clock;
-    atomic_store(&s->stop, false);
-    return runner->spawn(runner->ctx, "sched", task_entry, s);
+    return sched_start_workers(s, clock, runner, 1) == 1;
 }
 
 void sched_stop(sched_t *s)

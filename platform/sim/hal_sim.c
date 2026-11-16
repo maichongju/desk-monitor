@@ -14,14 +14,30 @@ static hal_sim_entry_t *find(hal_sim_kv_t *s, const char *key)
     return NULL;
 }
 
+static void kv_take(const hal_sim_kv_t *s)
+{
+    if (s->lock != NULL) {
+        s->lock->lock(s->lock->ctx);
+    }
+}
+
+static void kv_give(const hal_sim_kv_t *s)
+{
+    if (s->lock != NULL) {
+        s->lock->unlock(s->lock->ctx);
+    }
+}
+
 static bool kv_get(void *ctx, const char *key, int32_t *out)
 {
+    kv_take(ctx);
     hal_sim_entry_t *e = find(ctx, key);
-    if (!e || e->is_str) {
-        return false;
+    bool ok = e && !e->is_str;
+    if (ok) {
+        *out = e->value;
     }
-    *out = e->value;
-    return true;
+    kv_give(ctx);
+    return ok;
 }
 
 /* The entry for `key`, created when missing; nullptr for a bad key or a full table. */
@@ -45,24 +61,27 @@ static hal_sim_entry_t *entry_for(hal_sim_kv_t *s, const char *key)
 static bool kv_set(void *ctx, const char *key, int32_t value)
 {
     hal_sim_kv_t *s = ctx;
+    kv_take(s);
     hal_sim_entry_t *e = entry_for(s, key);
-    if (!e) {
-        return false;
+    if (e) {
+        e->value = value;
+        e->is_str = false;
+        s->dirty = true;
     }
-    e->value = value;
-    e->is_str = false;
-    s->dirty = true;
-    return true;
+    kv_give(s);
+    return e != NULL;
 }
 
 static bool kv_get_str(void *ctx, const char *key, char *out, size_t cap)
 {
+    kv_take(ctx);
     hal_sim_entry_t *e = find(ctx, key);
-    if (!e || !e->is_str || cap == 0) {
-        return false;
+    bool ok = e && e->is_str && cap != 0;
+    if (ok) {
+        snprintf(out, cap, "%s", e->str);
     }
-    snprintf(out, cap, "%s", e->str);
-    return true;
+    kv_give(ctx);
+    return ok;
 }
 
 static bool kv_set_str(void *ctx, const char *key, const char *value)
@@ -71,25 +90,31 @@ static bool kv_set_str(void *ctx, const char *key, const char *value)
     if (!value || strlen(value) >= HAL_KV_STR_MAX || strpbrk(value, "\r\n")) {
         return false;
     }
+    kv_take(s);
     hal_sim_entry_t *e = entry_for(s, key);
-    if (!e) {
-        return false;
+    if (e) {
+        snprintf(e->str, sizeof e->str, "%s", value);
+        e->is_str = true;
+        s->dirty = true;
     }
-    snprintf(e->str, sizeof e->str, "%s", value);
-    e->is_str = true;
-    s->dirty = true;
-    return true;
+    kv_give(s);
+    return e != NULL;
 }
 
 static bool kv_commit(void *ctx)
 {
     hal_sim_kv_t *s = ctx;
+    kv_take(s);
+    bool ok = false;
+    FILE *fp = NULL;
     if (s->path[0] == '\0') {
         s->dirty = false;
+        kv_give(s);
         return true;
     }
-    FILE *fp = fopen(s->path, "w");
+    fp = fopen(s->path, "w");
     if (!fp) {
+        kv_give(s);
         return false;
     }
     for (int i = 0; i < s->count; i++) {
@@ -99,10 +124,11 @@ static bool kv_commit(void *ctx)
             fprintf(fp, "%s=%ld\n", s->entries[i].key, (long)s->entries[i].value);
         }
     }
-    bool ok = fclose(fp) == 0;
+    ok = fclose(fp) == 0;
     if (ok) {
         s->dirty = false;
     }
+    kv_give(s);
     return ok;
 }
 
