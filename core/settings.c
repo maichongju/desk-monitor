@@ -21,6 +21,8 @@ static const key_def_t keys[] = {
     KEY("u.temp",      temp_unit,   TEMP_AUTO, TEMP_F, TEMP_AUTO),
     KEY("u.wind",      wind_unit,   WIND_AUTO, WIND_MPH, WIND_AUTO),
     KEY("home.layout", home_layout, HOME_DETAIL, HOME_SIMPLE, HOME_DETAIL),
+    KEY("home.cols",   home_cols,   2, 3, 2),
+    KEY("focus.mins",  focus_mins,  5, 120, 25),
     /* Defaults are wl_default(): high and low, sun times / rain, UV, wind / empty. */
     KEY("wx.row0",     wx_row0,     0, 0xFFFF, 0x0201),
     KEY("wx.row1",     wx_row1,     0, 0xFFFF, 0x0654),

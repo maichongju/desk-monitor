@@ -901,6 +901,60 @@ const lv_image_dsc_t icon_bambu_24 = {
     .data = icon_bambu_24_map,
 };
 
+alignas(4) static const uint8_t icon_focus_20_map[] = {
+#embed "icon_focus_20.bin"
+};
+const lv_image_dsc_t icon_focus_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_focus_20_map,
+};
+
+alignas(4) static const uint8_t icon_focus_24_map[] = {
+#embed "icon_focus_24.bin"
+};
+const lv_image_dsc_t icon_focus_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_focus_24_map,
+};
+
+alignas(4) static const uint8_t icon_play_20_map[] = {
+#embed "icon_play_20.bin"
+};
+const lv_image_dsc_t icon_play_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_play_20_map,
+};
+
+alignas(4) static const uint8_t icon_play_24_map[] = {
+#embed "icon_play_24.bin"
+};
+const lv_image_dsc_t icon_play_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_play_24_map,
+};
+
+alignas(4) static const uint8_t icon_layers_20_map[] = {
+#embed "icon_layers_20.bin"
+};
+const lv_image_dsc_t icon_layers_20 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
+    .data_size = 400,
+    .data = icon_layers_20_map,
+};
+
+alignas(4) static const uint8_t icon_layers_24_map[] = {
+#embed "icon_layers_24.bin"
+};
+const lv_image_dsc_t icon_layers_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_layers_24_map,
+};
+
 alignas(4) static const uint8_t icon_pc_64_map[] = {
 #embed "icon_pc_64.bin"
 };

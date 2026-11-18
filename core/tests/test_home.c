@@ -91,6 +91,29 @@ int main(void)
     pc = home_pc(&sys, false);
     assert(!home_pc_any(&pc));
 
+    /* the slot: Print only while a print is shown, and only with the printer linked */
+    printer_rec_t pr;
+    printer_rec_init(&pr);
+    assert(!home_print_in_slot(&pr, true));   /* nothing heard yet */
+    pr.state = PRINTER_IDLE;
+    assert(!home_print_in_slot(&pr, true));
+    const printer_state_t shown[] = {PRINTER_PREPARE, PRINTER_RUNNING, PRINTER_PAUSED, PRINTER_FINISHED};
+    for (size_t i = 0; i < sizeof shown / sizeof shown[0]; i++) {
+        pr.state = shown[i];
+        assert(home_print_in_slot(&pr, true));
+        assert(!home_print_in_slot(&pr, false));   /* the link is down: dropped, no offline text */
+    }
+    pr.state = PRINTER_FAILED;
+    assert(!home_print_in_slot(&pr, true));
+    assert(!home_print_in_slot(nullptr, true));
+
+    /* what the slot shows by itself: Print first, Focus last */
+    assert(home_slot_count(false) == 1 && home_slot_count(true) == 2);
+    assert(home_slot_auto(true, false) == 0);    /* a print, Focus not running: Print */
+    assert(home_slot_auto(true, true) == 1);     /* both running: Focus */
+    assert(home_slot_auto(false, true) == 0);    /* Focus alone is the only item */
+    assert(home_slot_auto(false, false) == 0);   /* nothing running: Focus ready */
+
     char b[8];
     home_fmt_rate(b, sizeof b, 0.44f);
     assert(!strcmp(b, "0.4"));

@@ -59,11 +59,15 @@ typedef enum : uint8_t {
     ICON_BED,
     ICON_FAN,
     ICON_BAMBU,
+    ICON_FOCUS,
+    ICON_PLAY,
+    ICON_LAYERS,
     ICON_COUNT
 } icon_t;
 
 extern const lv_font_t font_light_112;
 extern const lv_font_t font_light_206;
+extern const lv_font_t font_light_176;
 extern const lv_font_t font_light_56;
 extern const lv_font_t font_regular_30;
 extern const lv_font_t font_regular_24;
@@ -169,6 +173,12 @@ extern const lv_image_dsc_t icon_fan_20;
 extern const lv_image_dsc_t icon_fan_24;
 extern const lv_image_dsc_t icon_bambu_20;
 extern const lv_image_dsc_t icon_bambu_24;
+extern const lv_image_dsc_t icon_focus_20;
+extern const lv_image_dsc_t icon_focus_24;
+extern const lv_image_dsc_t icon_play_20;
+extern const lv_image_dsc_t icon_play_24;
+extern const lv_image_dsc_t icon_layers_20;
+extern const lv_image_dsc_t icon_layers_24;
 extern const lv_image_dsc_t icon_pc_64;
 extern const lv_image_dsc_t icon_plane_48;
 extern const lv_image_dsc_t glyph_clear_day_0;

@@ -52,6 +52,9 @@ const lv_image_dsc_t *const icons_20[ICON_COUNT] = {
     [ICON_BED] = &icon_bed_20,
     [ICON_FAN] = &icon_fan_20,
     [ICON_BAMBU] = &icon_bambu_20,
+    [ICON_FOCUS] = &icon_focus_20,
+    [ICON_PLAY] = &icon_play_20,
+    [ICON_LAYERS] = &icon_layers_20,
 };
 
 const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
@@ -105,4 +108,7 @@ const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
     [ICON_BED] = &icon_bed_24,
     [ICON_FAN] = &icon_fan_24,
     [ICON_BAMBU] = &icon_bambu_24,
+    [ICON_FOCUS] = &icon_focus_24,
+    [ICON_PLAY] = &icon_play_24,
+    [ICON_LAYERS] = &icon_layers_24,
 };

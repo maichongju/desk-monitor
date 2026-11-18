@@ -661,12 +661,14 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 <div id="sU"></div>
 <p class="cap">Units with one manual choice. Each row has Auto as its first choice; here temperature is set to °F by hand while wind stays on Auto. The grey line always says what is in effect. Changing the location (or Wi-Fi moving it) updates every unit left on Auto.</p>
 <div id="sU2"></div>
-<p class="cap">Home. Layout is a two-choice switch: Detail or Simple. Weather background is on or off; off means one day background and one night background, with no weather tint. Auto bedside screen is on or off, and its hours are two time buttons (from, to). The grey line under Weather background says what the setting does.</p>
+<p class="cap">Home. The list scrolls (thin indicator on the right) because it has more rows than fit; the bedside hours are below the fold. Layout is a two-choice switch: Detail or Simple. Weather background is on or off; off means one day background and one night background, with no weather tint. Columns is a 2 or 3 chip: 2 is the current Home (with Layout below it), 3 is time, weather and the Print or Focus slot. Auto bedside screen is on or off, and its hours are two time buttons (from, to). The grey line under Weather background says what the setting does.</p>
 <div id="sH1"></div>
 <p class="cap">Home, with Simple layout, the weather background off and the bedside screen off. The hours are greyed while Auto is off, and the times stay visible so they are not lost.</p>
 <div id="sH2"></div>
 <p class="cap">Home with the 12-hour time format chosen under Time & place. The bedside hours follow it, so they read 11:00 PM and 7:00 AM.</p>
 <div id="sH3"></div>
+<p class="cap">Home with Columns set to 3. Layout (Detail or Simple) only applies to 2 columns, so it is greyed while 3 is chosen, and its choice is kept. Mock: <a href="home-three.html" style="color:var(--cool)">home-three.html</a>.</p>
+<div id="sH6"></div>
 <p class="cap">Hours picker, new design (replaces the up and down buttons). Tapping a time button on the screen above opens it. Hour and minute are two drums: swipe to move fast, or tap a row above or below the middle to move to it. The middle row is large and bright, the others fade out, and there are no boxes or lines. Minutes go in steps of 5 and both drums wrap around. Changes apply at once, so the back arrow is the only control. 24 h shown here.</p>
 <div id="sH4"></div>
 <p class="cap">Hours picker with the 12-hour format. The hour drum runs 1 to 12 and AM and PM sit to the right as two stacked words; the chosen one is bright, the other dim, and tapping a word switches it.</p>
@@ -844,16 +846,22 @@ function seg(o,i){return '<div class="seg">'+o.map(function(x,k){return '<span'+
 function srow(l,c){return '<div class="srow"><span>'+l+'</span>'+c+'</div>'}
 function chip(x){return '<div class="seg"><span>'+x+'</span></div>'}
 function hrs(a,b,off){return '<div class="srow sub'+(off?' off':'')+'"><span>Hours</span><div class="sld" style="gap:12px">'+chip(a)+'<span class="ic">'+ic('chev')+'</span>'+chip(b)+'</div></div>'}
-function homeS(lay,wbg,auto,a,b){
- return '<div class="stt">Home</div>'+
-  srow('Layout',seg(['Detail','Simple'],lay))+
+function homeS(lay,wbg,auto,a,b,three){
+ return '<div class="stt">Home</div>'+wlist(346,
+  srow('Columns',seg(['2','3'],three?1:0))+
+  '<div class="srow'+(three?' off':'')+'"><span>Layout</span>'+seg(['Detail','Simple'],lay)+'</div>'+
   '<div class="srow"><span>Weather background</span>'+tgl(wbg)+'</div>'+
   '<div class="snote">'+(wbg?'The background follows the weather, by day and night.':'One day background and one night background.')+'</div>'+
   '<div class="srow par"><span>Auto bedside screen</span>'+tgl(auto)+'</div>'+
-  hrs(a,b,!auto)}
+  hrs(a,b,!auto),0)}
 sframe('sH1','Home',0,homeS(0,1,1,'23:00','07:00'));
+wfix('sH1');
 sframe('sH2','Home',0,homeS(1,0,0,'23:00','07:00'));
+wfix('sH2');
 sframe('sH3','Home',0,homeS(0,1,1,'11:00 PM','7:00 AM'));
+wfix('sH3');
+sframe('sH6','Home',0,homeS(0,1,1,'23:00','07:00',1));
+wfix('sH6');
 /* hours picker: two drums, 5 rows of 62 px, the middle one selected */
 function drum(vals,cap){
  var o=[0,1,2,3,4].map(function(k){var d=Math.abs(k-2);return '<div class="dm d'+d+'">'+vals[k]+'</div>'}).join('');

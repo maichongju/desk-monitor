@@ -1,0 +1,54 @@
+/* The Focus timer of the Home slot (Columns = 3, docs/design.md, Home): one countdown with a chosen length, started,
+ * paused and resumed by a tap. Pure C, no LVGL, no platform headers. The state lives only in memory; the chosen length
+ * is the setting "focus.mins". When the countdown ends the timer goes back to ready at the chosen length. */
+#ifndef FOCUS_H
+#define FOCUS_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+constexpr int FOCUS_PRESET_COUNT = 4;   /* the quick-set row: 15, 25, 45 and 60 minutes */
+constexpr int FOCUS_MIN_MINUTES = 5;
+constexpr int FOCUS_MAX_MINUTES = 120;
+
+typedef enum : uint8_t { FOCUS_IDLE, FOCUS_RUNNING, FOCUS_PAUSED } focus_state_t;
+
+typedef struct {
+    focus_state_t state;
+    int32_t       minutes;        /* the chosen length */
+    uint32_t      remaining_ms;   /* valid while running or paused */
+    uint32_t      last_ms;        /* the time of the last tick, while running */
+} focus_t;
+
+/* The length of quick-set button `index` in minutes; 0 for an index out of range. */
+int focus_preset(int index);
+
+/* Ready at `minutes` (clamped to the allowed range). */
+void focus_init(focus_t *f, int minutes);
+
+/* Changes the chosen length. Ignored unless the timer is ready (neither running nor paused). */
+void focus_set_minutes(focus_t *f, int minutes);
+
+/* A tap on the timer: ready starts it, running pauses it, paused resumes it. */
+void focus_toggle(focus_t *f, uint32_t now_ms);
+
+/* Advances a running timer to `now_ms`. True when it has just reached zero (it is then ready again). */
+bool focus_tick(focus_t *f, uint32_t now_ms);
+
+[[nodiscard]] bool focus_running(const focus_t *f);
+
+/* Seconds the timer shows: the chosen length while ready, the time left otherwise (rounded up). */
+[[nodiscard]] int focus_seconds(const focus_t *f);
+
+/* "25:00", "18:42", "60:00". */
+void focus_fmt(char *buf, size_t cap, int seconds);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

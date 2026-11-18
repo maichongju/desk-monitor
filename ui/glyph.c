@@ -15,7 +15,13 @@ typedef struct {
 
 static void state_free_cb(lv_event_t *e)
 {
-    lv_free(lv_event_get_user_data(e));
+    glyph_state_t *st = lv_event_get_user_data(e);
+    /* The animations are keyed by the part states inside `st`, not by an object, so deleting the glyph does not stop
+     * them: one left running would write through freed memory. */
+    for (int i = 0; i < GLYPH_MAX_PARTS; i++) {
+        lv_anim_delete(&st->parts[i], nullptr);
+    }
+    lv_free(st);
 }
 
 /* Opacity 0..255 for a value `v` (0..1000) of a falling drop: in over the first fifth, out over the last quarter. */

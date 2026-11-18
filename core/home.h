@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "printer/printer.h"
 #include "records.h"
 #include "weather/weather.h"
 
@@ -53,6 +54,18 @@ typedef struct {
 
 home_pc_t home_pc(const sys_rec_t *sys, bool linked);
 [[nodiscard]] bool home_pc_any(const home_pc_t *pc);
+
+/* The slot of the three-column Home (Columns = 3) holds Focus, and Print while there is a print to show: under way
+ * (prepare, running or paused) or just finished, and the printer link fresh. `linked` is false while the printer has not
+ * been heard from; Print is then dropped with no "offline" text. */
+bool home_print_in_slot(const printer_rec_t *p, bool linked);
+
+/* The items in the slot are Print (when present) and then Focus, so Focus is the last. */
+int home_slot_count(bool print_in_slot);
+
+/* The index of the item the slot shows by itself: Print when a print is shown and no Focus session is under way
+ * (running or paused), otherwise Focus. A swipe overrides this until a print or a Focus session starts or ends. */
+int home_slot_auto(bool print_in_slot, bool focus_active);
 
 /* A network rate in MB/s as it fits beside an arrow: "0.4", "2.4", "12", "135". */
 void home_fmt_rate(char *buf, size_t n, float mb_per_s);

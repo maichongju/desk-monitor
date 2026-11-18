@@ -9,7 +9,7 @@ A new swipeable **Printer** page shows live status of the owner's Bambu Lab prin
 - **Read-only.** The device never starts, pauses or stops a print and never moves the printer. The only message it sends is the request for a full status snapshot.
 - **Cloud only.** The owner will not enable the printer's LAN mode, because that turns off its cloud features. LAN support is out of scope.
 - **One printer** in v1.
-- **Page only.** No Home card in v1 (see open questions).
+- **Page, plus the Home slot.** The printer has its page; the Home with Columns = 3 also shows the running print in a swipeable slot (see design.md, Home).
 - Inspired by the open-source BambuHelper project (github.com/Keralots/BambuHelper, MIT). Nothing is copied; the protocol facts below were read from its source and from the printer's cloud behaviour.
 
 Not in scope: camera, print history, plate preview image, smart-plug energy, notifications, multiple printers, chamber-light control.
@@ -200,7 +200,7 @@ Milestones 1, 2, 3 and 4 can be finished in the simulator; the board's TLS, memo
 
 1. ~~Which printer model?~~ Answered 2026-11-14: a **Bambu Lab P2S** (serial starts with `22E`). BambuHelper's guide calls the P2S cloud-only, which matches the owner's choice. Still to confirm from a real report dump: whether the P2S sends a chamber temperature at all (the chamber row stays hidden if it does not) and its exact AMS fields. The parser is built against the P2S first and keeps the H2 paths as a fallback.
 2. Does Bambu's firewall accept the board's requests the way it accepted the PC probe? Checked on the board only.
-3. A small printer card on Home while a print runs, or only the page? The owner chose the page; a Home card is left out of v1.
+3. A small printer card on Home while a print runs, or only the page? The owner first chose the page only, then added Home with Columns = 3 with a Print or Focus slot (design.md, Home).
 4. Is the setup window's 6-digit code enough protection for sending an email and a code over plain HTTP, or does this wait for HTTPS?
 5. Memory: a TLS session plus a 16 KB report buffer on top of the existing HTTPS fetches. Check against the PSRAM budget on the board.
 6. Does this change what the PC agent's pairing may show or edit (printer connection state, never the token)?

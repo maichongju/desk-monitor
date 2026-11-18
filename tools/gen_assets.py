@@ -36,10 +36,12 @@ TNUM = ["tnum"]
 
 # name, pixel size, weight, characters. This table IS the font budget of docs/design.md.
 FONTS = [
-    # Hero numbers, and the Flights callsign (so it also has the capital letters).
-    ("font_light_112", 112, 200, [ord(c) for c in "-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [0xB0]),
+    # Hero numbers, and the Flights callsign (so it also has the capital letters); the colon is for the Focus timer.
+    ("font_light_112", 112, 200, [ord(c) for c in "-.:0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [0xB0]),
     # The Home clock: digits and the colon only (docs/design.md, Home).
     ("font_light_206", 206, 200, [ord(c) for c in "-0123456789:"]),
+    # The clock of the Home page with Columns = 3: the same digits at 176 px, so it fits a 440 px column.
+    ("font_light_176", 176, 200, [ord(c) for c in "-0123456789:"]),
     # The middle row of the time picker drums: digits only.
     ("font_light_56", 56, 300, [ord(c) for c in "0123456789"]),
     # 30 px, one weight for the Home date line, AM or PM, and the medium values (prices, percentages, callsigns).
@@ -409,6 +411,10 @@ ICONS = {
     # The Bambu Lab mark (Simple Icons), shown before the material of a spool with a Bambu RFID tag.
     "bambu": [("fill", "M12.662 24V8.959l8.535 3.369V24zm-9.859-.003v-7.521l8.534-3.371-.001 10.892zM2.803 0h8.533l.001 "
                        "11.672-8.534 3.369zm9.859 0h8.535v10.892l-8.535-3.371z")],
+    # The Home slot: Focus (a target), play (outlined), and the layer count of a print.
+    "focus": [("ring", (12, 12, 9)), ("ring", (12, 12, 4))],
+    "play": [("stroke", "M8 5l11 7-11 7z")],
+    "layers": [("stroke", "M12 3l9 5-9 5-9-5z"), ("stroke", "M3 12.5l9 5 9-5")],
 
 }
 

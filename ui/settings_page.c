@@ -828,8 +828,21 @@ static void page_home(lv_obj_t *pane)
     static const char *const names[] = {"Detail", "Simple"};
     static const int32_t values[] = {HOME_DETAIL, HOME_SIMPLE};
 
+    static const char *const col_names[] = {"2", "3"};
+    static const int32_t col_values[] = {2, 3};
+
     title(pane, "Home");
-    seg_row(pane, "Layout", "home.layout", names, values, 2, true);
+    seg_row(pane, "Columns", "home.cols", col_names, col_values, 2, true);
+    /* Layout (Detail or Simple) belongs to two columns: greyed and not tappable while 3 is chosen, its choice kept */
+    lv_obj_t *lay = row(pane, "Layout", true);
+    lv_obj_t *lay_seg = seg(lay, "home.layout", names, values, 2);
+    lv_obj_align(lay_seg, LV_ALIGN_RIGHT_MID, 0, 0);
+    if (sp.settings->v.home_cols != 2) {
+        lv_obj_set_style_opa(lay, 97, 0);   /* about 38 percent, as in the mockup */
+        for (uint32_t i = 0; i < lv_obj_get_child_count(lay_seg); i++) {
+            lv_obj_set_clickable(lv_obj_get_child(lay_seg, (int32_t)i), false);
+        }
+    }
     toggle_row(pane, "Weather background", "home.wxbg", true);
     toggle_row(pane, "Auto bedside screen", "home.bed", false);
     hours_row(pane, "home.bed_from", "home.bed_to", "Bedside screen, from", "Bedside screen, until",

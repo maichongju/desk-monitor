@@ -287,6 +287,8 @@ typedef struct {
     int      x, y;
     uint32_t hold_ms;   /* how long the touch lasts; a long press is about 800 */
     uint8_t  phase;   /* 0 waiting, 1 pressed, 2 done */
+    int      dx;      /* a drag: how far the touch moves sideways while it lasts (--drag); 0 for a tap */
+    int      last_x;
 } tap_t;
 
 static void tap_step(tap_t *taps, int count, uint32_t now)
@@ -297,8 +299,15 @@ static void tap_step(tap_t *taps, int count, uint32_t now)
             push_mouse(SDL_MOUSEBUTTONDOWN, t->x, t->y);
             t->phase = 1;
         } else if (t->phase == 1 && now >= t->ms + t->hold_ms) {
-            push_mouse(SDL_MOUSEBUTTONUP, t->x, t->y);
+            push_mouse(SDL_MOUSEBUTTONUP, t->x + t->dx, t->y);
             t->phase = 2;
+        } else if (t->phase == 1 && t->dx != 0) {   /* a drag: 15 steps of 16 ms, as the swipe test does */
+            int k = (int)((now - t->ms) / 16);
+            int x = t->x + t->dx * (k < 15 ? k : 15) / 15;
+            if (x != t->last_x) {
+                push_mouse(SDL_MOUSEMOTION, x, t->y);
+                t->last_x = x;
+            }
         }
     }
 }
@@ -641,6 +650,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--tap") && i + 3 < argc && tap_count < 16) {
             taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 80};
             i += 3;
+        } else if (!strcmp(argv[i], "--drag") && i + 4 < argc && tap_count < 16) {
+            taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 300,
+                                        .dx = atoi(argv[i + 4]), .last_x = atoi(argv[i + 2])};
+            i += 4;
         } else if (!strcmp(argv[i], "--longtap") && i + 3 < argc && tap_count < 16) {
             taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 900};
             i += 3;

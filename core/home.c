@@ -82,6 +82,27 @@ bool home_pc_any(const home_pc_t *pc)
     return pc->cpu || pc->gpu || pc->net;
 }
 
+bool home_print_in_slot(const printer_rec_t *p, bool linked)
+{
+    if (!linked || p == nullptr) {
+        return false;
+    }
+    return printer_active(p) || p->state == PRINTER_FINISHED;
+}
+
+int home_slot_count(bool print_in_slot)
+{
+    return print_in_slot ? 2 : 1;
+}
+
+int home_slot_auto(bool print_in_slot, bool focus_active)
+{
+    if (print_in_slot && !focus_active) {
+        return 0;   /* Print */
+    }
+    return print_in_slot ? 1 : 0;   /* Focus, the last item */
+}
+
 void home_fmt_rate(char *buf, size_t n, float mb_per_s)
 {
     if (mb_per_s < 0.0f) {

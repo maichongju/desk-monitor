@@ -27,7 +27,9 @@ typedef struct {
     int32_t time_fmt;     /* time_fmt_t */
     int32_t temp_unit;    /* temp_unit_t */
     int32_t wind_unit;    /* wind_unit_t */
-    int32_t home_layout;  /* home_layout_t */
+    int32_t home_layout;  /* home_layout_t: Detail or Simple, used while home_cols is 2 */
+    int32_t home_cols;    /* Home page: 2 columns (Detail or Simple) or 3 (time, weather, the Print or Focus slot) */
+    int32_t focus_mins;   /* the Focus timer's chosen length in minutes (focus.h) */
     int32_t wx_row0, wx_row1, wx_row2;   /* weather blocks, one word per row (weather_layout.h) */
     int32_t auto_off;     /* 0/1: screen off between off_from and off_to every day */
     int32_t off_from, off_to;       /* minutes after midnight, 0..1439 */

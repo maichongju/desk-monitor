@@ -35,6 +35,15 @@ int main(void)
     settings_init(&s, &kv.kv);
     assert(s.v.brightness == 80 && s.v.time_fmt == TIME_FMT_AUTO && s.v.home_layout == HOME_DETAIL);
 
+    /* Home has two columns until the user chooses three; Focus starts at 25 minutes. */
+    assert(s.v.home_cols == 2 && s.v.focus_mins == 25);
+    settings_t hc;
+    settings_init(&hc, NULL);
+    assert(settings_set(&hc, "home.cols", 3, 0) == SET_OK && hc.v.home_cols == 3);
+    assert(settings_set(&hc, "home.cols", 4, 0) == SET_BAD_VALUE && hc.v.home_cols == 3);
+    assert(settings_set(&hc, "home.cols", 1, 0) == SET_BAD_VALUE);
+    assert(settings_set(&hc, "focus.mins", 45, 0) == SET_OK && settings_set(&hc, "focus.mins", 4, 0) == SET_BAD_VALUE);
+
     assert(s.v.auto_off == 1 && s.v.off_from == 0 && s.v.off_to == 360);
     assert(s.v.wx_bg == 1 && s.v.bed_on == 1 && s.v.bed_from == 23 * 60 && s.v.bed_to == 7 * 60);
 
