@@ -77,8 +77,9 @@ const unsigned long printer_setup_page_len = sizeof printer_setup_page - 1;
 file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/printer_page.c.tmp ${CMAKE_CURRENT_BINARY_DIR}/printer_page.c ONLY_IF_DIFFERENT)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DASH_PRINTER_PAGE})
 
-add_executable(dash_sim main.c sim_panel.c weather_presets.c stocks_presets.c flights_presets.c printer_presets.c ${CMAKE_CURRENT_BINARY_DIR}/web_page.c ${CMAKE_CURRENT_BINARY_DIR}/printer_page.c)
-target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_agent)
+add_executable(dash_sim main.c sim_panel.c map_sim.c weather_presets.c stocks_presets.c flights_presets.c printer_presets.c ${CMAKE_CURRENT_BINARY_DIR}/web_page.c ${CMAKE_CURRENT_BINARY_DIR}/printer_page.c)
+find_package(ZLIB REQUIRED)   # the radar map's PNG tiles (map_sim.c)
+target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_agent ZLIB::ZLIB)
 target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
 
 if(WIN32)

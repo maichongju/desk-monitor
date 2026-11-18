@@ -49,6 +49,26 @@ int main(void)
     assert(p[3].f.heading == 95);                    /* the magnetic heading as a last resort */
     assert(p[3].f.vrate_fpm == -640);                /* the geometric rate when there is no barometric one */
 
+    /* the squawk: read when it is four digits of 0 to 7, else 0 */
+    assert(p[1].f.squawk == 1234);
+    assert(p[0].f.squawk == 0 && p[2].f.squawk == 0);
+    static const char SQ[] =
+        "{\"ac\":["
+        "{\"hex\":\"c01\",\"flight\":\"A1\",\"alt_baro\":5000,\"dst\":1.0,\"dir\":10,\"squawk\":\"7700\"},"
+        "{\"hex\":\"c02\",\"flight\":\"A2\",\"alt_baro\":5000,\"dst\":2.0,\"dir\":10,\"squawk\":\"7600\"},"
+        "{\"hex\":\"c03\",\"flight\":\"A3\",\"alt_baro\":5000,\"dst\":3.0,\"dir\":10,\"squawk\":\"7500\"},"
+        "{\"hex\":\"c04\",\"flight\":\"A4\",\"alt_baro\":5000,\"dst\":4.0,\"dir\":10,\"squawk\":\"7800\"},"
+        "{\"hex\":\"c05\",\"flight\":\"A5\",\"alt_baro\":5000,\"dst\":5.0,\"dir\":10,\"squawk\":\"77\"},"
+        "{\"hex\":\"c06\",\"flight\":\"A6\",\"alt_baro\":5000,\"dst\":6.0,\"dir\":10,\"squawk\":\"0000\"}"
+        "],\"total\":6}";
+    assert(adsblol_parse(SQ, strlen(SQ), p, 24, &n) == ADSB_OK && n == 6);
+    assert(p[0].f.squawk == 7700 && flight_emergency(&p[0].f));
+    assert(p[1].f.squawk == 7600 && flight_emergency(&p[1].f));
+    assert(p[2].f.squawk == 7500 && flight_emergency(&p[2].f));
+    assert(p[3].f.squawk == 0 && !flight_emergency(&p[3].f));   /* 7800 holds an 8: not an octal code */
+    assert(p[4].f.squawk == 0);                                  /* too short */
+    assert(p[5].f.squawk == 0 && !flight_emergency(&p[5].f));
+
     /* only the nearest `max` are kept, still in order */
     assert(adsblol_parse(REPLY, strlen(REPLY), p, 2, &n) == ADSB_OK);
     assert(n == 2);

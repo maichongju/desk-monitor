@@ -14,3 +14,4 @@ pc-agent/pc-agent.exe
 _deps/
 *.bmp
 *.ini
+sim_flights_map.bin

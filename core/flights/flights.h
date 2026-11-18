@@ -36,6 +36,7 @@ typedef struct {
     int32_t alt_ft;
     int16_t speed_kt;
     int16_t vrate_fpm;                   /* climb rate, negative while descending */
+    uint16_t squawk;                     /* transponder code: its four digits read as a decimal number (7700), 0 = none sent */
 } flight_t;
 
 /* STORE_FLIGHTS. Airborne planes only, nearest first. */
@@ -47,6 +48,10 @@ typedef struct {
 
 /* True when the plane has a known route (both airport codes). */
 [[nodiscard]] bool flight_has_route(const flight_t *f);
+
+/* True when the plane squawks an emergency code: 7500, 7600 or 7700. The page shows that code in red beside the airline
+ * name and draws the plane red on the radar. */
+[[nodiscard]] bool flight_emergency(const flight_t *f);
 
 /* Altitude with thousands separators: "3,200", "14,200", "38,000", "950". */
 size_t flights_fmt_alt(char *buf, size_t cap, int32_t feet);
@@ -80,6 +85,9 @@ size_t flights_fmt_radius(char *buf, size_t cap, int radius_nm, int units);
 
 /* The label of the inner ring, which is half the radius, as a bare number: "25" for 50 nm, "50" for 100 km. */
 size_t flights_fmt_ring(char *buf, size_t cap, int radius_nm, int units);
+
+/* The label of the outer ring, the radius itself as a bare number: "50" for 50 nm, "100" for 100 km. */
+size_t flights_fmt_outer(char *buf, size_t cap, int radius_nm, int units);
 
 /* Unit names: "ft" or "m", "kt" or "km/h", "nm" or "km", "ft/min" or "m/s". */
 const char *flights_unit_alt(int units);

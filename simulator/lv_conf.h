@@ -5,7 +5,9 @@
 
 #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_XRGB8888
 
-#define LV_USE_STDLIB_MALLOC  LV_STDLIB_BUILTIN
+/* The C library's malloc, not LVGL's own 8 MB pool, which ran out once the radar map (an image clipped to a circle, drawn
+ * through a layer) was added. */
+#define LV_USE_STDLIB_MALLOC  LV_STDLIB_CLIB
 #define LV_USE_STDLIB_STRING  LV_STDLIB_BUILTIN
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_BUILTIN
 #define LV_MEM_SIZE (8 * 1024 * 1024)

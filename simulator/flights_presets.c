@@ -25,7 +25,7 @@ static const demo_t DEMO[] = {
     {"UAL915", "United", "EWR", "YYZ", "Newark", "Toronto", "Boeing 737-900", "N66848", 360, 95, 285, 26000, 400, 0},
 };
 
-static const char *const NAMES[FLIGHTS_PRESET_COUNT] = {"eleven planes", "none in range", "stale", "selected plane leaves"};
+static const char *const NAMES[FLIGHTS_PRESET_COUNT] = {"eleven planes", "none in range", "stale", "selected plane leaves", "emergency squawk"};
 
 const char *flights_preset_name(int index)
 {
@@ -65,6 +65,13 @@ bool flights_preset_fill(int index, flights_rec_t *rec)
         f->speed_kt = (int16_t)d->speed_kt;
         f->vrate_fpm = (int16_t)d->vrate;
         rec->count++;
+    }
+    if (index == 4) {
+        for (int i = 0; i < rec->count; i++) {
+            if (strcmp(rec->f[i].callsign, "BAW5CA") == 0) {
+                rec->f[i].squawk = 7700;
+            }
+        }
     }
     qsort(rec->f, rec->count, sizeof rec->f[0], by_distance);
     return true;

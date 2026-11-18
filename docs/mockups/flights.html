@@ -669,6 +669,9 @@ h1{font-size:15px;font-weight:500;color:var(--dim);max-width:1280px;margin:0 aut
 .fl .ls .ro .rr b{display:flex;align-items:center;gap:8px}
 .fl .ls .ro .rr b .ic{width:24px;height:24px;color:var(--dim)}
 .fl .ls::after{content:"";position:absolute;right:1px;top:0;width:4px;height:60%;border-radius:2px;background:rgba(233,236,245,.28)}
+.fl .emc{color:var(--hot);font-weight:500;white-space:nowrap;flex:none}
+.fl .hd .emc{font-size:24px}
+.fl .ls .ro .rr span.emc{margin-left:8px;color:var(--hot);font-weight:500}
 .fld-notes{max-width:1280px;margin:16px auto 0;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .fld-notes div{background:rgba(233,236,245,.05);border-radius:12px;padding:14px 16px}
 .fld-notes h3{font-size:14px;font-weight:500;margin-bottom:6px}
@@ -826,7 +829,7 @@ function radar(sel,o){o=o||{};var C=190,R=184,s='<svg viewBox="0 0 380 380">';
   var g='<g transform="translate('+x.toFixed(1)+' '+y.toFixed(1)+')">';
   if(on)g+='<circle r="19" fill="rgba(92,214,208,.10)" stroke="#5CD6D0" stroke-width="2"/>';
   if(h===null)g+='<circle r="6" fill="'+(on?'#5CD6D0':'#E9ECF5')+'" opacity="'+(on?1:.9)+'"/>';
-  else g+='<g transform="rotate('+h+') scale(1.0) translate(-12 -12)" fill="'+(on?'#5CD6D0':'#E9ECF5')+'" stroke="#0D1020" stroke-opacity=".55" stroke-width="1" opacity="'+(on?1:.95)+'">'+PLANE+'</g>';
+  else g+='<g transform="rotate('+h+') scale(1.0) translate(-12 -12)" fill="'+(o.emg===i?'#F0705A':on?'#5CD6D0':'#E9ECF5')+'" stroke="#0D1020" stroke-opacity=".55" stroke-width="1" opacity="'+(on?1:.95)+'">'+PLANE+'</g>';
   s+=g+'</g>'});
  s+='<circle cx="190" cy="190" r="10" fill="none" stroke="#E9ECF5" stroke-opacity=".85" stroke-width="2"/><circle cx="190" cy="190" r="4.5" fill="#E9ECF5"/></svg>';
  var T=function(t,x,y,an){return '<text x="'+x+'" y="'+y+'" text-anchor="'+an+'" fill="#E9ECF5" stroke="#0D1020" stroke-opacity=".85" stroke-width="4" paint-order="stroke" stroke-linejoin="round" style="font-size:20px">'+t+'</text>'};
@@ -843,13 +846,16 @@ function card(i,o){o=o||{};var p=P[i],r=p[2]?'<div class="rte"><div class="ap"><
  var vr=p[13]>0?'<span class="s">'+I('aup')+uVr(p[13])+'</span>':p[13]<0?'<span class="s">'+I('adn')+uVr(p[13])+'</span>':'<span class="s">level</span>';
  var ua=uAlt(p[11]),us=uSpd(p[12]),ud=uDist(p[8]);
  var hd=p[10]===null?'<div class="v">-</div><div class="s">no heading</div>':'<div class="v">'+String(p[10]).padStart(3,'0')+'&deg;</div><div class="s">'+dir(p[10])+'</div>';
- return '<div class="rt cd'+(o.gone?' gone':'')+'"><div class="hd"><span class="bk">'+I('back')+'</span><span class="al">'+p[1]+'</span><span class="ty">'+p[6]+'</span><span class="ty">'+p[7]+'</span></div><div class="big">'+p[0]+'</div>'+(o.gone?'<div class="gonemsg" style="opacity:1">'+I('info')+'Left range, last seen 12 s ago</div>':'')+r+
+ return '<div class="rt cd'+(o.gone?' gone':'')+'"><div class="hd"><span class="bk">'+I('back')+'</span><span class="al">'+p[1]+'</span>'+(o.emg===i?EMGC(i):'')+'<span class="ty">'+p[6]+'</span><span class="ty">'+p[7]+'</span></div><div class="big">'+p[0]+'</div>'+(o.gone?'<div class="gonemsg" style="opacity:1">'+I('info')+'Left range, last seen 12 s ago</div>':'')+r+
  '<div class="stt3"><div><div class="k2">Altitude</div><div class="v">'+ua[0]+'<small>'+ua[1]+'</small></div>'+vr+'</div><div><div class="k2">Speed</div><div class="v">'+us[0]+'<small>'+us[1]+'</small></div><div class="s">&nbsp;</div></div><div><div class="k2">Heading</div>'+hd+'</div><div><div class="k2">Distance</div><div class="v">'+ud[0]+'<small>'+ud[1]+'</small></div><div class="s">'+dir(p[9])+' of home</div></div></div></div>'}
 /* list */
-function list(sel,idx){return '<div class="ls">'+idx.map(function(i){var p=P[i],r=p[2]?'<div class="rr"><b>'+p[2]+I('chev')+p[3]+'</b><span>'+p[1]+'</span></div>':'<div class="rr nr"><b>Route unknown</b><span>'+p[1]+'</span></div>';
+function list(sel,idx,emg){return '<div class="ls">'+idx.map(function(i){var p=P[i],r=p[2]?'<div class="rr"><b>'+p[2]+I('chev')+p[3]+'</b><span>'+p[1]+(i===emg?EMGC(i):'')+'</span></div>':'<div class="rr nr"><b>Route unknown</b><span>'+p[1]+'</span></div>';
  var ua=uAlt(p[11]),us=uSpd(p[12]),ud=uDist(p[8]);
  return '<div class="ro'+(i===sel?' on':'')+'"><span class="cs">'+p[0]+'</span>'+r+'<div class="av"><b>'+ua[0]+' '+ua[1]+'</b><span>'+us[0]+' '+us[1]+'<i>'+ud[0]+' '+ud[1]+'</i></span></div></div>'}).join('')+'</div>'}
 var LST=[0,9,1,2,3,7];   /* nearest first: ACA854 9.2, CGLVK 12, FLE652 14, BAW5CA 19, ACA028 24.9, JBU1180 28 */
+var SQ={7700:['Emergency','Squawk 7700'],7600:['Radio failure','Squawk 7600'],7500:['Unlawful interference','Squawk 7500']};
+P[2][14]=7700;
+function EMGC(i){var p=P[i];return '<span class="emc">'+(p[14]||7700)+'</span>'}
 var B1=opt('1. Default: radar and list','Nothing is selected. The list shows every airborne plane by distance, six rows at a time, the rest by scrolling. Tap a row, or a plane on the radar, to open its card.',
  scr('11 in range',radar(null,{planes:ALL})+list(null,LST)));
 var B2=opt('2. A plane is selected: card replaces the list','The plane is teal on the radar with its callsign. The card stays until you press the back arrow (top left of the card); there is no timer. Numbers keep updating while it is open.',
@@ -868,9 +874,13 @@ var B7=opt('7. Metric units (Settings, Flights, Units: Metric)','The same list w
 var B8=opt('8. Metric units, card','The card with the same conversions: altitude in metres (to the nearest 10), speed in km/h, distance in km, climb rate in m/s.',
  scr('11 in range',radar(0,{planes:ALL})+card(0)));
 UM=0;
-document.getElementById('opts').innerHTML=B1+B2+B3+B4+B5+B6+B7+B8+
+var B9=opt('9. Emergency squawk: list','A plane squawking 7700 (emergency), 7600 (radio failure) or 7500 (unlawful interference) shows its squawk code in red beside the airline name, and its icon turns red on the radar. Nothing else changes: the list stays sorted by distance and nothing flashes or sounds.',
+ scr('11 in range',radar(null,{planes:ALL,emg:2})+list(null,LST,2)));
+var B10=opt('10. Emergency squawk: card','The same red code sits beside the airline name in the card header, and the plane is red on the radar (here also selected, so it has the usual ring).',
+ scr('11 in range',radar(2,{planes:ALL,emg:2})+card(2,{emg:2})));
+document.getElementById('opts').innerHTML=B1+B2+B3+B4+B5+B6+B7+B8+B9+B10+
 '<h3 class="sub-h">Touch rules</h3><div class="fld-notes"><div><h3>Choosing a plane</h3><p>A list row is the reliable way. On the radar each plane gets a touch area of about 48 px; when planes overlap, the one nearest the touch point wins. Tapping empty radar does nothing.</p></div><div><h3>Leaving the card</h3><p>The back arrow before the airline name, same as the back arrow on other pages (46 px touch area). No auto-return, so you can leave a plane open as long as you like. If the plane leaves range, the card stays with a note until you close it.</p></div><div><h3>Scrolling the list</h3><p>Drag the list up and down. The thin bar at the right shows the position, as on Stocks. The list keeps its place when a card is opened and closed.</p></div></div>'+
-'<h3 class="sub-h">Data used on this page</h3><div class="fld-notes"><div><h3>From adsb.lol (every 5 to 10 s)</h3><p>Callsign, latitude and longitude, altitude, ground speed, heading, climb rate, registration and type code, and distance and bearing from home. Heading is missing on about a third of planes, so those show a dot. Planes on the ground are left out.</p></div><div><h3>From adsbdb (once per new plane)</h3><p>Route (origin and destination airport, city names) and airline from the callsign; full type name and registered owner from the aircraft code. Cached in memory, so each plane costs one call. The route is a guess: about two in seven were wrong in the first test.</p></div><div><h3>Open choices</h3><p>Settings, Flights has two rows: Units (Aviation or Metric) and Radius (three steps: 25, 50 or 100 nm; 50, 100 or 200 km in metric), mocked in settings.html. The default is Aviation and 50 nm. The home point is the weather location. No map outline is drawn; a coastline could be added later as a fixed asset.</p></div></div>';
+'<h3 class="sub-h">Data used on this page</h3><div class="fld-notes"><div><h3>From adsb.lol (every 5 to 10 s)</h3><p>Callsign, latitude and longitude, altitude, ground speed, heading, climb rate, registration and type code, and distance and bearing from home. Heading is missing on about a third of planes, so those show a dot. Planes on the ground are left out. The squawk code is used for the emergency banner: 7500, 7600 and 7700.</p></div><div><h3>From adsbdb (once per new plane)</h3><p>Route (origin and destination airport, city names) and airline from the callsign; full type name and registered owner from the aircraft code. Cached in memory, so each plane costs one call. The route is a guess: about two in seven were wrong in the first test.</p></div><div><h3>Open choices</h3><p>Settings, Flights has two rows: Units (Aviation or Metric) and Radius (three steps: 25, 50 or 100 nm; 50, 100 or 200 km in metric), mocked in settings.html. The default is Aviation and 50 nm. The home point is the weather location. No map outline is drawn; a coastline could be added later as a fixed asset.</p></div></div>';
 mockInit();
 </script>
 </body>

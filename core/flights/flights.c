@@ -9,6 +9,11 @@ bool flight_has_route(const flight_t *f)
     return f->from[0] != '\0' && f->to[0] != '\0';
 }
 
+bool flight_emergency(const flight_t *f)
+{
+    return f->squawk == 7500 || f->squawk == 7600 || f->squawk == 7700;
+}
+
 /* An integer with a comma every three digits. */
 static size_t fmt_grouped(char *buf, size_t cap, int32_t v)
 {
@@ -101,6 +106,11 @@ size_t flights_fmt_ring(char *buf, size_t cap, int radius_nm, int units)
         return (size_t)snprintf(buf, cap, "%d.5", radius_nm / 2);   /* 25 nm: the inner ring is 12.5 */
     }
     return (size_t)snprintf(buf, cap, "%d", radius_nm / 2);
+}
+
+size_t flights_fmt_outer(char *buf, size_t cap, int radius_nm, int units)
+{
+    return (size_t)snprintf(buf, cap, "%d", metric(units) ? radius_km(radius_nm) : radius_nm);
 }
 
 const char *flights_unit_alt(int units)

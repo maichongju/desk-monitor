@@ -8,7 +8,7 @@ MSYS2 with the UCRT64 toolchain, plus git on the PATH (needed to fetch LVGL):
 
 ```sh
 pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake \
-                   mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-curl
+                   mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-curl mingw-w64-ucrt-x86_64-zlib
 ```
 
 Any other platform with a C23-capable compiler, CMake >= 3.20, Ninja and SDL2 development files should also work, but only the setup above has been tried.
@@ -38,7 +38,7 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. Drag down from the top bar to pull out the shade (brightness slider and the gear for Settings). Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb). Long-press the lower left zone of Weather to edit its blocks with the slot picker, or a Stocks row to edit the watchlist. The web page is served at `http://localhost:8080`. The controls window is described below.
+Swipe left and right (drag with the mouse) to change page. Drag down from the top bar to pull out the shade (brightness slider and the gear for Settings). Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb), and the Flights radar makes its map once from OpenStreetMap tiles and keeps it in `sim_flights_map.bin` next to the exe (delete the file to make it again). Long-press the lower left zone of Weather to edit its blocks with the slot picker, or a Stocks row to edit the watchlist. The web page is served at `http://localhost:8080`. The controls window is described below.
 
 ### Controls window
 
@@ -89,7 +89,7 @@ New controls for other data (System, Stocks, time) go in the same window as thei
 | `--weather-edit row col` | Start the Weather page in edit mode with that slot selected (row 0..2, column 0..3) |
 | `--stocks-mock 0..4` | Canned Stocks data for each market state (open, pre-market, after hours, overnight, closed); turns the live fetch off |
 | `--stock-select n` | Select that stock in the list |
-| `--flights-mock 0..3` | Canned Flights data; turns the live fetch off |
+| `--flights-mock 0..4` | Canned Flights data (eleven planes, none, stale, a plane leaving, one squawking 7700); turns the live fetch off |
 | `--printer-setup-open` | Start with the printer setup window open (its code is logged); the setup page is at `http://localhost:8080/printer-setup` |
 | `--printer-mock 0..17` | Canned Printer states (printing, idle, paused, finished, failed, stale, progressing, bare minimum, changing filament, three units, back spool, no AMS, ready with six units, one warning, three warnings, seven warnings, one notice, a message Bambu has no description for, which is skipped), replayed through the report parser. Without it, a printer set up in Settings connects live (see "A real printer" below) |
 | `--printer-link-mock 0..6` | A canned state of the printer link for pictures of Settings, Printer and the Printer page (looking for the printer, choose from three, no printer on the account, cannot reach Bambu, sign in again, one printer, not set up); the real link does not run and nothing is saved |

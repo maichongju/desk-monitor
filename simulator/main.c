@@ -36,6 +36,8 @@
 #include "stocks_page.h"
 #include "stocks_presets.h"
 #include "flights/flights_fetch.h"
+#include "flights/flights_map.h"
+#include "map_sim.h"
 #include "printer_page.h"
 #include "printer/plate_pic.h"
 #include "printer/printer_link.h"
@@ -730,7 +732,7 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..3] [--printer-mock 0..17] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..4] [--printer-mock 0..17] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -866,6 +868,17 @@ int main(int argc, char **argv)
     int flights_details_job = sched_add(&net, &(sched_spec_t){.name = "flight-details", .run_net = flights_details_run,
                                                               .user = &flights, .period_ms = FLIGHTS_RUN_PERIOD_MS,
                                                               .priority = SCHED_PRIO_LOW}, sim_now());
+    /* The map under the radar: made once from OpenStreetMap tiles for the home point and radius, kept in a file, and made
+     * again after a week. Like the other flights jobs it runs only while the Flights page is on screen. */
+    static uint16_t map_work[FMAP_WORK_PX], map_staging[FMAP_IMAGE_PX], map_image[FMAP_IMAGE_PX];
+    static flights_map_t flights_map;
+    flights_map_init(&flights_map, hal_sim_http_pooled(), hal_sim_clock(), sim_map_inflate, nullptr,
+                     (fmap_buffers_t){.work = map_work, .staging = map_staging, .image = map_image},
+                     sim_map_storage("sim_flights_map.bin"));
+    flights_map.lock = hal_sim_lock_new();
+    int flights_map_job = sched_add(&net, &(sched_spec_t){.name = "flights-map", .run_net = flights_map_run, .user = &flights_map,
+                                                          .period_ms = 60'000, .priority = SCHED_PRIO_LOW}, sim_now());
+    flights_page_set_map(&flights_map, map_image);
     static flights_link_t flights_link;
     flights_link = (flights_link_t){.settings = &settings, .flights = &flights, .sched = &net, .positions_job = flights_job};
     apply_flights(&flights_link);
@@ -876,7 +889,7 @@ int main(int argc, char **argv)
     ipgeo_init(&ipgeo, hal_sim_http_pooled(), on_geo_place, &geo);
     geo.geo_job = sched_add(&net, &(sched_spec_t){.name = "ipgeo", .run_net = ipgeo_run, .user = &ipgeo,
                                                   .period_ms = IPGEO_FETCH_PERIOD_MS, .priority = SCHED_PRIO_NORMAL}, sim_now());
-    if (time_job < 0 || sys_job < 0 || weather_job < 0 || stocks_job < 0 || flights_job < 0 || flights_details_job < 0 ||
+    if (time_job < 0 || sys_job < 0 || weather_job < 0 || stocks_job < 0 || flights_job < 0 || flights_details_job < 0 || flights_map_job < 0 ||
         geo.geo_job < 0) {
         LOG_E("cannot add scheduler jobs");
         return 1;
@@ -1128,6 +1141,10 @@ int main(int argc, char **argv)
         if (flights_fetch_set_place(&flights, radar_home.latitude, radar_home.longitude)) {   /* the radar follows the weather place */
             (void)sched_trigger(&net, flights_job, sim_now());
         }
+        if (flights_map_set_place(&flights_map, radar_home.latitude, radar_home.longitude,
+                                  flights_radius_nm((int)settings.v.fl_radius, (int)settings.v.fl_units))) {   /* and so does its map */
+            (void)sched_trigger(&net, flights_map_job, sim_now());
+        }
         geo_poll(&geo);
         int shown = shell_page();
         /* Fetch only for the page on screen; Home shows weather and stocks. Leaving a page pauses its jobs at once (a
@@ -1150,6 +1167,7 @@ int main(int argc, char **argv)
             if (!want_flights) {
                 sched_pause(&net, flights_job, true);
                 sched_pause(&net, flights_details_job, true);
+                sched_pause(&net, flights_map_job, true);
             }
         }
         if (!page_settled && (first_page || now - page_since >= PAGE_SETTLE_MS)) {
@@ -1158,6 +1176,7 @@ int main(int argc, char **argv)
             sched_pause(&net, stocks_job, !want_stocks);
             sched_pause(&net, flights_job, !want_flights);
             sched_pause(&net, flights_details_job, !want_flights);
+            sched_pause(&net, flights_map_job, !want_flights);
             /* The page's own data goes before the cards of Home. */
             (void)sched_set_priority(&net, weather_job, shown == PAGE_WEATHER ? SCHED_PRIO_HIGH : SCHED_PRIO_NORMAL);
             (void)sched_set_priority(&net, stocks_job, shown == PAGE_STOCKS ? SCHED_PRIO_HIGH : SCHED_PRIO_NORMAL);

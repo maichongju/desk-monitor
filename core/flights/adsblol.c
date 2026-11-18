@@ -91,6 +91,18 @@ static bool read_plane(json_t a, adsb_plane_t *p)
     if (num(a, "baro_rate", &v) || num(a, "geom_rate", &v)) {
         p->f.vrate_fpm = (int16_t)lround(v);
     }
+    /* The squawk is text of four digits, each 0 to 7; anything else is ignored. */
+    if (json_str(json_get(a, "squawk"), tmp, sizeof tmp) && strlen(tmp) == 4) {
+        unsigned code = 0;
+        bool ok = true;
+        for (int i = 0; i < 4; i++) {
+            ok = ok && tmp[i] >= '0' && tmp[i] <= '7';
+            code = code * 10 + (unsigned)(tmp[i] - '0');
+        }
+        if (ok) {
+            p->f.squawk = (uint16_t)code;
+        }
+    }
     return true;
 }
 

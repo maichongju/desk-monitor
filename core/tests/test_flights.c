@@ -124,6 +124,17 @@ int main(void)
     assert(strcmp(lbl, "50") == 0);
     flights_fmt_ring(lbl, sizeof lbl, 108, FLIGHT_UNITS_METRIC);
     assert(strcmp(lbl, "100") == 0);
+    flights_fmt_outer(lbl, sizeof lbl, 50, FLIGHT_UNITS_AVIATION);
+    assert(strcmp(lbl, "50") == 0);
+    flights_fmt_outer(lbl, sizeof lbl, 25, FLIGHT_UNITS_AVIATION);
+    assert(strcmp(lbl, "25") == 0);
+    flights_fmt_outer(lbl, sizeof lbl, 54, FLIGHT_UNITS_METRIC);
+    assert(strcmp(lbl, "100") == 0);
+    flights_fmt_outer(lbl, sizeof lbl, 108, FLIGHT_UNITS_METRIC);
+    assert(strcmp(lbl, "200") == 0);
+    assert(!flight_emergency(&(flight_t){.squawk = 1200}) && !flight_emergency(&(flight_t){}));
+    assert(flight_emergency(&(flight_t){.squawk = 7700}) && flight_emergency(&(flight_t){.squawk = 7600}) &&
+           flight_emergency(&(flight_t){.squawk = 7500}));
 
     /* ---- the numbers in each unit (14,200 ft, 372 kt, 9.2 nm, 2,100 ft/min) ---- */
     char u[24];
