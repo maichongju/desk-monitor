@@ -57,11 +57,30 @@ The token is the value of the cookie named `token` on bambulab.com (browser deve
 
 New controls for other data (System, Stocks, time) go in the same window as their providers appear. The presets live in `weather_presets.c`; add a function and a table row for a new one.
 
+### The parts screen
+
+`dash_sim.exe --parts 0` shows the shared parts of version 2 (`docs/v2-guide.md`, section 8) without any page, settings or network. The left and right arrow keys change the sheet:
+
+| Sheet | Shows |
+| --- | --- |
+| 0 | Every look of a block: normal, chosen, lit, warning, the weather colours, old data, loading, the menu |
+| 1 | The nine text styles, the longest words and widest numbers |
+| 2, 3 | Every icon at 24 and 36 px, and at 72 px |
+| 4, 5 | The charts of PC values, and the large and small price charts, also with old data |
+| 6 | Rings of every size, a lit row and a warning row |
+| 7 | The weather pictures, moving and still, on their block colours |
+| 8, 9 | The controls of Settings and of the pull-down menu |
+| 10, 11, 12 | Loading, old data next to new, messages with a button, with an icon and in the middle |
+| 13 | The bedside clock |
+
+Once a second the values move on, and on sheets 6 and 7 a block changes its look, to show that only small areas are drawn again. On exit it prints how many pixels were marked to be drawn again per second (overlapping areas count twice). `--screenshot`, `--shot-after`, `--tap`, `--drag` and `--exit-after` work as usual; `--shot-after 500` catches the first moment, before anything moved.
+
 ## Command-line options
 
 | Option | Meaning |
 | --- | --- |
 | `--page 0..5` | Start on that page (Home, System, Stocks, Weather, Flights, Printer) |
+| `--parts 0..13` | The parts screen instead of the dashboard: every shared part of version 2 in every look (see below) |
 | `--shade` | Start with the pull-down shade open (`--popup` still works) |
 | `--settings` | Start in Settings |
 | `--settings-wifi-join ssid` | Open the Wi-Fi password screen for a listed network (screenshots) |

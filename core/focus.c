@@ -36,6 +36,7 @@ void focus_toggle(focus_t *f, uint32_t now_ms)
         f->remaining_ms = (uint32_t)f->minutes * 60'000u;
         f->last_ms = now_ms;
         f->state = FOCUS_RUNNING;
+        f->done = false;
         break;
     case FOCUS_RUNNING:
         (void)focus_tick(f, now_ms);
@@ -50,6 +51,11 @@ void focus_toggle(focus_t *f, uint32_t now_ms)
     }
 }
 
+void focus_dismiss(focus_t *f)
+{
+    f->done = false;
+}
+
 bool focus_tick(focus_t *f, uint32_t now_ms)
 {
     if (f->state != FOCUS_RUNNING) {
@@ -59,6 +65,7 @@ bool focus_tick(focus_t *f, uint32_t now_ms)
     if (elapsed >= f->remaining_ms) {
         f->state = FOCUS_IDLE;
         f->remaining_ms = 0;
+        f->done = true;
         return true;
     }
     f->remaining_ms -= elapsed;

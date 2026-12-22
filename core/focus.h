@@ -23,6 +23,7 @@ typedef struct {
     int32_t       minutes;        /* the chosen length */
     uint32_t      remaining_ms;   /* valid while running or paused */
     uint32_t      last_ms;        /* the time of the last tick, while running */
+    bool          done;           /* a countdown ended and nobody has tapped since: "Time is up" */
 } focus_t;
 
 /* The length of quick-set button `index` in minutes; 0 for an index out of range. */
@@ -36,6 +37,9 @@ void focus_set_minutes(focus_t *f, int minutes);
 
 /* A tap on the timer: ready starts it, running pauses it, paused resumes it. */
 void focus_toggle(focus_t *f, uint32_t now_ms);
+
+/* Clears `done` (a tap on the "Time is up" block). A new countdown clears it too. */
+void focus_dismiss(focus_t *f);
 
 /* Advances a running timer to `now_ms`. True when it has just reached zero (it is then ready again). */
 bool focus_tick(focus_t *f, uint32_t now_ms);

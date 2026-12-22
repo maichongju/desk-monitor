@@ -29,6 +29,7 @@
 #include "settings_page.h"
 #include "shell.h"
 #include "pages.h"
+#include "parts_screen.h"
 #include "sim_panel.h"
 #include "base/store.h"
 #include "place/ipgeo.h"
@@ -584,6 +585,80 @@ static int save_screenshot(lv_obj_t *screen, const char *path)
     return 0;
 }
 
+/* --parts n: the shared parts of version 2 (parts_screen.h). It runs on its own, without settings, network or pages. The arrow keys
+ * change the sheet; the line printed at the end says how much was marked to be drawn again, which is what costs time on the board. */
+typedef struct {
+    uint32_t pixels, largest;   /* since the first second was over */
+} parts_drawn_t;
+
+static void parts_invalidated(lv_event_t *e)
+{
+    parts_drawn_t *drawn = lv_event_get_user_data(e);
+    const lv_area_t *area = lv_event_get_param(e);
+    uint32_t size = lv_area_get_size(area);
+    drawn->pixels += size;
+    drawn->largest = LV_MAX(drawn->largest, size);
+}
+
+static int run_parts(int sheet, const char *shot_path, uint32_t shot_after_ms, uint32_t exit_after_ms, tap_t *taps,
+                     int tap_count)
+{
+    lv_init();
+    lv_tick_set_cb(tick_cb);
+    lv_display_t *disp = lv_sdl_window_create(SIM_W, SIM_H);
+    lv_sdl_mouse_create();
+    SDL_AddEventWatch(event_watch, nullptr);
+    parts_drawn_t drawn = {};
+    int shown = -1, result = 0;
+    bool counting = false;
+    uint32_t next_tick = SDL_GetTicks() + 1000, start = SDL_GetTicks();
+    while (!g_quit) {
+        uint32_t now = SDL_GetTicks();
+        const Uint8 *keys = SDL_GetKeyboardState(nullptr);
+        static bool held;
+        int step = keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT];
+        if (step != 0 && !held) {
+            sheet = (sheet + step + PARTS_SHEETS) % PARTS_SHEETS;
+        }
+        held = step != 0;
+        if (sheet != shown) {
+            shown = sheet;
+            parts_screen_show(sheet);
+            char title[80];
+            snprintf(title, sizeof title, "Parts %d of %d: %s", sheet, PARTS_SHEETS - 1, parts_screen_name(sheet));
+            lv_sdl_window_set_title(disp, title);
+        }
+        if ((int32_t)(now - next_tick) >= 0) {
+            parts_screen_tick();
+            next_tick += 1000;
+        }
+        if (!counting && now - start > 900) {
+            counting = true;
+            lv_display_add_event_cb(disp, parts_invalidated, LV_EVENT_INVALIDATE_AREA, &drawn);
+        }
+        tap_step(taps, tap_count, now);
+        uint32_t wait = lv_timer_handler();
+        SDL_Delay(LV_CLAMP(2, wait, 16));
+        if (shot_path != nullptr && now - start >= shot_after_ms) {
+            lv_refr_now(nullptr);
+            result = save_screenshot(lv_screen_active(), shot_path) == 0 ? 0 : 1;
+            g_quit = 1;
+        }
+        if (exit_after_ms != 0 && now >= exit_after_ms) {
+            g_quit = 1;
+        }
+    }
+    uint32_t counted = SDL_GetTicks() - start - 900;
+    if (counting && counted > 0) {
+        printf("parts: %s: %u pixels marked to be drawn again per second, largest area %u of %d\n", parts_screen_name(shown),
+               (unsigned)((uint64_t)drawn.pixels * 1000 / counted), (unsigned)drawn.largest, SIM_W * SIM_H);
+    }
+    SDL_DelEventWatch(event_watch, nullptr);
+    lv_log_register_print_cb(discard_lvgl_log);
+    lv_deinit();
+    return result;
+}
+
 int main(int argc, char **argv)
 {
     const char *shot_path = nullptr;
@@ -596,6 +671,7 @@ int main(int argc, char **argv)
     bool log_debug = true;   /* the simulator is a debugging tool; --quiet drops the debug lines */
     uint32_t shot_after_ms = 1500, exit_after_ms = 0;
     int page = 0;
+    int parts = -1;   /* --parts: the sheet of the parts screen */
     bool offline = false, panel = true, place_forced = false;
     sim_ctl_t ctl = {};
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
@@ -619,6 +695,12 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--page") && i + 1 < argc) {
             page = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--parts") && i + 1 < argc) {
+            parts = atoi(argv[++i]);
+            if (parts < 0 || parts >= PARTS_SHEETS) {
+                fprintf(stderr, "--parts wants 0..%d\n", PARTS_SHEETS - 1);
+                return 2;
+            }
         } else if (!strcmp(argv[i], "--shade") || !strcmp(argv[i], "--popup")) {
             show_popup = true;
         } else if (!strcmp(argv[i], "--settings")) {
@@ -729,7 +811,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--exit-after") && i + 1 < argc) {
             exit_after_ms = (uint32_t)atoi(argv[++i]);
         } else {
-            printf("Usage: %s [--page 0..3] [--shade] [--settings] [--settings-file path]\n"
+            printf("Usage: %s [--parts 0..13] [--page 0..3] [--shade] [--settings] [--settings-file path]\n"
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
@@ -737,6 +819,10 @@ int main(int argc, char **argv)
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
+    }
+
+    if (parts >= 0) {
+        return run_parts(parts, shot_path, shot_after_ms, exit_after_ms, taps, tap_count);
     }
 
     /* Logging: console plus a file, one file per run. */

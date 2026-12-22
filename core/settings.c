@@ -9,9 +9,27 @@ typedef struct {
     const char *key;      /* at most HAL_KV_KEY_MAX characters */
     size_t      offset;
     int32_t     min, max, def;
+    bool (*valid)(int32_t);   /* a rule the range cannot say; nullptr = none */
 } key_def_t;
 
-#define KEY(name, field, lo, hi, d) { name, offsetof(settings_values_t, field), lo, hi, d }
+#define KEY(name, field, lo, hi, d) { name, offsetof(settings_values_t, field), lo, hi, d, nullptr }
+
+/* System, Weather, Stocks, Printer, Flights. */
+#define PAGE_ORDER_DEFAULT 0x43210
+
+/* Every page exactly once. */
+static bool page_order_valid(int32_t v)
+{
+    unsigned seen = 0;
+    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+        int page = (v >> (4 * i)) & 0xF;
+        if (page >= SETTINGS_PAGE_COUNT || (seen & (1u << page))) {
+            return false;
+        }
+        seen |= 1u << page;
+    }
+    return (v >> (4 * SETTINGS_PAGE_COUNT)) == 0;
+}
 
 /* Defaults are starting values; sleep_s and brightness are tuned on the real device. */
 static const key_def_t keys[] = {
@@ -49,6 +67,13 @@ static const key_def_t keys[] = {
     KEY("sys.c3",      sys_cols[3], 0, 9, 3),
     KEY("sys.t2",      sys_trend[0], 0, 9, 2),
     KEY("sys.t3",      sys_trend[1], 0, 9, 3),
+    KEY("home.pc",     home_pc_on,      0, 1, 1),
+    KEY("home.stocks", home_stocks_on,  0, 1, 1),
+    KEY("home.printer", home_printer_on, 0, 1, 1),
+    KEY("home.plane",  home_plane_on,   0, 1, 1),
+    KEY("home.hot",    pc_hot,          0, 2, 1),
+    {"pg.order", offsetof(settings_values_t, page_order), 0, 0x44444, PAGE_ORDER_DEFAULT, page_order_valid},
+    KEY("pg.hide",     page_hidden,     0, (1 << SETTINGS_PAGE_COUNT) - 1, 0),
 };
 #define KEY_COUNT ((int)(sizeof keys / sizeof keys[0]))
 
@@ -63,6 +88,11 @@ static const key_def_t *find(const char *key)
         }
     }
     return NULL;
+}
+
+static bool accepts(const key_def_t *k, int32_t value)
+{
+    return value >= k->min && value <= k->max && (k->valid == nullptr || k->valid(value));
 }
 
 static int32_t *slot(settings_t *s, const key_def_t *k)
@@ -237,7 +267,7 @@ void settings_init(settings_t *s, const hal_kv_t *kv)
         int32_t v = k->def;
         if (kv && kv->get_i32) {
             int32_t stored;
-            if (kv->get_i32(kv->ctx, k->key, &stored) && stored >= k->min && stored <= k->max) {
+            if (kv->get_i32(kv->ctx, k->key, &stored) && accepts(k, stored)) {
                 v = stored;
             }
         }
@@ -251,7 +281,7 @@ set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_
     if (!k) {
         return SET_UNKNOWN_KEY;
     }
-    if (value < k->min || value > k->max) {
+    if (!accepts(k, value)) {
         return SET_BAD_VALUE;
     }
     int32_t *p = slot(s, k);
@@ -267,6 +297,39 @@ set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_
         s->listeners[i].fn(k->key, s->listeners[i].user);
     }
     return SET_OK;
+}
+
+bool settings_value_ok(const char *key, int32_t value)
+{
+    const key_def_t *k = find(key);
+    return k != nullptr && accepts(k, value);
+}
+
+int settings_pc_hot_degrees(const settings_t *s)
+{
+    return 80 + 5 * (int)s->v.pc_hot;
+}
+
+void settings_page_list(const settings_t *s, settings_page_t out[SETTINGS_PAGE_COUNT])
+{
+    int32_t v = page_order_valid(s->v.page_order) ? s->v.page_order : PAGE_ORDER_DEFAULT;
+    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+        out[i] = (settings_page_t)((v >> (4 * i)) & 0xF);
+    }
+}
+
+int32_t settings_pack_pages(const settings_page_t order[SETTINGS_PAGE_COUNT])
+{
+    int32_t v = 0;
+    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+        v |= (int32_t)order[i] << (4 * i);
+    }
+    return v;
+}
+
+bool settings_page_hidden(const settings_t *s, settings_page_t page)
+{
+    return page < SETTINGS_PAGE_COUNT && (s->v.page_hidden & (1 << page)) != 0;
 }
 
 bool settings_get(const settings_t *s, const char *key, int32_t *out)

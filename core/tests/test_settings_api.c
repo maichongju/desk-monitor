@@ -280,6 +280,9 @@ static void test_every_key(void)
         int32_t lo, hi, def;
         assert(settings_key_range(k, &lo, &hi, &def));
         char body[96];
+        if (strcmp(k, "pg.order") == 0) {
+            continue;   /* not every value in its range is a list of pages: below */
+        }
         snprintf(body, sizeof body, "{\"%s\":%d}", k, (int)hi);
         assert(patch(body, nullptr, 0) == SETTINGS_PATCH_OK && get(k) == hi);
         snprintf(body, sizeof body, "{\"%s\":%d}", k, (int)lo);
@@ -289,7 +292,12 @@ static void test_every_key(void)
         snprintf(body, sizeof body, "{\"%s\":%d}", k, (int)lo - 1);
         assert(patch(body, nullptr, 0) == SETTINGS_PATCH_BAD_VALUE && get(k) == lo);
     }
-    assert(settings_key_count() <= 32);   /* the repeated-key check keeps one bit per key */
+    assert(settings_key_count() <= 64);   /* the repeated-key check keeps one bit per key */
+
+    int32_t before = get("pg.order");
+    assert(patch("{\"pg.order\":69905}", nullptr, 0) == SETTINGS_PATCH_BAD_VALUE && get("pg.order") == before);   /* 0x11111 */
+    assert(patch("{\"pg.order\":4660}", nullptr, 0) == SETTINGS_PATCH_OK && get("pg.order") == 0x1234);   /* reversed */
+    assert(patch("{\"pg.order\":274960}", nullptr, 0) == SETTINGS_PATCH_OK && get("pg.order") == 0x43210);
 }
 
 /* There are no secrets in the state and no key that could name one. */

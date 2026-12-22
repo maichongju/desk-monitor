@@ -20,6 +20,17 @@ typedef enum { TEMP_AUTO = 0, TEMP_C, TEMP_F } temp_unit_t;
 typedef enum { WIND_AUTO = 0, WIND_KMH, WIND_MPH } wind_unit_t;
 typedef enum { HOME_DETAIL = 0, HOME_SIMPLE } home_layout_t;
 
+/* The pages whose order and visibility the user sets. Home is always first and is not one of them. The numbers are
+ * stored: add at the end only. */
+typedef enum : uint8_t {
+    SETTINGS_PAGE_SYSTEM,
+    SETTINGS_PAGE_WEATHER,
+    SETTINGS_PAGE_STOCKS,
+    SETTINGS_PAGE_PRINTER,
+    SETTINGS_PAGE_FLIGHTS,
+    SETTINGS_PAGE_COUNT
+} settings_page_t;
+
 /* All fields are int32_t so the key table can address them by offset. */
 typedef struct {
     int32_t brightness;   /* percent, 5..100 */
@@ -45,6 +56,10 @@ typedef struct {
     int32_t sys_view;     /* System page: 0 Columns, 1 Trends */
     int32_t sys_cols[4];  /* Columns view, what each of the four columns shows: 0 CPU, 1 GPU, 2 Memory, 3 Disks, 4 Network trend, 5-7 CPU, GPU, Memory as a number, 8 Network numbers, 9 Network two lines */
     int32_t sys_trend[2]; /* Trends view, the two right slots: the same ids; only Memory, Disks and Network fit */
+    int32_t home_pc_on, home_stocks_on, home_printer_on, home_plane_on;   /* 0/1: shown on Home (home_rows.h) */
+    int32_t pc_hot;       /* the PC heat warning, step 0..2: 80, 85 or 90 degrees C, settings_pc_hot_degrees() */
+    int32_t page_order;   /* one hex digit per position, the first page in the lowest: a settings_page_t, each once */
+    int32_t page_hidden;  /* bit n set: page n (settings_page_t) is left out */
 } settings_values_t;
 
 typedef enum {
@@ -81,6 +96,21 @@ set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_
 
 /* Read one value by key name; false for an unknown key. */
 bool settings_get(const settings_t *s, const char *key, int32_t *out);
+
+/* Whether settings_set() would take this value: a known key, inside its range and, for the page order, every page
+ * exactly once. */
+[[nodiscard]] bool settings_value_ok(const char *key, int32_t value);
+
+/* The temperature the PC heat warning starts at, in degrees C. */
+int settings_pc_hot_degrees(const settings_t *s);
+
+/* The pages in the user's order, hidden ones included. */
+void settings_page_list(const settings_t *s, settings_page_t out[SETTINGS_PAGE_COUNT]);
+
+/* The "pg.order" value for a list of every page. */
+int32_t settings_pack_pages(const settings_page_t order[SETTINGS_PAGE_COUNT]);
+
+[[nodiscard]] bool settings_page_hidden(const settings_t *s, settings_page_t page);
 
 /* The place the weather is for, kept apart from the integer keys because it has text. It is the last place
  * found from the network address or picked in the city search, and it survives a restart, so the device

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Builds the bitmap fonts, UI icons and weather glyphs of the Weather page into ui/assets/.
+"""Builds the bitmap fonts, UI icons and version 1 weather glyphs into ui/assets/.
 
     python tools/gen_assets.py [--font-file path/to/variable-font.ttf]
 
 Needs Python 3 and Pillow. The output (the .bin files and the .c files that #embed them) is committed,
 so building the firmware or the simulator does not need this script. Run it again only when the artwork,
-the font or the size budget in docs/design.md changes.
+the font or the size budget in docs/v2-guide.md changes. Version 1 (docs/design.md) and version 2 assets stand side by
+side until the last version 1 page is gone.
 
-Fonts: LVGL bitmap fonts, 4 bits per pixel, only the sizes, weights and characters of the font budget.
+Fonts: LVGL bitmap fonts, 4 or 2 bits per pixel, only the sizes, weights and characters of the font budget.
 Icons: 8-bit alpha masks that the UI tints. Glyphs: RGB565A8 images, flat-colour parts A8 masks; the large glyph is built from
 small layers so the page can animate them, the hourly and daily glyphs are single static images.
 """
@@ -34,21 +35,39 @@ ASCII = list(range(32, 127)) + [0xB0]
 # Tabular figures, as the mockups use (font-variant-numeric: tabular-nums): every digit has the same advance.
 TNUM = ["tnum"]
 
-# name, pixel size, weight, characters. This table IS the font budget of docs/design.md.
-FONTS = [
+# name, pixel size, weight, characters, bits per pixel. This table IS the font budget of docs/design.md.
+FONTS_V1 = [
     # Hero numbers, and the Flights callsign (so it also has the capital letters); the colon is for the Focus timer.
-    ("font_light_112", 112, 200, [ord(c) for c in "-.:0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [0xB0]),
+    ("font_light_112", 112, 200, [ord(c) for c in "-.:0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [0xB0], 4),
     # The Home clock: digits and the colon only (docs/design.md, Home).
-    ("font_light_206", 206, 200, [ord(c) for c in "-0123456789:"]),
+    ("font_light_206", 206, 200, [ord(c) for c in "-0123456789:"], 4),
     # The clock of the Home page with Columns = 3: the same digits at 176 px, so it fits a 440 px column.
-    ("font_light_176", 176, 200, [ord(c) for c in "-0123456789:"]),
+    ("font_light_176", 176, 200, [ord(c) for c in "-0123456789:"], 4),
     # The middle row of the time picker drums: digits only.
-    ("font_light_56", 56, 300, [ord(c) for c in "0123456789"]),
+    ("font_light_56", 56, 300, [ord(c) for c in "0123456789"], 4),
     # 30 px, one weight for the Home date line, AM or PM, and the medium values (prices, percentages, callsigns).
-    ("font_regular_30", 30, 400, ASCII),
-    ("font_regular_24", 24, 400, ASCII),
-    ("font_regular_20", 20, 400, ASCII),
+    ("font_regular_30", 30, 400, ASCII, 4),
+    ("font_regular_24", 24, 400, ASCII, 4),
+    ("font_regular_20", 20, 400, ASCII, 4),
 ]
+
+TEXT = ASCII + [0x2022]                                  # and the bullet, for hidden passwords
+CLOCK = [ord(c) for c in "0123456789:-"]                 # the dash is for "--:--", before the time is known
+
+# Version 2: the nine text styles of docs/v2-guide.md, section 4. ui/style.h pairs each with its letter spacing.
+FONTS_V2 = [
+    ("font_medium_20", 20, 500, TEXT, 4),
+    ("font_medium_24", 24, 500, TEXT, 4),
+    ("font_semibold_30", 30, 600, TEXT, 4),
+    ("font_semibold_44", 44, 600, TEXT, 4),
+    ("font_semibold_56", 56, 600, TEXT, 4),
+    ("font_semibold_80", 80, 600, TEXT, 4),
+    ("font_semibold_104", 104, 600, [ord(c) for c in "0123456789-.:%"] + [0xB0], 4),
+    ("font_semibold_172", 172, 600, CLOCK, 4),
+    ("font_semibold_320", 320, 600, CLOCK, 2),   # at this size 2 bits look the same as 4, in half the room
+]
+
+FONTS = FONTS_V1 + FONTS_V2
 
 
 # ---------------------------------------------------------------- fonts
@@ -61,7 +80,20 @@ def make_font(path, size, weight):
     return f
 
 
-def build_font(path, name, size, weight, chars):
+def pack(levels, bpp):
+    """Pixel values of `bpp` bits, the first in the high bits, padded to a whole number of bytes."""
+    per = 8 // bpp
+    levels = levels + [0] * (-len(levels) % per)
+    out = bytearray()
+    for i in range(0, len(levels), per):
+        byte = 0
+        for v in levels[i:i + per]:
+            byte = byte << bpp | v
+        out.append(byte)
+    return out
+
+
+def build_font(path, name, size, weight, chars, bpp):
     font = make_font(path, size, weight)
     ascent, descent = font.getmetrics()
     chars = sorted(set(chars))
@@ -79,12 +111,11 @@ def build_font(path, name, size, weight, chars):
             continue
         img = Image.new("L", (w, h), 0)
         ImageDraw.Draw(img).text((-l, -t), ch, font=font, fill=255, anchor="ls", features=TNUM)
-        px = [v >> 4 for v in img.tobytes()]
-        if len(px) % 2:
-            px.append(0)
+        # the limits of LVGL's glyph record (LV_FONT_FMT_TXT_LARGE is off)
+        assert w < 256 and h < 256 and adv < 4096 and -128 <= l < 128 and -128 <= -b < 128 and len(bitmap) < 1 << 20, name
         glyphs.append(dict(bitmap_index=len(bitmap), adv_w=adv, box_w=w, box_h=h, ofs_x=l, ofs_y=-b))
-        bitmap += bytes((px[i] << 4) | px[i + 1] for i in range(0, len(px), 2))
-        # glyphs start on a byte boundary: every glyph was padded to a whole number of bytes above
+        bitmap += pack([v >> 4 for v in img.tobytes()] if bpp == 4 else
+                       [round(v * (2**bpp - 1) / 255) for v in img.tobytes()], bpp)   # each glyph starts on a whole byte
 
     def height_of(c):
         l, t, r, b = font.getbbox(c, anchor="ls")
@@ -110,8 +141,8 @@ def build_font(path, name, size, weight, chars):
         "    {.range_start = %d, .range_length = %d, .glyph_id_start = %d, .unicode_list = nullptr,\n"
         "     .glyph_id_ofs_list = nullptr, .list_length = 0, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY}" % tuple(r)
         for r in runs)
-    fallback = "&lv_font_montserrat_%d" % size if size in (20, 24) else "nullptr"
-    src = f'''/* Generated by tools/gen_assets.py, do not edit. {size} px, weight {weight}, 4 bpp, {len(chars)} characters. */
+    fallback = "&lv_font_montserrat_%d" % size if name in ("font_regular_20", "font_regular_24") else "nullptr"
+    src = f'''/* Generated by tools/gen_assets.py, do not edit. {size} px, weight {weight}, {bpp} bpp, {len(chars)} characters. */
 #include "assets.h"
 
 static const uint8_t bitmap[] = {{
@@ -133,7 +164,7 @@ static const lv_font_fmt_txt_dsc_t dsc = {{
     .kern_dsc = nullptr,
     .kern_scale = 0,
     .cmap_num = {len(runs)},
-    .bpp = 4,
+    .bpp = {bpp},
     .kern_classes = 0,
     .bitmap_format = 0,
 }};
@@ -343,7 +374,8 @@ def image_desc(name, cf, w, h, stride, size, bin_name):
 # ---------------------------------------------------------------- icons
 
 # 24 x 24 line icons, the same drawings as the mockups' js. Parts: ("stroke", path),
-# ("fill", path), ("ring", (cx, cy, r)) for a circle outline, ("dot", (cx, cy, r)) for a filled circle.
+# ("fill", path), ("thick", (path, width)) for a wider line, ("ring", (cx, cy, r)) for a circle outline,
+# ("dot", (cx, cy, r)) for a filled circle.
 ICONS = {
     "pin": [("stroke", "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"), ("ring", (12, 9.5, 2.5))],
     "temp": [("stroke", "M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z")],
@@ -415,10 +447,16 @@ ICONS = {
     "focus": [("ring", (12, 12, 9)), ("ring", (12, 12, 4))],
     "play": [("stroke", "M8 5l11 7-11 7z")],
     "layers": [("stroke", "M12 3l9 5-9 5-9-5z"), ("stroke", "M3 12.5l9 5 9-5")],
-
+    # Version 2: the pull-down menu. "resume" is the filled play sign that takes the place of "pause".
+    "screenoff": [("stroke", "M12 3v8M6.6 6.8a8 8 0 1 0 10.8 0")],
+    "pause": [("thick", ("M6.4 4v16M17.6 4v16", 4.8))],
+    "stop": [("fill", "M7.2 4h9.6a3.2 3.2 0 0 1 3.2 3.2v9.6a3.2 3.2 0 0 1-3.2 3.2H7.2a3.2 3.2 0 0 1-3.2-3.2V7.2a3.2 3.2 0 0 1 3.2-3.2z")],
+    "resume": [("fill", "M6.4 3.2L20 12L6.4 20.8z")],
 }
 
-ICON_SIZES = (20, 24)
+V2_ONLY = ("screenoff", "pause", "stop", "resume")       # not made at 20 px: that size is version 1's
+
+ICON_SIZES = (20, 24, 36, 72)   # 20 goes with the last version 1 page
 
 # Icons drawn at one large size only: name -> pixels. The page empty states use these (icon_<name>_<px>).
 BIG_ICONS = {"pc": 64, "plane": 48}
@@ -436,6 +474,8 @@ def draw_icon(parts, px):
             cv.circle(*spec, white)
         elif kind == "fill":
             cv.path(spec, white, fill=True)
+        elif kind == "thick":
+            cv.path(spec[0], white, stroke=spec[1])
         else:
             cv.path(spec, white, stroke=2)
     return cv.result().split()[3]
@@ -445,6 +485,8 @@ def build_icons():
     names = []
     for name, parts in ICONS.items():
         for px in ICON_SIZES:
+            if px == 20 and name in V2_ONLY:
+                continue
             sym = f"icon_{name}_{px}"
             alpha = draw_icon(parts, px)
             (OUT / f"{sym}.bin").write_bytes(alpha.tobytes())
@@ -686,6 +728,8 @@ def write_sources(font_info, icons, descs, big_tables, px):
     for size in ICON_SIZES:
         ic.append(f"const lv_image_dsc_t *const icons_{size}[ICON_COUNT] = {{")
         for name in ICONS:
+            if size == 20 and name in V2_ONLY:
+                continue
             ic.append(f"    [ICON_{name.upper()}] = &icon_{name}_{size},")
         ic.append("};\n")
     (OUT / "icons.c").write_text("\n".join(ic), newline="\n")
@@ -695,7 +739,7 @@ def write_sources(font_info, icons, descs, big_tables, px):
          "#ifndef ASSETS_H", "#define ASSETS_H", "", '#include "glyphs.h"', "",
          "#ifdef __cplusplus", 'extern "C" {', "#endif", "", "typedef enum : uint8_t {"]
     h += [f"    ICON_{n.upper()}," for n in ICONS] + ["    ICON_COUNT", "} icon_t;", ""]
-    for name, _, _, _ in FONTS:
+    for name, *_ in FONTS:
         h.append(f"extern const lv_font_t {name};")
     h.append("")
     for sym, _, _ in icons:
@@ -715,8 +759,8 @@ def main():
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     total = 0
-    for name, size, weight, chars in FONTS:
-        _, n = build_font(args.font_file, name, size, weight, chars)
+    for name, size, weight, chars, bpp in FONTS:
+        _, n = build_font(args.font_file, name, size, weight, chars, bpp)
         print(f"{name}: {n} bytes of bitmap")
         total += n
     icons = build_icons()

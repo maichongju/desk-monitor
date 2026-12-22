@@ -12,7 +12,7 @@
 #define KEY_PLACE "loc.place"
 
 constexpr int    PROTO = 1;
-constexpr size_t MAX_CHANGES = 32;
+constexpr size_t MAX_CHANGES = 64;   /* as many as `seen` has bits: at least every integer key */
 constexpr size_t KEY_NAME_MAX = 24;
 
 /* ---- writing ---- */
@@ -205,7 +205,7 @@ settings_patch_result_t settings_api_patch(settings_t *s, const char *body, size
     }
     writer_t bad_w = {bad, bad_cap, 0};
     staged_t st = {};
-    uint32_t seen = 0;   /* one bit per integer key, so a key given twice is caught */
+    uint64_t seen = 0;   /* one bit per integer key, so a key given twice is caught */
     bool     list_seen = false, place_seen = false, ok = true;
     size_t   members = 0;
 
@@ -228,16 +228,14 @@ settings_patch_result_t settings_api_patch(settings_t *s, const char *body, size
             place_seen = true;
             st.have_place = good;
         } else if (fits) {
-            for (int k = 0; k < settings_key_count() && k < 32; k++) {
+            for (int k = 0; k < settings_key_count() && k < (int)MAX_CHANGES; k++) {
                 if (strcmp(settings_key_name(k), name) != 0) {
                     continue;
                 }
-                int32_t lo, hi, def;
-                double  d;
-                (void)settings_key_range(name, &lo, &hi, &def);
-                good = !(seen & (1u << k)) && json_num(val, &d) && isfinite(d) && d == floor(d) && d >= lo && d <= hi &&
-                       st.count < MAX_CHANGES;
-                seen |= 1u << k;
+                double d;
+                good = !(seen & (1ull << k)) && json_num(val, &d) && isfinite(d) && d == floor(d) && d >= INT32_MIN &&
+                       d <= INT32_MAX && settings_value_ok(name, (int32_t)d) && st.count < MAX_CHANGES;
+                seen |= 1ull << k;
                 if (good) {
                     st.values[st.count] = (int32_t)d;
                     st.key_index[st.count++] = k;

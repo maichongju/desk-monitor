@@ -6,6 +6,21 @@
 
 int main(void)
 {
+    /* "Time is up" stays until a tap or a new countdown. */
+    focus_t d;
+    focus_init(&d, 5);
+    focus_toggle(&d, 0);
+    assert(!d.done && focus_tick(&d, 5 * 60'000) && d.done && d.state == FOCUS_IDLE);
+    assert(!focus_tick(&d, 6 * 60'000) && d.done);
+    focus_dismiss(&d);
+    assert(!d.done);
+    focus_toggle(&d, 0);
+    (void)focus_tick(&d, 5 * 60'000);
+    focus_toggle(&d, 6 * 60'000);
+    assert(!d.done && d.state == FOCUS_RUNNING);
+    focus_toggle(&d, 11 * 60'000);   /* a pause that comes too late: the countdown has ended */
+    assert(d.done && d.state == FOCUS_IDLE);
+
     focus_t f;
     focus_init(&f, 25);
     assert(f.state == FOCUS_IDLE && focus_seconds(&f) == 25 * 60 && !focus_running(&f));
