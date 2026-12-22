@@ -4,6 +4,8 @@
 
 #include "hal_sim.h"
 #include "settings.h"
+#include "printer/printer_creds.h"
+#include "wifi.h"
 
 static int g_notified;
 static char g_last_key[32];
@@ -15,8 +17,47 @@ static void on_change(const char *key, void *user)
     snprintf(g_last_key, sizeof g_last_key, "%s", key);
 }
 
+/* Everything the device keeps in storage has to fit the simulator's table together. */
+static void test_everything_fits(void)
+{
+    static hal_sim_kv_t kv;
+    static settings_t s;
+    static printer_creds_t c;
+    hal_sim_kv_open(&kv, nullptr);
+    settings_init(&s, &kv.kv);
+    printer_creds_forget(&kv.kv);
+
+    /* every setting away from its default, a place and a full watchlist */
+    for (int i = 0; i < settings_key_count(); i++) {
+        int32_t lo, hi, def;
+        assert(settings_key_range(settings_key_name(i), &lo, &hi, &def));
+        (void)settings_set(&s, settings_key_name(i), def == lo ? hi : lo, 0);
+    }
+    settings_set_place(&s, &(place_info_t){.place = {.name = "Toronto", .latitude = 43.7, .longitude = -79.4}}, 0);
+    char names[STOCKS_MAX][STOCK_SYMBOL_MAX];
+    const char *list[STOCKS_MAX];
+    for (int i = 0; i < STOCKS_MAX; i++) {
+        snprintf(names[i], sizeof names[i], "S%d", i);
+        list[i] = names[i];
+    }
+    settings_set_watchlist(&s, list, STOCKS_MAX, 0);
+    assert(settings_flush(&s));
+
+    /* the longest printer token, the pairing and the Wi-Fi network */
+    c = (printer_creds_t){.set = true};
+    memset(c.token, 'a', PRINTER_TOKEN_MAX);
+    assert(printer_creds_save(&kv.kv, &c));
+    static const char *const OTHERS[] = {"pair.hash", "pair.pc", WIFI_KEY_SSID, WIFI_KEY_PASS};
+    for (size_t i = 0; i < sizeof OTHERS / sizeof OTHERS[0]; i++) {
+        assert(kv.kv.set_str(kv.kv.ctx, OTHERS[i], "x"));
+    }
+    assert(settings_flush(&s));
+    assert(kv.count + 16 <= HAL_SIM_KV_MAX);   /* room for what comes next */
+}
+
 int main(void)
 {
+    test_everything_fits();
     hal_sim_kv_t kv;
     settings_t s;
     int32_t v;

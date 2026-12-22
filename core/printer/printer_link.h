@@ -15,6 +15,9 @@
  *   ONLINE       subscribed; reports are being merged into the record
  *   REFUSED      the broker or the account service said no to the token; not retried until a different token is saved
  *
+ * The owner may remove or replace the sign-in at any time (printer_creds_revision()). The next run drops the connection
+ * and starts over with what is saved then; a run that was waiting for a reply meanwhile saves and sends nothing.
+ *
  * The state and the printers found are published as STORE_PRINTER_LINK for the screens. The token never leaves the stack
  * buffers that build the requests and CONNECT, and is cleared after use. Pure C; the network comes in through hal_tls_t
  * (MQTT) and hal_http_t (the account service). */
@@ -91,6 +94,7 @@ typedef struct {
     char                 report_topic[40], request_topic[40];
     bool                 subscribed;
     uint32_t             token_hash;           /* of the token in use, to tell a new one from a refused one */
+    unsigned             creds_revision;       /* of the sign-in the state belongs to */
     uint32_t             t_state, t_rx, t_tx, t_push, retry_at, retry_ms;
     atomic_int           cmd_choose;           /* the printer picked on the screen (index), -1 none */
     atomic_bool          cmd_retry;            /* "try again" on the screen */

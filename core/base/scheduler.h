@@ -106,7 +106,8 @@ bool sched_is_enabled(const sched_t *s, int id);
 
 /* Runs at most one due job (the highest priority, then the one waiting longest), then returns how many ms until
  * the next job is due: 0 when another is due already, at most the idle wait otherwise. Jobs another worker is
- * running are left alone. Wrap-safe. */
+ * running are left alone. Wrap-safe, as long as it is called more often than every 24 days: a job that came due
+ * while paused stays due however long the pause. */
 uint32_t sched_step(sched_t *s, uint32_t now_ms);
 
 /* Consecutive failures of a job, or -1 for an unknown id. */

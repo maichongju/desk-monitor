@@ -2,7 +2,8 @@
  * scheduler calls stocks_fetch_run() every STOCKS_RUN_PERIOD_MS; each call makes at most one request
  * (the symbol most overdue), so calls are spaced and the UI task is never held for a whole list. A
  * failed request returns false, which backs the job off; a reply that is about the symbol itself (not
- * found, no price) is not a network problem and does not. Pure C; the network comes in through
+ * found, no price) is not a network problem and does not. A failure that may be about one symbol (server
+ * error, timeout, unusable reply) also makes that symbol wait, so the next run asks for another. Pure C; the network comes in through
  * hal_http_t, so tests use a fake. */
 #ifndef STOCKS_FETCH_H
 #define STOCKS_FETCH_H
@@ -29,6 +30,7 @@ constexpr uint32_t STOCKS_REFRESH_DEFAULT_MS = 60'000;
 /* A closed market is asked again when its next session starts, but never later than this: it must stay
  * below STOCKS_MAX_AGE_MS or the page would show the data as old. */
 constexpr uint32_t STOCKS_CLOSED_MAX_MS = 15 * 60'000;
+constexpr uint32_t STOCKS_FAILED_RETRY_MS = 60'000;          /* how long a symbol whose call failed waits */
 
 typedef struct {
     const hal_http_t  *http;
@@ -39,8 +41,8 @@ typedef struct {
     uint32_t           refresh_ms;
     stocks_rec_t       rec;          /* what was last published */
     struct {
-        uint32_t day_ms, year_ms;    /* when each call last ran (success or a reply about the symbol) */
-        uint32_t day_wait_ms;        /* how long after day_ms the day call is due again; chosen when it ran */
+        uint32_t day_ms, year_ms;    /* when each call last ran (success, or a reply or failure about the symbol) */
+        uint32_t day_wait_ms, year_wait_ms;   /* how long after that the call is due again; chosen when it ran */
         bool     day_done, year_done;
     } slot[STOCKS_MAX];
     char   focus[STOCK_SYMBOL_MAX];   /* the stock whose returns are wanted; empty = the first in the list */

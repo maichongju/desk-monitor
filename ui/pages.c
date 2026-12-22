@@ -20,15 +20,33 @@ static const struct {
 };
 
 static settings_t *page_settings;
+static rec_watch_t page_feeds[PAGES_FEED_COUNT];
 
 void pages_init(settings_t *settings)
 {
     page_settings = settings;
 }
 
-bool pages_attention(void)
+void pages_set_fetching(pages_feed_t feed, bool fetching, uint32_t now_ms)
 {
-    return weather_page_attention() || stocks_page_attention() || flights_page_attention() || printer_page_attention();
+    if (feed < PAGES_FEED_COUNT) {
+        rec_watch_set(&page_feeds[feed], fetching, now_ms);
+    }
+}
+
+bool pages_attention(uint32_t now_ms)
+{
+    const bool flagged[PAGES_FEED_COUNT] = {
+        [PAGES_FEED_WEATHER] = weather_page_attention(),
+        [PAGES_FEED_STOCKS]  = stocks_page_attention(),
+        [PAGES_FEED_FLIGHTS] = flights_page_attention(),
+    };
+    bool dot = printer_page_attention();   /* the printer link is never paused */
+    for (int i = 0; i < PAGES_FEED_COUNT; i++) {
+        bool counts = rec_watch_counts(&page_feeds[i], now_ms);   /* asked every time, so the grace time is noticed */
+        dot = dot || (flagged[i] && counts);
+    }
+    return dot;
 }
 
 const char *page_name(page_id_t id)

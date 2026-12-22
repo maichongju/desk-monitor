@@ -10,6 +10,8 @@
 static struct {
     hal_http_result_t result;     /* what every call answers, unless `not_found` matches */
     const char       *not_found;  /* a symbol that answers 404 */
+    const char       *failing;    /* calls whose URL holds this answer `failure` */
+    hal_http_result_t failure;
     const char       *body;       /* nullptr = the built-in replies below */
     int               calls;
     char              urls[16][160];
@@ -43,6 +45,9 @@ static hal_http_result_t fake_get(void *ctx, const hal_http_req_t *req, hal_http
                     strncmp(req->headers[0], "User-Agent:", 11) == 0;
     if (net.not_found && strstr(req->url, net.not_found)) {
         return (hal_http_result_t){.err = HAL_HTTP_ERR_STATUS, .status = 404};
+    }
+    if (net.failing && strstr(req->url, net.failing)) {
+        return net.failure;
     }
     if (net.result.err != HAL_HTTP_OK) {
         return net.result;
@@ -84,8 +89,111 @@ static stocks_rec_t published(void)
     return r;
 }
 
+static void fresh_list(const char *const *symbols, size_t count)
+{
+    memset(&net, 0, sizeof net);
+    net.result = (hal_http_result_t){.err = HAL_HTTP_OK, .status = 200};
+    unix_now = 1793640000;
+    store_init(&store, nullptr);
+    assert(store_bind(&store, STORE_STOCKS, &body, sizeof body, STOCKS_MAX_AGE_MS));
+    stocks_fetch_init(&f, &http_, &clock_, &store);
+    stocks_fetch_set_list(&f, symbols, count);
+}
+
+/* One symbol whose calls keep failing must not take every run. */
+static void test_one_bad_symbol_does_not_block_the_rest(void)
+{
+    const char *list[] = {"BADSYM", "AAPL", "NVDA"};
+    const hal_http_result_t about_symbol[] = {
+        {.err = HAL_HTTP_ERR_STATUS, .status = 500},
+        {.err = HAL_HTTP_ERR_TIMEOUT},
+        {.err = HAL_HTTP_ERR_ABORTED},   /* the reply was too big */
+        {.err = HAL_HTTP_ERR_OTHER},
+    };
+    for (size_t k = 0; k < sizeof about_symbol / sizeof about_symbol[0]; k++) {
+        fresh_list(list, 3);
+        net.failing = "/BADSYM?";
+        net.failure = about_symbol[k];
+        assert(!net_succeeded(stocks_fetch_run(&f)));   /* the scheduler still backs off */
+        assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.last_url, "/AAPL?"));
+        assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.last_url, "/NVDA?"));
+        assert(published().s[1].have && published().s[2].have);
+        /* and it is tried again later, not dropped */
+        fake_now += STOCKS_TRADING_REFRESH_MS;
+        int before = net.calls;
+        for (int i = 0; i < 4; i++) {
+            (void)stocks_fetch_run(&f);
+        }
+        bool again = false;
+        for (int i = before; i < net.calls; i++) {
+            again = again || strstr(net.urls[i], "/BADSYM?") != nullptr;
+        }
+        assert(again);
+    }
+
+    /* a cut-off reply is the same */
+    fresh_list(list, 3);
+    net.body = "{\"chart\":{\"result\":[{\"meta\":{\"regularMar";
+    assert(stocks_fetch_run(&f).status == NET_BAD_REPLY);
+    net.body = nullptr;
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.last_url, "/AAPL?"));
+
+    /* what is the service's or the device's trouble is not the symbol's: the same one is asked again */
+    const hal_http_result_t not_the_symbol[] = {
+        {.err = HAL_HTTP_ERR_NETWORK},
+        {.err = HAL_HTTP_ERR_STATUS, .status = 429},
+        {.err = HAL_HTTP_ERR_CANCELLED},
+    };
+    for (size_t k = 0; k < sizeof not_the_symbol / sizeof not_the_symbol[0]; k++) {
+        fresh_list(list, 3);
+        net.failing = "/BADSYM?";
+        net.failure = not_the_symbol[k];
+        assert(!net_succeeded(stocks_fetch_run(&f)));
+        assert(!net_succeeded(stocks_fetch_run(&f)) && strstr(net.last_url, "/BADSYM?"));
+    }
+
+    /* the year call waits too, and the data on screen stays */
+    const char *one[] = {"AAPL"};
+    fresh_list(one, 1);
+    assert(net_succeeded(stocks_fetch_run(&f)));
+    net.failing = "interval=1d";
+    net.failure = (hal_http_result_t){.err = HAL_HTTP_ERR_STATUS, .status = 500};
+    assert(!net_succeeded(stocks_fetch_run(&f)));
+    int before = net.calls;
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == before);
+    assert(published().s[0].have);
+    net.failing = nullptr;
+    fake_now += STOCKS_TRADING_REFRESH_MS;
+    assert(net_succeeded(stocks_fetch_run(&f)) && net_succeeded(stocks_fetch_run(&f)));
+    assert(published().s[0].ret_5d.valid);
+}
+
+/* Holding a symbol back must not leave idle runs that pass for success: in an outage the back-off keeps growing. */
+static void test_outage_still_backs_off(void)
+{
+    const char *list[] = {"AAPL", "NVDA", "MSFT"};
+    for (size_t count = 1; count <= 3; count++) {
+        fresh_list(list, count);
+        net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_STATUS, .status = 500};
+        sched_t s;
+        sched_init(&s, nullptr);
+        int id = sched_add(&s, &(sched_spec_t){.name = "stocks", .run_net = stocks_fetch_run, .user = &f,
+                                               .period_ms = STOCKS_RUN_PERIOD_MS}, fake_now);
+        for (int sec = 0; sec < 3600; sec++) {
+            fake_now += 1'000;
+            sched_step(&s, fake_now);
+        }
+        assert(sched_failures(&s, id) >= 6 && net.calls <= 12);
+    }
+}
+
 int main(void)
 {
+    test_outage_still_backs_off();
+    test_one_bad_symbol_does_not_block_the_rest();
+    memset(&net, 0, sizeof net);
+    fake_now = 0;
+    unix_now = 1793640000;
     store_init(&store, nullptr);
     assert(store_bind(&store, STORE_STOCKS, &body, sizeof body, STOCKS_MAX_AGE_MS));
     stocks_fetch_init(&f, &http_, &clock_, &store);
@@ -133,6 +241,7 @@ int main(void)
     assert(r.s[0].ret_5d.valid);   /* same trading day: the returns survive a new quote */
 
     /* A network failure keeps what is on screen and asks for back-off. */
+    net.not_found = nullptr;   /* the failed symbol waits, so the next run may ask for any of the others */
     net.result = (hal_http_result_t){.err = HAL_HTTP_ERR_TIMEOUT};
     assert(!net_succeeded(stocks_fetch_run(&f)) && net.calls == 7);
     r = published();

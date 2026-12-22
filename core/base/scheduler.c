@@ -3,6 +3,7 @@
 #include "base/lockutil.h"
 
 constexpr unsigned FAILURE_CAP = 16;   /* far above the point where the back-off reaches its maximum */
+constexpr int32_t LATE_CAP_MS = 3600'000;   /* a job is never counted as more overdue than this */
 
 /* The job this thread is running, for sched_cancelled(). */
 static thread_local sched_t *cur_sched;
@@ -212,7 +213,12 @@ uint32_t sched_step(sched_t *s, uint32_t now_ms)
     int32_t worst = -1;
     int prio = 0;
     for (int i = 0; i < SCHED_MAX_JOBS; i++) {
-        const sched_job_t *j = &s->jobs[i];
+        sched_job_t *j = &s->jobs[i];
+        /* A job that waits long past its time (paused, or never picked) has its due time moved along, or after
+         * about 25 days the signed distance would read it as still to come. */
+        if (j->used && overdue_by(now_ms, j->next_due_ms) > LATE_CAP_MS) {
+            j->next_due_ms = now_ms - (uint32_t)LATE_CAP_MS;
+        }
         if (!runnable(j)) {
             continue;
         }

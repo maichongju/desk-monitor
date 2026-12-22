@@ -219,7 +219,7 @@ static int pick(const stocks_fetch_t *f, uint32_t now, bool *year)
     for (int i = 0; i < f->rec.count; i++) {
         bool wanted = is_focus(f, i);
         if (wanted && f->rec.s[i].have &&
-            (!f->slot[i].year_done || now - f->slot[i].year_ms >= STOCKS_YEAR_REFRESH_MS)) {
+            (!f->slot[i].year_done || now - f->slot[i].year_ms >= f->slot[i].year_wait_ms)) {
             *year = true;
             return i;
         }
@@ -237,6 +237,29 @@ static int find_symbol(const stocks_fetch_t *f, const char *symbol)
     return -1;
 }
 
+/* True when a failed request may be this symbol's own trouble. No connection, a rate limit and a cancelled run are
+ * the device's or the whole service's. */
+static bool may_be_the_symbol(net_status_t status)
+{
+    return status != NET_NO_CONNECTION && status != NET_RATE_LIMITED && status != NET_CANCELLED;
+}
+
+/* The call failed: this symbol waits, so the next run asks for another. Its data stays. A day call with no other
+ * symbol to ask for is left due: waiting would only make idle runs, which count as success and undo the scheduler's
+ * back-off. The lock is held. */
+static void hold_back(stocks_fetch_t *f, int i, bool year, uint32_t now)
+{
+    if (year) {
+        f->slot[i].year_done = true;
+        f->slot[i].year_ms = now;
+        f->slot[i].year_wait_ms = STOCKS_FAILED_RETRY_MS;
+    } else if (f->rec.count > 1) {
+        f->slot[i].day_done = true;
+        f->slot[i].day_ms = now;
+        f->slot[i].day_wait_ms = STOCKS_FAILED_RETRY_MS;
+    }
+}
+
 /* The day reply (or the lack of one) goes into the symbol's record. The lock is held. */
 static net_result_t apply_day(stocks_fetch_t *f, int i, uint32_t now, net_result_t got)
 {
@@ -246,6 +269,7 @@ static net_result_t apply_day(stocks_fetch_t *f, int i, uint32_t now, net_result
                                              : YAHOO_API_ERROR;
     if (st == YAHOO_BAD_JSON) {
         LOG_W("%s: reply cut off (%zu bytes)", s->symbol, f->len);
+        hold_back(f, i, false, now);
         return (net_result_t){.status = NET_BAD_REPLY, .http_code = got.http_code};   /* the data on screen stays */
     }
     f->slot[i].day_done = true;
@@ -281,6 +305,7 @@ static net_result_t apply_year(stocks_fetch_t *f, int i, uint32_t now, net_resul
     stock_t *s = &f->rec.s[i];
     f->slot[i].year_done = true;
     f->slot[i].year_ms = now;
+    f->slot[i].year_wait_ms = STOCKS_YEAR_REFRESH_MS;
     if (got.status == NET_OK && yahoo_parse_year(f->reply, f->len, s) == YAHOO_OK) {
         publish(f);
     } else {
@@ -314,6 +339,14 @@ net_result_t stocks_fetch_run(void *user)
     if (n != 0) {
         got = get(f, url, symbol);
         if (!net_succeeded(got)) {
+            if (may_be_the_symbol(got.status)) {
+                lock_take(f->lock);
+                int at = find_symbol(f, symbol);
+                if (at >= 0) {
+                    hold_back(f, at, year, now);
+                }
+                lock_give(f->lock);
+            }
             return got;
         }
     } else {
@@ -329,6 +362,7 @@ net_result_t stocks_fetch_run(void *user)
         if (year) {
             f->slot[i].year_done = true;
             f->slot[i].year_ms = now;
+            f->slot[i].year_wait_ms = STOCKS_YEAR_REFRESH_MS;
         } else {
             f->slot[i].day_done = true;
             f->slot[i].day_ms = now;

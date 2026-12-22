@@ -29,8 +29,15 @@ store_id_t  page_record(page_id_t id);     /* the store record the page shows */
  * the UI. */
 void pages_init(settings_t *settings);
 
-/* True while any page shows stale or missing data (the top bar puts a coral dot on the gear). */
-[[nodiscard]] bool pages_attention(void);
+/* The data whose fetch jobs are paused while no page on screen needs it. */
+typedef enum : uint8_t { PAGES_FEED_WEATHER, PAGES_FEED_STOCKS, PAGES_FEED_FLIGHTS, PAGES_FEED_COUNT } pages_feed_t;
+
+/* Call whenever the jobs of a feed are paused or resumed; a feed starts as paused. */
+void pages_set_fetching(pages_feed_t feed, bool fetching, uint32_t now_ms);
+
+/* True while any page has something to warn about (the top bar puts a coral dot on the gear): stale or missing
+ * data that is being fetched, or the printer's. */
+[[nodiscard]] bool pages_attention(uint32_t now_ms);
 
 /* Fills `tile` with the page. `store` must outlive the UI. */
 void page_build(page_id_t id, lv_obj_t *tile);

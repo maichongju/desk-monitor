@@ -1176,6 +1176,12 @@ void printer_page_refresh(const store_t *store, uint32_t now_ms)
     }
     store_info_t info = {};
     bool have = store_read(store, STORE_PRINTER, &pp.last, sizeof pp.last, now_ms, &info);
+    printer_link_rec_t lr;
+    bool have_link = store_read(store, STORE_PRINTER_LINK, &lr, sizeof lr, now_ms, nullptr);
+    printer_link_state_t ls = have_link ? lr.state : PRINTER_LINK_OFF;
+    if (have_link && ls == PRINTER_LINK_OFF) {
+        have = false;   /* the printer was removed: what it last reported is not shown, or warned about as old */
+    }
     state_t st = !have ? LOADING : info.freshness == REC_FRESH && info.src == SRC_LIVE ? LIVE : STALE;
     if (!have) {
         printer_rec_init(&pp.last);
@@ -1191,8 +1197,6 @@ void printer_page_refresh(const store_t *store, uint32_t now_ms)
     c.h12 = pp.settings->v.time_fmt == TIME_FMT_12H;
     c.have_clock = store_read(store, STORE_TIME, &c.clock, sizeof c.clock, now_ms, nullptr);
 
-    printer_link_rec_t lr;
-    printer_link_state_t ls = store_read(store, STORE_PRINTER_LINK, &lr, sizeof lr, now_ms, nullptr) ? lr.state : PRINTER_LINK_OFF;
     uint16_t version = have ? info.version : 0;
     uint32_t clock_key = 0;   /* the age text changes every second under a minute and every minute after */
     if (st == STALE) {

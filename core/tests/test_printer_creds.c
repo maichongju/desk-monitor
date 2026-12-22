@@ -207,8 +207,67 @@ static void test_damaged_store_reads_as_empty(void)
     assert(!back.set);
 }
 
+/* A lock that counts, around storage that checks it is held: a load can then never see half of a save. */
+static int lock_depth, lock_takes;
+
+static void spy_lock(void *ctx)
+{
+    (void)ctx;
+    assert(lock_depth++ == 0);   /* the locks are not recursive */
+    lock_takes++;
+}
+
+static void spy_unlock(void *ctx)
+{
+    (void)ctx;
+    assert(--lock_depth == 0);
+}
+
+static hal_kv_t plain;
+static bool spy_get_i32(void *ctx, const char *key, int32_t *out) { assert(lock_depth == 1); return plain.get_i32(ctx, key, out); }
+static bool spy_set_i32(void *ctx, const char *key, int32_t v)    { assert(lock_depth == 1); return plain.set_i32(ctx, key, v); }
+static bool spy_get_str(void *ctx, const char *key, char *out, size_t cap) { assert(lock_depth == 1); return plain.get_str(ctx, key, out, cap); }
+static bool spy_set_str(void *ctx, const char *key, const char *v) { assert(lock_depth == 1); return plain.set_str(ctx, key, v); }
+
+static void test_lock_and_revision(void)
+{
+    static const hal_lock_t lock = {.lock = spy_lock, .unlock = spy_unlock};
+    hal_sim_kv_open(&kv, nullptr);
+    plain = kv.kv;
+    hal_kv_t spy = plain;
+    spy.get_i32 = spy_get_i32;
+    spy.set_i32 = spy_set_i32;
+    spy.get_str = spy_get_str;
+    spy.set_str = spy_set_str;
+    printer_creds_set_lock(&lock);
+
+    printer_creds_t c, back;
+    assert(make(&c, TOK_UID_STR, SERIAL, 0) == PRINTER_CREDS_OK);
+    unsigned rev = printer_creds_revision();
+    assert(printer_creds_save(&spy, &c));
+    assert(printer_creds_revision() != rev);
+    printer_creds_load(&spy, &back);
+    assert(back.set && back.revision == printer_creds_revision());
+
+    /* what was found out about a sign-in is written back without counting as a change ... */
+    rev = printer_creds_revision();
+    snprintf(back.name, sizeof back.name, "P2S");
+    assert(printer_creds_update(&spy, &back));
+    assert(printer_creds_revision() == rev);
+
+    /* ... but not once the owner removed it */
+    printer_creds_forget(&spy);
+    assert(printer_creds_revision() != rev);
+    assert(!printer_creds_update(&spy, &back));
+    printer_creds_load(&spy, &back);
+    assert(!back.set);
+    assert(lock_takes == 6 && lock_depth == 0);
+    printer_creds_set_lock(nullptr);
+}
+
 int main(void)
 {
+    test_lock_and_revision();
     test_make_good();
     test_make_cleans_what_a_copy_brings();
     test_make_refuses();

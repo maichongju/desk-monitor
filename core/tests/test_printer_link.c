@@ -25,6 +25,9 @@ static struct {
     bool http_fails;           /* no answer at all */
     char http_url[160];
     bool http_has_bearer;
+    void (*during_http)(void);   /* what the owner does while a request is out ... */
+    int  during_call;            /* ... during this call (1 is the first) */
+    void (*during_open)(void);
     /* TLS */
     int      opens, closes;
     bool     open_fails;
@@ -40,6 +43,9 @@ static hal_http_result_t fake_get(void *ctx, const hal_http_req_t *req, hal_http
 {
     (void)ctx;
     net.http_calls++;
+    if (net.during_http != nullptr && net.http_calls == net.during_call) {
+        net.during_http();
+    }
     snprintf(net.http_url, sizeof net.http_url, "%s", req->url);
     net.http_has_bearer = false;
     for (const char *const *h = req->headers; h != nullptr && *h != nullptr; h++) {
@@ -76,6 +82,9 @@ static bool fake_open(void *ctx, const char *host, uint16_t port, uint32_t timeo
     net.sent_len = 0;
     net.in_len = net.in_pos = 0;
     net.peer_closed = false;
+    if (net.during_open != nullptr) {
+        net.during_open();
+    }
     return !net.open_fails;
 }
 
@@ -463,8 +472,7 @@ static void test_forget_and_region(void)
     bring_online();
     printer_creds_forget(&kv.kv);
     net.peer_closed = true;
-    assert(!net_succeeded(printer_link_run(&link_)));          /* the connection drops */
-    assert(net_succeeded(printer_link_run(&link_)));           /* and with nothing saved there is nothing to connect to */
+    assert(net_succeeded(printer_link_run(&link_)));           /* the removal wins over the drop: nothing to back off */
     assert(printer_link_state(&link_) == PRINTER_LINK_OFF);
 
     reset(nullptr);
@@ -475,6 +483,83 @@ static void test_forget_and_region(void)
     assert(strcmp(net.host, "cn.mqtt.bambulab.com") == 0 && strstr(net.http_url, "api.bambulab.cn") != nullptr);
 }
 
+
+static void remove_printer(void)
+{
+    printer_creds_forget(&kv.kv);
+}
+
+static void save_other_token(void)
+{
+    printer_creds_t c;
+    assert(printer_creds_make(&c, TOKEN2, "", PRINTER_REGION_GLOBAL) == PRINTER_CREDS_OK);
+    assert(printer_creds_save(&kv.kv, &c));
+}
+
+static void test_removed_while_connected(void)
+{
+    printer_link_rec_t r;
+    for (int online = 0; online < 2; online++) {
+        reset(TOKEN);
+        if (online) {
+            bring_online();
+        } else {
+            assert(net_succeeded(printer_link_run(&link_)));
+            assert(printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
+        }
+        int closes = net.closes;
+        remove_printer();
+        assert(net_succeeded(printer_link_run(&link_)));
+        assert(printer_link_state(&link_) == PRINTER_LINK_OFF && net.closes == closes + 1);
+        assert(read_link(&r) && r.state == PRINTER_LINK_OFF && r.count == 0);
+    }
+
+    /* another token saved while connected: the link signs in again with it */
+    reset(TOKEN);
+    bring_online();
+    int closes = net.closes, opens = net.opens;
+    save_other_token();
+    assert(net_succeeded(printer_link_run(&link_)));
+    assert(net.closes == closes + 1 && net.opens == opens + 1 && contains(TOKEN2));
+    assert(printer_link_state(&link_) == PRINTER_LINK_CONNECTING);
+}
+
+/* The owner acts while the link waits for Bambu: the copy it holds is out of date and must not come back. */
+static void test_stale_token_is_not_saved_back(void)
+{
+    printer_creds_t c;
+    for (int call = 1; call <= 2; call++) {   /* during the account request, then during the device list */
+        reset_with(TOKEN, "");
+        net.devices = 1;
+        net.during_http = remove_printer;
+        net.during_call = call;
+        assert(net_succeeded(printer_link_run(&link_)));
+        printer_creds_load(&kv.kv, &c);
+        assert(!c.set && net.opens == 0);
+        assert(net_succeeded(printer_link_run(&link_)));
+        assert(printer_link_state(&link_) == PRINTER_LINK_OFF);
+
+        reset_with(TOKEN, "");
+        net.devices = 1;
+        net.during_http = save_other_token;
+        net.during_call = call;
+        assert(net_succeeded(printer_link_run(&link_)));
+        printer_creds_load(&kv.kv, &c);
+        assert(c.set && strcmp(c.token, TOKEN2) == 0 && c.user[0] == '\0' && c.serial[0] == '\0');
+        assert(net.opens == 0);
+        net.during_http = nullptr;
+        assert(net_succeeded(printer_link_run(&link_)));
+        assert(contains(TOKEN2) && !contains(TOKEN));
+    }
+
+    /* during the connection set-up: no sign-in is sent */
+    reset(TOKEN);
+    net.during_open = remove_printer;
+    assert(net_succeeded(printer_link_run(&link_)));
+    assert(net.sent_len == 0 && net.closes >= 1);
+    assert(net_succeeded(printer_link_run(&link_)));
+    assert(printer_link_state(&link_) == PRINTER_LINK_OFF);
+}
 
 static void test_bind_parse(void)
 {
@@ -639,6 +724,8 @@ int main(void)
     test_drops();
     test_refused();
     test_forget_and_region();
+    test_removed_while_connected();
+    test_stale_token_is_not_saved_back();
     test_bind_parse();
     test_finds_the_printer();
     test_several_printers();

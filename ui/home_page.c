@@ -12,6 +12,7 @@
 #include "theme.h"
 #include "layout.h"
 #include "printer/printer.h"
+#include "printer/printer_link.h"
 #include "weather/weather.h"
 
 /* Geometry inside the tile (LAYOUT_SCREEN_W x 452). The root is the LAYOUT_SCREEN_W x 412 area under the top bar; the mockup puts a
@@ -881,7 +882,9 @@ static void refresh_slot(const store_t *store, uint32_t now_ms, bool fahrenheit)
 
     store_info_t pinfo = {};
     bool have_p = store_read(store, STORE_PRINTER, &hp.print, sizeof hp.print, now_ms, &pinfo);
-    bool linked = have_p && pinfo.src != SRC_NONE && pinfo.freshness != REC_OFFLINE;
+    printer_link_rec_t lr;
+    bool removed = store_read(store, STORE_PRINTER_LINK, &lr, sizeof lr, now_ms, nullptr) && lr.state == PRINTER_LINK_OFF;
+    bool linked = have_p && !removed && pinfo.src != SRC_NONE && pinfo.freshness != REC_OFFLINE;
     if (!have_p) {
         printer_rec_init(&hp.print);
     }

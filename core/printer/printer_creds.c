@@ -1,11 +1,13 @@
 #include "printer/printer_creds.h"
 
 #include <ctype.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "base/json.h"
+#include "base/lockutil.h"
 
 /* Storage keys (at most 15 characters). The token is split over pr.t0, pr.t1, ... of CHUNK characters each. */
 #define KEY_CHUNKS "pr.n"
@@ -212,9 +214,22 @@ bool printer_creds_expired(const printer_creds_t *c, uint32_t wall_s)
 
 /* ---- storage ---- */
 
-void printer_creds_load(hal_kv_t *kv, printer_creds_t *out)
+static const hal_lock_t *creds_lock;
+static atomic_uint creds_revision;
+
+void printer_creds_set_lock(const hal_lock_t *lock)
 {
-    *out = (printer_creds_t){};
+    creds_lock = lock;
+}
+
+unsigned printer_creds_revision(void)
+{
+    return atomic_load(&creds_revision);
+}
+
+/* The lock is held. */
+static void load(hal_kv_t *kv, printer_creds_t *out)
+{
     int32_t chunks = 0, region = 0, expiry = 0;
     if (!kv->get_i32(kv->ctx, KEY_CHUNKS, &chunks) || chunks <= 0 || (size_t)chunks > MAX_CHUNKS) {
         return;
@@ -236,7 +251,7 @@ void printer_creds_load(hal_kv_t *kv, printer_creds_t *out)
         (out->serial[0] != '\0' && strlen(out->serial) != PRINTER_SERIAL_LEN) ||
         !kv->get_i32(kv->ctx, KEY_REGION, &region) || (region != PRINTER_REGION_GLOBAL && region != PRINTER_REGION_CN) ||
         len < PRINTER_TOKEN_MIN) {
-        *out = (printer_creds_t){};   /* damaged: as if nothing were saved */
+        *out = (printer_creds_t){.revision = out->revision};   /* damaged: as if nothing were saved */
         return;
     }
     if (kv->get_i32(kv->ctx, KEY_EXPIRY, &expiry)) {
@@ -251,7 +266,16 @@ void printer_creds_load(hal_kv_t *kv, printer_creds_t *out)
     out->set = true;
 }
 
-bool printer_creds_save(hal_kv_t *kv, const printer_creds_t *c)
+void printer_creds_load(hal_kv_t *kv, printer_creds_t *out)
+{
+    lock_take(creds_lock);
+    *out = (printer_creds_t){.revision = printer_creds_revision()};
+    load(kv, out);
+    lock_give(creds_lock);
+}
+
+/* The lock is held. */
+static bool write_creds(hal_kv_t *kv, const printer_creds_t *c)
 {
     if (!c->set) {
         return false;
@@ -280,8 +304,29 @@ bool printer_creds_save(hal_kv_t *kv, const printer_creds_t *c)
     return kv->commit(kv->ctx) && ok;
 }
 
+bool printer_creds_save(hal_kv_t *kv, const printer_creds_t *c)
+{
+    if (!c->set) {
+        return false;
+    }
+    lock_take(creds_lock);
+    bool ok = write_creds(kv, c);
+    atomic_fetch_add(&creds_revision, 1);   /* also after a failed write: the storage may hold part of it */
+    lock_give(creds_lock);
+    return ok;
+}
+
+bool printer_creds_update(hal_kv_t *kv, const printer_creds_t *c)
+{
+    lock_take(creds_lock);
+    bool ok = c->revision == printer_creds_revision() && write_creds(kv, c);
+    lock_give(creds_lock);
+    return ok;
+}
+
 void printer_creds_forget(hal_kv_t *kv)
 {
+    lock_take(creds_lock);
     for (size_t i = 0; i < MAX_CHUNKS; i++) {
         char key[HAL_KV_KEY_MAX + 1];
         chunk_key(i, key);
@@ -294,4 +339,6 @@ void printer_creds_forget(hal_kv_t *kv)
     (void)kv->set_str(kv->ctx, KEY_NAME, "");
     (void)kv->set_i32(kv->ctx, KEY_CHUNKS, 0);
     (void)kv->commit(kv->ctx);
+    atomic_fetch_add(&creds_revision, 1);
+    lock_give(creds_lock);
 }

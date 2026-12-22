@@ -616,7 +616,7 @@ void shell_tick(uint32_t now_ms)
     for (int i = 0; i < SHELL_PAGE_COUNT; i++) {
         page_refresh((page_id_t)i, ui.store, now_ms);
     }
-    lv_obj_set_hidden(ui.gear_dot, !pages_attention());
+    lv_obj_set_hidden(ui.gear_dot, !pages_attention(now_ms));
 #ifdef DASH_DEV_BUILD
     refresh_dev(now_ms);
 #endif

@@ -621,8 +621,35 @@ static void test_cancel(void)
     assert(s.jobs[c.id].runs == 2 && !c.saw_cancel);
 }
 
+/* A job left paused for weeks is far past due, further than a signed 32-bit distance holds. */
+static void test_paused_for_weeks(void)
+{
+    constexpr uint32_t DAY = 86'400'000;
+    for (int days = 1; days <= 60; days++) {
+        sched_t s;
+        sched_init(&s, nullptr);
+        job_t due = {.ok = true}, later = {.ok = true};
+        uint32_t now = 0xFFF00000u;
+        int a = sched_add(&s, &(sched_spec_t){.name = "due", .run = job_run, .user = &due, .period_ms = 1'000}, now);
+        int b = sched_add(&s, &(sched_spec_t){.name = "later", .run = job_run, .user = &later, .period_ms = 1'000,
+                                              .first_delay_ms = 20 * DAY}, now);
+        assert(sched_pause(&s, a, true) && sched_pause(&s, b, true));
+        for (int d = 0; d < days; d++) {   /* the workers keep stepping */
+            now += DAY;
+            sched_step(&s, now);
+        }
+        assert(due.runs == 0 && later.runs == 0);
+        assert(sched_pause(&s, a, false) && sched_pause(&s, b, false));
+        sched_step(&s, now);
+        sched_step(&s, now);
+        assert(due.runs == 1);
+        assert(later.runs == (days >= 20 ? 1 : 0));
+    }
+}
+
 int main(void)
 {
+    test_paused_for_weeks();
     test_backoff();
     test_periodic();
     test_first_delay_and_order();

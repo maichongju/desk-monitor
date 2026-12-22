@@ -28,6 +28,7 @@
 #include "settings.h"
 #include "settings_page.h"
 #include "shell.h"
+#include "pages.h"
 #include "sim_panel.h"
 #include "base/store.h"
 #include "place/ipgeo.h"
@@ -765,6 +766,7 @@ int main(int argc, char **argv)
     static settings_t settings;
     hal_sim_kv_open(&kv, settings_path);
     kv.lock = hal_sim_lock_new();   /* the printer link reads its sign-in from a worker */
+    printer_creds_set_lock(hal_sim_lock_new());   /* and the owner changes it from here */
     settings_init(&settings, &kv.kv);
     static pairing_t pairing;   /* which PC agent may do more than send numbers (settings_path keeps it across runs) */
     pairing_init(&pairing, &(pairing_cfg_t){.kv = &kv.kv, .clock = hal_sim_clock(), .random = hal_sim_random()});
@@ -1154,20 +1156,24 @@ int main(int argc, char **argv)
         bool want_stocks = shown == PAGE_HOME || shown == PAGE_STOCKS;
         bool want_flights = shown == PAGE_FLIGHTS;
         bool first_page = fetch_page < 0;
+        uint32_t fetch_now = sim_now();   /* the clock shell_tick() gets: the warning dot follows what is fetched */
         if (shown != fetch_page) {
             fetch_page = shown;
             page_since = now;
             page_settled = false;
             if (!want_weather) {
                 sched_pause(&net, weather_job, true);
+                pages_set_fetching(PAGES_FEED_WEATHER, false, fetch_now);
             }
             if (!want_stocks) {
                 sched_pause(&net, stocks_job, true);
+                pages_set_fetching(PAGES_FEED_STOCKS, false, fetch_now);
             }
             if (!want_flights) {
                 sched_pause(&net, flights_job, true);
                 sched_pause(&net, flights_details_job, true);
                 sched_pause(&net, flights_map_job, true);
+                pages_set_fetching(PAGES_FEED_FLIGHTS, false, fetch_now);
             }
         }
         if (!page_settled && (first_page || now - page_since >= PAGE_SETTLE_MS)) {
@@ -1177,6 +1183,9 @@ int main(int argc, char **argv)
             sched_pause(&net, flights_job, !want_flights);
             sched_pause(&net, flights_details_job, !want_flights);
             sched_pause(&net, flights_map_job, !want_flights);
+            pages_set_fetching(PAGES_FEED_WEATHER, want_weather, fetch_now);
+            pages_set_fetching(PAGES_FEED_STOCKS, want_stocks, fetch_now);
+            pages_set_fetching(PAGES_FEED_FLIGHTS, want_flights, fetch_now);
             /* The page's own data goes before the cards of Home. */
             (void)sched_set_priority(&net, weather_job, shown == PAGE_WEATHER ? SCHED_PRIO_HIGH : SCHED_PRIO_NORMAL);
             (void)sched_set_priority(&net, stocks_job, shown == PAGE_STOCKS ? SCHED_PRIO_HIGH : SCHED_PRIO_NORMAL);

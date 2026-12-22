@@ -39,6 +39,7 @@ void printer_link_init(printer_link_t *l, const printer_link_cfg_t *cfg)
     l->cfg = *cfg;
     l->state = PRINTER_LINK_OFF;
     l->retry_ms = PRINTER_LINK_RETRY_MIN_MS;
+    l->creds_revision = printer_creds_revision();
     atomic_init(&l->cmd_choose, -1);
     atomic_init(&l->cmd_retry, false);
     printer_rec_init(&l->rec);
@@ -147,6 +148,22 @@ static void go_down(printer_link_t *l, uint32_t now)
     set_state(l, PRINTER_LINK_DOWN, now);
 }
 
+/* The owner removed or replaced the sign-in: what was built on the old one goes. The run then starts over. A refusal
+ * stays, so that saving the same token again does not try it again. */
+static void forget_session(printer_link_t *l, uint32_t now)
+{
+    l->creds_revision = printer_creds_revision();
+    l->pub.count = 0;
+    l->retry_ms = PRINTER_LINK_RETRY_MIN_MS;
+    printer_rec_init(&l->rec);   /* the next printer's reports are not merged into this one's */
+    if (l->state == PRINTER_LINK_CONNECTING || l->state == PRINTER_LINK_ONLINE) {
+        LOG_I("printer link: the sign-in changed, disconnecting");
+        go_down(l, now);
+    } else if (l->state != PRINTER_LINK_OFF && l->state != PRINTER_LINK_REFUSED) {
+        set_state(l, PRINTER_LINK_DOWN, now);
+    }
+}
+
 static void refuse(printer_link_t *l, const char *why, uint32_t now)
 {
     l->cfg.tls->close(l->cfg.tls->ctx);
@@ -199,7 +216,13 @@ static bool profile_sink(void *user, const void *data, size_t len)
     return true;
 }
 
-typedef enum : uint8_t { ASK_OK, ASK_REFUSED, ASK_FAILED } ask_t;
+typedef enum : uint8_t { ASK_OK, ASK_REFUSED, ASK_FAILED, ASK_OUTDATED } ask_t;
+
+/* True when the owner saved or removed since `c` was loaded: it must not be kept or used any more. */
+static bool outdated(const printer_creds_t *c)
+{
+    return c->revision != printer_creds_revision();
+}
 
 /* GET `path` of the account service with the token; the reply is left in l->profile. */
 static ask_t ask(printer_link_t *l, const printer_creds_t *c, const char *path, uint32_t now)
@@ -214,6 +237,9 @@ static ask_t ask(printer_link_t *l, const printer_creds_t *c, const char *path, 
                                            &(hal_http_req_t){.url = url, .headers = headers, .timeout_ms = 10'000},
                                            profile_sink, l);
     memset(auth, 0, sizeof auth);
+    if (outdated(c)) {
+        return ASK_OUTDATED;   /* whatever the answer, it is about a sign-in that is gone */
+    }
     if (r.err == HAL_HTTP_ERR_STATUS && (r.status == 401 || r.status == 403)) {
         refuse(l, "the account service did not accept the token", now);
         return ASK_REFUSED;
@@ -236,7 +262,7 @@ static ask_t fetch_user(printer_link_t *l, printer_creds_t *c, uint32_t now)
         LOG_W("printer link: the account service named no account");
         return ASK_FAILED;
     }
-    (void)printer_creds_save(l->cfg.kv, c);   /* kept, so the next start does not ask again */
+    (void)printer_creds_update(l->cfg.kv, c);   /* kept, so the next start does not ask again */
     return ASK_OK;
 }
 
@@ -244,7 +270,7 @@ static void pick(printer_link_t *l, printer_creds_t *c, const printer_device_t *
 {
     memcpy(c->serial, d->serial, sizeof c->serial);
     ascii_copy(c->name, sizeof c->name, d->name);
-    (void)printer_creds_save(l->cfg.kv, c);
+    (void)printer_creds_update(l->cfg.kv, c);
     LOG_I("printer link: printer chosen");
 }
 
@@ -336,9 +362,9 @@ static bool start(printer_link_t *l, uint32_t now)
             }
         }
     }
-    if (a == ASK_REFUSED) {
+    if (a == ASK_REFUSED || a == ASK_OUTDATED) {
         memset(&c, 0, sizeof c);
-        return true;   /* final until a different token is saved */
+        return true;   /* refused is final until a different token is saved; an outdated run is redone by the next */
     }
     if (a == ASK_FAILED) {
         memset(&c, 0, sizeof c);
@@ -351,6 +377,11 @@ static bool start(printer_link_t *l, uint32_t now)
         LOG_W("printer link: cannot reach the broker");
         memset(&c, 0, sizeof c);
         return wait_then_retry(l, PRINTER_LINK_UNREACHABLE, now);
+    }
+    if (outdated(&c)) {   /* removed or replaced while we were connecting: do not sign in with it */
+        l->cfg.tls->close(l->cfg.tls->ctx);
+        memset(&c, 0, sizeof c);
+        return true;
     }
     char    client[24];
     uint8_t pkt[PRINTER_TOKEN_MAX + 160];
@@ -491,6 +522,9 @@ static bool run_once(printer_link_t *l)
 {
     uint32_t now = l->cfg.clock->now_ms(l->cfg.clock->ctx);
 
+    if (l->creds_revision != printer_creds_revision()) {
+        forget_session(l, now);
+    }
     if (l->state != PRINTER_LINK_CONNECTING && l->state != PRINTER_LINK_ONLINE) {
         return start(l, now);
     }

@@ -8,7 +8,9 @@
 extern "C" {
 #endif
 
-#define HAL_SIM_KV_MAX 64
+/* Holds everything the app stores together (settings, place, watchlist, pairing, Wi-Fi and the printer's sign-in in
+ * chunks), with room to spare. */
+#define HAL_SIM_KV_MAX 128
 
 typedef struct {
     char    key[HAL_KV_KEY_MAX + 1];

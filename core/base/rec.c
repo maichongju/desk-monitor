@@ -29,3 +29,19 @@ rec_freshness_t rec_freshness(const rec_hdr_t *h, uint32_t now_ms)
     }
     return REC_OFFLINE;
 }
+
+void rec_watch_set(rec_watch_t *w, bool fetching, uint32_t now_ms)
+{
+    if (fetching == w->fetching) {
+        return;
+    }
+    *w = (rec_watch_t){.fetching = fetching, .since_ms = now_ms};
+}
+
+bool rec_watch_counts(rec_watch_t *w, uint32_t now_ms)
+{
+    if (w->fetching && !w->settled) {
+        w->settled = now_ms - w->since_ms >= REC_WATCH_GRACE_MS;   /* latched, so the clock's wrap cannot undo it */
+    }
+    return w->fetching && w->settled;
+}

@@ -3,7 +3,10 @@
  *
  * The token is a string of 150 to a few hundred characters (an opaque one, or a JWT); a stored text value holds 63, so it is
  * kept in chunks. `user` is empty until the printer link has asked Bambu for the account number. It is a secret:
- * nothing here logs it, and printer_setup_api never returns it. Pure C; storage is hal_kv. */
+ * nothing here logs it, and printer_setup_api never returns it. Pure C; storage is hal_kv.
+ *
+ * The owner changes it from the UI while workers read it, so each load, save and removal is one step under the lock of
+ * printer_creds_set_lock() (taken before the storage's own), and a revision number says when the owner changed it. */
 #ifndef PRINTER_CREDS_H
 #define PRINTER_CREDS_H
 
@@ -35,6 +38,7 @@ typedef struct {
     char             name[PRINTER_NAME_MAX];       /* from the Bambu account; empty until chosen */
     uint32_t         added;                        /* seconds since 1970 when it was set up, 0 = unknown */
     uint32_t         expires;                      /* seconds since 1970 from the token's `exp`, 0 = unknown */
+    unsigned         revision;                     /* printer_creds_revision() when this was loaded */
 } printer_creds_t;
 
 typedef enum : uint8_t {
@@ -59,11 +63,21 @@ void printer_serial_mask(const char *serial, char out[PRINTER_SERIAL_MASK_MAX]);
  * known (then nothing is called expired). */
 [[nodiscard]] bool printer_creds_expired(const printer_creds_t *c, uint32_t wall_s);
 
+/* The lock for the three calls below; set once, before a second task uses them. nullptr = one task. */
+void printer_creds_set_lock(const hal_lock_t *lock);
+
+/* Changes with every printer_creds_save() and printer_creds_forget(). Cheap: nothing is read from storage. */
+[[nodiscard]] unsigned printer_creds_revision(void);
+
 /* Reads what was saved. `out->set` is false when nothing was saved or what is there is damaged. */
 void printer_creds_load(hal_kv_t *kv, printer_creds_t *out);
 
-/* Writes `c` and makes it durable. False when the storage refuses. */
+/* Writes `c` as the owner's new sign-in and makes it durable. False when the storage refuses. */
 [[nodiscard]] bool printer_creds_save(hal_kv_t *kv, const printer_creds_t *c);
+
+/* Writes back a loaded `c` with what was found out about it (account number, printer), without a new revision. False,
+ * and nothing is written, when the owner saved or removed since it was loaded; also when the storage refuses. */
+[[nodiscard]] bool printer_creds_update(hal_kv_t *kv, const printer_creds_t *c);
 
 /* Removes the saved printer: the token is gone and cannot be read back. */
 void printer_creds_forget(hal_kv_t *kv);
