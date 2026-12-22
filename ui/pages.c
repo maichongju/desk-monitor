@@ -59,6 +59,33 @@ store_id_t page_record(page_id_t id)
     return PAGES[id < PAGE_COUNT ? id : 0].record;
 }
 
+void pages_arrange(lv_obj_t *const tiles[PAGE_COUNT], lv_dir_t swipes[PAGE_COUNT])
+{
+    static const page_id_t IDS[SETTINGS_PAGE_COUNT] = {
+        [SETTINGS_PAGE_SYSTEM] = PAGE_SYSTEM,   [SETTINGS_PAGE_WEATHER] = PAGE_WEATHER, [SETTINGS_PAGE_STOCKS] = PAGE_STOCKS,
+        [SETTINGS_PAGE_PRINTER] = PAGE_PRINTER, [SETTINGS_PAGE_FLIGHTS] = PAGE_FLIGHTS,
+    };
+    settings_page_t order[SETTINGS_PAGE_COUNT];
+    page_id_t shown[PAGE_COUNT] = {PAGE_HOME}, hidden[PAGE_COUNT];
+    int n = 1, out = 0;
+    settings_page_list(page_settings, order);
+    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+        if (settings_page_hidden(page_settings, order[i])) {
+            hidden[out++] = IDS[order[i]];
+        } else {
+            shown[n++] = IDS[order[i]];
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        lv_obj_set_pos(tiles[shown[i]], lv_pct(i * 100), 0);
+        swipes[shown[i]] = (lv_dir_t)((i > 0 ? LV_DIR_LEFT : 0) | (i < n - 1 ? LV_DIR_RIGHT : 0));
+    }
+    for (int i = 0; i < out; i++) {
+        lv_obj_set_pos(tiles[hidden[i]], lv_pct((n + 1 + i) * 100), 0);
+        swipes[hidden[i]] = LV_DIR_NONE;
+    }
+}
+
 void page_build(page_id_t id, lv_obj_t *tile)
 {
     if (id >= PAGE_COUNT) {

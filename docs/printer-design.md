@@ -101,7 +101,7 @@ If sign-in is blocked or the account cannot use it, the same setup page has **Pa
 
 - The setup page is its own page, `web/printer-setup.html`, served at `/printer-setup`. The watchlist page and its API are unchanged. The simulator's server serves it from `websrv_add_page`; the board's server will need the same route.
 - The API is `GET /api/printer/status` and `POST /api/printer/setup` (`core/printer/printer_setup_api.c`). The status never carries the token, the user id or the code. A wrong code costs a try; a bad token or serial does not. After the third wrong code the window closes.
-- The window lasts 10 minutes (`PRINTER_SETUP_WINDOW_MS`). The QR code and the address are shown on Settings, Printer (`ui/printer_setup_page.c`); the address text is made by the host, because only it knows the device's address.
+- The window lasts 10 minutes (`PRINTER_SETUP_WINDOW_MS`). The QR code and the address are shown on the setup screen of the Printer page and of Settings (`ui/printer_setup_screen.c`); the address text is made by the host, because only it knows the device's address.
 - The token is stored in chunks of 63 characters under `pr.t0`, `pr.t1`, ... (a stored text value is limited to 63). Removing the printer overwrites every chunk. A token is 60 to 1200 characters of letters, digits, `-`, `_` (and dots for a JWT, which must then have three parts), or the device refuses it as `bad_token`. The account number is not needed at setup: `user` stays empty and the printer link fetches it the first time it connects (section 2.3).
 - The QR widget needs `LV_USE_QRCODE` in the LVGL configuration (the simulator's `lv_conf.h` has it; the board's configuration will need it too).
 

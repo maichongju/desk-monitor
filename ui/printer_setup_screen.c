@@ -1,22 +1,19 @@
-/* Setting up the printer from the Printer page: the open window with its QR code and its number, what is said when it closed
- * by itself, and the choice between several printers. The Settings page has its own (printer_setup_page.c). */
+/* Setting up the printer, from the Printer page or from Settings: the open window with its QR code and its number, what is said when it closed
+ * by itself, and the choice between several printers. One screen at a time: opened by the other page, it ends for the first. */
 #include "printer_blocks.h"
 
 #include <stdio.h>
 #include <string.h>
 
+#include "code_steps.h"
 #include "controls.h"
 #include "layout.h"
 #include "text.h"
 
 /* The block with the steps, from its top left corner. */
 constexpr int LEFT = 31;
-constexpr int STEP_SIZE = 40;
 constexpr int STEP_Y[] = {27, 83};
-constexpr int WORDS_X = 87;
-constexpr int WORDS_DOWN = 28;       /* from the top of a step to its baseline */
 constexpr int NUMBER_Y = 244;
-constexpr int NUMBER_GAP = 26;       /* between its halves */
 constexpr int VALID_Y = 331;
 constexpr int BUTTON_BOTTOM = 27;
 
@@ -72,36 +69,6 @@ static void again_clicked(lv_event_t *e)
     show();
 }
 
-static void build_step(int i, const char *digit, const char *words)
-{
-    const layout_rect_t at = GRID_PRINTER_SETUP;
-    int x = at.x + LEFT, y = at.y + STEP_Y[i];
-    lv_obj_t *circle = lv_obj_create(su.c->page);
-    lv_obj_remove_style_all(circle);
-    lv_obj_set_clickable(circle, false);
-    lv_obj_set_pos(circle, x, y);
-    lv_obj_set_size(circle, STEP_SIZE, STEP_SIZE);
-    lv_obj_set_style_radius(circle, STEP_SIZE / 2, 0);
-    lv_obj_set_style_bg_color(circle, STYLE_BUTTON, 0);
-    lv_obj_set_style_bg_opa(circle, LV_OPA_COVER, 0);
-    (void)printer_words(su.c, x + STEP_SIZE / 2, y + WORDS_DOWN, LV_TEXT_ALIGN_CENTER, STYLE_BODY, STYLE_TEXT, digit);
-    (void)printer_words(su.c, at.x + WORDS_X, y + WORDS_DOWN, LV_TEXT_ALIGN_LEFT, STYLE_BODY, STYLE_TEXT, words);
-}
-
-/* The large digits have no space among them, so the halves stand apart by themselves. */
-static void build_number(void)
-{
-    const layout_rect_t at = GRID_PRINTER_SETUP;
-    constexpr size_t HALF = PRINTER_SETUP_CODE_LEN / 2;
-    char half[HALF + 1] = {};
-    int x = at.x + WORDS_X;
-    for (size_t i = 0; i < 2; i++) {
-        memcpy(half, su.number + i * HALF, HALF);
-        (void)printer_words(su.c, x, at.y + NUMBER_Y, LV_TEXT_ALIGN_LEFT, STYLE_CODE, STYLE_TEXT, half);
-        x += text_width(STYLE_CODE, half) + NUMBER_GAP;
-    }
-}
-
 static void build_window(void)
 {
     const layout_rect_t at = GRID_PRINTER_SETUP;
@@ -109,9 +76,9 @@ static void build_window(void)
     printer_block(su.c, at, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
     const char *shown = strstr(su.url, "://");
     printer_qr(su.c, GRID_PRINTER_SETUP_QR, su.url, shown != nullptr ? shown + 3 : su.url);
-    build_step(0, "1", "Scan the code with your phone, or open the address on a PC");
-    build_step(1, "2", "Type this number there");
-    build_number();
+    code_steps_add(su.c->page, at.x + LEFT, at.y + STEP_Y[0], "1", "Scan the code with your phone, or open the address on a PC");
+    code_steps_add(su.c->page, at.x + LEFT, at.y + STEP_Y[1], "2", "Type this number there");
+    code_steps_code(su.c->page, at.x + LEFT + CODE_STEPS_WORDS_X, at.y + NUMBER_Y, su.number);
     su.valid = printer_words(su.c, at.x + LEFT, at.y + VALID_Y, LV_TEXT_ALIGN_LEFT, STYLE_BODY, STYLE_QUIET, "");
     lv_obj_t *cancel = controls_button(su.c->page, CONTROLS_NORMAL, CONTROLS_NO_ICON, "Cancel");
     lv_obj_set_pos(cancel, at.x + at.w - LEFT, at.y + at.h - BUTTON_BOTTOM - GRID_BUTTON_H);
@@ -146,6 +113,9 @@ static void show(void)
 
 void printer_setup_screen_open(printer_canvas_t *c, void (*done)(bool saved))
 {
+    if (su.c != nullptr && su.c != c) {
+        su.done(false);
+    }
     su.c = c;
     su.done = done;
     (void)printer_setup_open(su.setup);   /* without a window the screen says that it is closed */
@@ -156,6 +126,7 @@ void printer_setup_screen_refresh(void)
 {
     const char *number = printer_setup_code(su.setup);   /* closes a window whose time is up */
     if (su.number[0] != '\0' && number[0] == '\0' && su.setup->ended == PRINTER_SETUP_ENDED_SAVED) {
+        su.c = nullptr;
         su.done(true);
     } else if (strcmp(number, su.number) != 0) {
         show();
@@ -168,6 +139,7 @@ void printer_setup_screen_close(void)
 {
     printer_setup_close(su.setup);
     su.number[0] = '\0';
+    su.c = nullptr;
 }
 
 /* ---- several printers ---- */

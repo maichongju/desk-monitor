@@ -14,6 +14,7 @@ static const hal_wifi_ap_t NETWORKS[] = {
 #define NETWORK_COUNT (sizeof NETWORKS / sizeof NETWORKS[0])
 
 static const char HIDDEN[] = "MyHiddenNet";
+static const char WRONG[] = "wrongpass";
 
 static struct {
     const hal_clock_t *clock;
@@ -22,6 +23,7 @@ static struct {
     uint32_t           scan_at, join_at;
     hal_wifi_ap_t      join_ap;    /* the network being joined */
     bool               join_ok;    /* the join will succeed */
+    bool               empty;      /* a scan finds nothing */
 } sim;
 
 static uint32_t now(void)
@@ -79,7 +81,7 @@ static bool scan_take(void *ctx, hal_wifi_ap_t *out, size_t max, size_t *count)
         return false;
     }
     sim.scan_ready = false;
-    size_t n = NETWORK_COUNT < max ? NETWORK_COUNT : max;
+    size_t n = sim.empty ? 0 : NETWORK_COUNT < max ? NETWORK_COUNT : max;
     memcpy(out, NETWORKS, n * sizeof out[0]);
     *count = n;
     return true;
@@ -99,7 +101,7 @@ static bool connect(void *ctx, const char *ssid, const char *password)
     sim.join_at = now() + HAL_SIM_WIFI_JOIN_MS;
     if (known != nullptr) {
         sim.join_ap = *known;
-        sim.join_ok = known->secured ? plen >= 8 : true;
+        sim.join_ok = known->secured ? plen >= 8 && strcmp(password, WRONG) != 0 : true;
     } else if (strcmp(ssid, HIDDEN) == 0) {
         sim.join_ap = (hal_wifi_ap_t){.rssi = -60, .channel = 40, .secured = true};
         sim.join_ok = plen == 0 || plen >= 8;
@@ -120,6 +122,11 @@ static void status(void *ctx, hal_wifi_status_t *out)
     (void)ctx;
     settle();
     *out = sim.st;
+}
+
+void hal_sim_wifi_empty(void)
+{
+    sim.empty = true;
 }
 
 const hal_wifi_t *hal_sim_wifi(const hal_clock_t *clock, bool connected)

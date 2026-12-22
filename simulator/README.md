@@ -88,9 +88,10 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--data-age min` | The canned weather and stocks, and the stale printer of `--printer-mock 5`, arrived this many minutes ago, for the old-data look; Refresh brings them anew |
 | `--settings` | Start in Settings |
 | `--settings-wifi-join ssid` | Open the Wi-Fi password screen for a listed network (screenshots) |
-| `--settings-wifi-other` | Open the Wi-Fi "Join other" screen for a hidden network (screenshots; the fake radio accepts the name `MyHiddenNet`) |
+| `--settings-wifi-other` | Open the "Another network" screen for a network that hides its name (screenshots; the fake radio accepts the name `MyHiddenNet`) |
 | `--wifi-off` | The fake radio starts without a connection (it starts connected to Home-WiFi otherwise) |
-| `--settings-city text` | Open Settings > Time & place > City search with `text` typed and its live search started (screenshots) |
+| `--wifi-empty` | A scan finds no network. The password `wrongpass` is always refused |
+| `--settings-city text` | Open the City screen of Settings with `text` typed and its live search started (screenshots) |
 | `--tap ms x y` | A short touch at that time and window position, to check a flow without a mouse (for example open the City row, type on the keyboard, pick a chip) |
 | `--longtap ms x y` | Like `--tap`, held for 0.9 s: a long press (for example a stock, to open "Edit stocks") |
 | `--drag ms x y dx` | A drag that starts at that time and place and moves `dx` pixels sideways (negative is left) in about 0.25 s, for checking a swipe inside a page, without a mouse |
@@ -104,7 +105,7 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--quiet` | Leave out debug-level log lines |
 | `--no-panel` | Do not open the controls window |
 | `--weather-mock n` | Start with mock preset `n` (0 = first in the dropdown) |
-| `--weather-place n` | Start with live place `n` (0 = Toronto) and skip the network-address lookup. Without it, Settings > Time & place > Location (Auto by default) finds the place from the network address (ipwho.is) and the weather waits for the result; any controls-window change looks again, like a Wi-Fi join |
+| `--weather-place n` | Start with live place `n` (0 = Toronto) and skip the network-address lookup. Without it, Settings > Time and place > Location (Auto by default) finds the place from the network address (ipwho.is) and the weather waits for the result; any controls-window change looks again, like a Wi-Fi join |
 | `--screenshot file.bmp [--shot-after ms]` | Save a 32-bit BMP of the UI, dimmed as the screen would be, after `ms` (default 1500) and exit; the controls window goes to `file.bmp.panel.bmp` |
 | `--exit-after ms` | Quit after `ms` |
 | `--offline` | Every HTTP request fails at once (loading, then the offline state) |
@@ -119,8 +120,8 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--printer-pic file.png` | Show a PNG as the picture of the plate on the Printer page (nothing is fetched from Bambu Cloud then); without it the page fetches the picture for the job the printer reports, when a printer is set up |
 | `--flight-select callsign` | Choose that plane on the Flights page |
 | `--drawn` | Log every second how many pixels were redrawn, for the page and for the title bar. A developer build redraws its own readout in the title bar |
-| `--settings-cat n` | Open Settings on that category |
-| `--settings-picker n` | Open that time picker in Settings |
+| `--settings-cat n` | Open Settings on that category: 0 Wi-Fi, 1 Display, 2 Time and place, 3 Units, 4 Home, 5 Stocks, 6 Flights, 7 Pages, 8 PC, 9 Printer, 10 About |
+| `--settings-picker key` | Open the two times in Settings: `disp.off_from` or `home.bed_from` |
 | `--manual-time 2026-11-04T14:07` | Start with the manual clock set to that time |
 | `--settings-set-time` | Open the Set time screen (needs `--manual-time` or Clock set to Manual) |
 | `--web-port n` | Port of the web server (default 8080, 0 turns it off) |

@@ -13,6 +13,8 @@ extern "C" {
 typedef enum : uint8_t {
     CONTROLS_NORMAL,       /* 52 px high */
     CONTROLS_DANGER,       /* the same with red words: Forget, Remove */
+    CONTROLS_DANGER_SURE,  /* red all over: the answer when it is asked again */
+    CONTROLS_MAIN_ROW,     /* the main action, in a settings row */
     CONTROLS_MAIN,         /* the one main action, 72 px high */
     CONTROLS_MENU,         /* on a tile of the pull-down menu, 72 px high */
     CONTROLS_MENU_FOCUS,   /* the same on the blue tile of a running focus timer */
@@ -57,6 +59,7 @@ void controls_bar_set(lv_obj_t *bar, int percent, style_ramp_t color);
  * controls into controls_row_slot(). Tapping anywhere on a row with a switch turns the switch. */
 lv_obj_t *controls_row(lv_obj_t *parent, int w, const char *name, const char *note);
 lv_obj_t *controls_row_slot(lv_obj_t *row);
+lv_obj_t *controls_row_note(lv_obj_t *row);   /* the label of the line under the name */
 
 /* One name of a list, with an icon (or CONTROLS_NO_ICON); the chosen one has a lighter ground. Listen for
  * LV_EVENT_CLICKED. */

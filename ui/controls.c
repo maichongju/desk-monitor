@@ -10,6 +10,7 @@ constexpr int SWITCH_W = 76;
 constexpr int SWITCH_H = 44;
 constexpr int BAR_H = 12;
 constexpr int ROW_H = 66;
+constexpr int NOTE_STEP = 32;   /* from a row's name to the line under it */
 constexpr int INSET = 4;   /* between a track and what moves in it */
 
 /* An object without LVGL's own look, that does not scroll. */
@@ -54,11 +55,14 @@ lv_obj_t *controls_button(lv_obj_t *parent, controls_look_t look, int icon, cons
     bool menu = look == CONTROLS_MENU || look == CONTROLS_MENU_FOCUS;
     bool square = look == CONTROLS_SQUARE || look == CONTROLS_SQUARE_DANGER;
     bool round = look == CONTROLS_ROUND, big = menu || look == CONTROLS_MAIN;
-    lv_color_t back = look == CONTROLS_MAIN         ? STYLE_MAIN
+    lv_color_t back = look == CONTROLS_MAIN || look == CONTROLS_MAIN_ROW ? STYLE_MAIN
+                      : look == CONTROLS_DANGER_SURE ? STYLE_FAILED
                       : look == CONTROLS_MENU_FOCUS ? STYLE_MENU_BUTTON_FOCUS
                       : menu || round               ? STYLE_MENU_BUTTON
                                                     : STYLE_BUTTON;
-    lv_color_t front = look == CONTROLS_DANGER || look == CONTROLS_SQUARE_DANGER ? STYLE_FAILED : STYLE_TEXT;
+    lv_color_t front = look == CONTROLS_DANGER || look == CONTROLS_SQUARE_DANGER ? STYLE_FAILED
+                       : look == CONTROLS_DANGER_SURE                            ? STYLE_ON_FAILED
+                                                                                 : STYLE_TEXT;
     lv_obj_t *button = box(parent, round ? ROUND : square ? SQUARE : LV_SIZE_CONTENT,
                            round ? ROUND : square ? SQUARE : big ? BIG_H : GRID_BUTTON_H);
     fill(button, back, round ? ROUND / 2 : menu ? 20 : GRID_CONTROL_RADIUS, 0);
@@ -268,10 +272,10 @@ lv_obj_t *controls_row(lv_obj_t *parent, int w, const char *name, const char *no
     lv_obj_set_clickable(words, false);
     lv_obj_set_flex_grow(words, 1);
     lv_obj_set_flex_flow(words, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(words, 3, 0);
+    lv_obj_set_style_pad_row(words, NOTE_STEP - lv_font_get_line_height(STYLE_BODY.font), 0);
     text_limit(text_create(words, STYLE_BODY, STYLE_TEXT, name), lv_pct(100));
     if (note != nullptr) {
-        text_limit(text_create(words, STYLE_LABEL, STYLE_QUIET, note), lv_pct(100));
+        text_limit(text_create(words, STYLE_BODY, STYLE_QUIET, note), lv_pct(100));
     }
     lv_obj_t *slot = box(row, LV_SIZE_CONTENT, ROW_H);
     lv_obj_set_clickable(slot, false);
@@ -284,6 +288,11 @@ lv_obj_t *controls_row_slot(lv_obj_t *row)
     return lv_obj_get_child(row, 1);
 }
 
+lv_obj_t *controls_row_note(lv_obj_t *row)
+{
+    return lv_obj_get_child(lv_obj_get_child(row, 0), 1);
+}
+
 lv_obj_t *controls_list_row(lv_obj_t *parent, int w, int h, int icon, const char *name)
 {
     lv_obj_t *row = box(parent, w, h);
@@ -292,7 +301,7 @@ lv_obj_t *controls_list_row(lv_obj_t *parent, int w, int h, int icon, const char
     lv_obj_set_style_pad_hor(row, 12, 0);
     in_a_row(row, 14, LV_FLEX_ALIGN_START);
     if (icon != CONTROLS_NO_ICON) {
-        icon_create(row, (icon_t)icon, STYLE_ICON_24, STYLE_TEXT);
+        icon_create(row, (icon_t)icon, STYLE_ICON_24, STYLE_QUIET);
     }
     lv_obj_t *label = text_create(row, STYLE_BODY, STYLE_TEXT, name);
     text_limit(label, w - 24 - (icon != CONTROLS_NO_ICON ? 38 : 0));
@@ -304,5 +313,9 @@ void controls_list_row_set_chosen(lv_obj_t *row, bool chosen)
     lv_opa_t opa = chosen ? LV_OPA_COVER : LV_OPA_TRANSP;
     if (lv_obj_get_style_bg_opa(row, 0) != opa) {
         lv_obj_set_style_bg_opa(row, opa, 0);
+    }
+    lv_obj_t *icon = child_of(row, &lv_image_class);
+    if (icon != nullptr) {
+        icon_set_color(icon, chosen ? STYLE_TEXT : STYLE_QUIET);
     }
 }

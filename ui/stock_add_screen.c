@@ -246,9 +246,7 @@ static void show_keyboard(void)
     lv_obj_set_scrollable(as.beside, false);
     lv_obj_set_size(as.beside, LAYOUT_SCREEN_W, field.y + field.h);
     keyboard_build(&as.board, as.c->page, GRID_MARGIN, field.y + field.h + KEYBOARD_GAP,
-                   &(keyboard_cfg_t){.look = keyboard_look_grid(), .capitals = true, .key_font = STYLE_TITLE.font,
-                                     .small_font = STYLE_BODY.font, .text = STYLE_TEXT, .dim = STYLE_TEXT, .before_space = '.',
-                                     .after_space = '-', .on_char = on_char, .on_back = on_backspace, .on_go = on_check});
+                   &(keyboard_cfg_t){.symbols = true, .on_char = on_char, .on_back = on_backspace, .on_go = on_check});
     show_text();
     as.matches = 0;
     as.message = hint();

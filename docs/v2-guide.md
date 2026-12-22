@@ -258,6 +258,20 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 - The picture of the print is decoded once, when it arrives, and kept at 264 x 264.
 - What is shown, the names of the steps and all wording are in `core/printer/printer_view.c`; what counts as a warning is in `core/printer/hms.c`.
 
+### The Settings page **(proposed where the mockup shows nothing)**
+
+The categories are a list that scrolls, at the left; the rows of the chosen one are at the right. It opens on Wi-Fi. A change made elsewhere (the menu, the PC agent) shows on the open page.
+
+- **A row is never removed without asking.** Forget a network, remove the PC and remove the printer turn their row into a question with Cancel and the answer in red.
+- **Wi-Fi** scans when its category is opened. A tap joins a saved or open network and asks for the password of another, or of a saved one that was refused. The typed password stays on the screen while the network answers, so a wrong one can be corrected; it is wiped when the screen closes and never logged. The keys do nothing while joining.
+- **Pages:** the arrows move a page, the switch takes it out of the swipe order; both act at once. Home is not in the list. A hidden page can still be opened from its block on Home, and then only the back arrow leads away.
+- **Units** say what Auto means now. A distance keeps its step when the flight units change. The heat limit reads in the temperature unit; the stored step is the same.
+- **The two times** of the night and the bedside clock are saved as they turn; the title bar says how long they are, also across midnight. The same time twice is "Never off" or "Never on", as the clock does it. Minutes step by five; other minutes set from outside stay until the minute drum is turned.
+- **Set time** changes nothing before "Set". A day past the end of a month becomes its last.
+- **About** shows `--` where nothing knows the value.
+- The pairing code is good for two minutes and three tries. Its window closes with the screen.
+- The keyboard has small and capital letters and two pages of signs, which together hold every printable ASCII character. A city name starts each word with a capital.
+
 ### Moving around **(proposed where the mockup shows no gesture)**
 
 - Tap a block on Home to open its page. The back arrow returns to Home.
@@ -300,16 +314,18 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | `ui/weather_page.c` | Weather: its left block, the day tiles, touches. The chart is in `ui/weather_chart.c`, the three instruments in `ui/weather_side.c` |
   | `ui/stocks_page.c` | Stocks: which of its screens shows, the period tiles, touches. The big block is in `ui/stocks_detail.c`, the stock tiles in `ui/stocks_list.c`, "Edit stocks" in `ui/stock_edit_screen.c`, "Add stock" in `ui/stock_add_screen.c`; they share `ui/stocks_blocks.h` |
   | `ui/flights_page.c` | Flights: the chosen plane's block, the states, touches. The radar is in `ui/flights_radar.c`, the list in `ui/flights_list.c`; they share `ui/flights_blocks.h` |
-  | `ui/printer_page.c` | Printer: which of its screens shows, the states, touches. The picture and progress are in `ui/printer_picture.c` and `ui/printer_print.c`, the spools in `ui/printer_filament.c`, `ui/printer_temperatures.c`, the warnings in `ui/printer_warnings.c`, the setup in `ui/printer_setup_screen.c`; they share `ui/printer_blocks.*`. `ui/printer_setup_page.*` is still the version 1 pane of Settings |
+  | `ui/printer_page.c` | Printer: which of its screens shows, the states, touches. The picture and progress are in `ui/printer_picture.c` and `ui/printer_print.c`, the spools in `ui/printer_filament.c`, `ui/printer_temperatures.c`, the warnings in `ui/printer_warnings.c`, the setup in `ui/printer_setup_screen.c`, which Settings opens too; they share `ui/printer_blocks.*` |
+  | `ui/settings_page.c` | Settings: the names, the pane, the smaller screen that has the page, the one timer. The categories are in `ui/settings_panes.c` (Display to Flights), `ui/settings_pages.c` (Pages, About), `ui/settings_wifi.c`, `ui/settings_pc.c` and `ui/settings_printer.c`; the screens in `ui/settings_city_screen.c`, `ui/settings_wifi_screen.c`, `ui/settings_range_screen.c` and `ui/settings_time_screen.c`; they share `ui/settings_blocks.h` |
+  | `ui/drum.*`, `ui/text_field.*`, `ui/code_steps.*` | numbers to turn; a field to type in; the numbered steps and the large code |
   | `ui/stock_line.*` | the small day line and the colour of a change, for Home and Stocks |
-  | `ui/keyboard.*`, `ui/keyboard_look.c` | the keyboard. It has the version 1 look unless the caller passes the one from `keyboard_look.c`; with `.capitals` it has capital letters only, for symbols |
+  | `ui/keyboard.*` | the keyboard. Which key types what is in `core/keys.c`; with `.symbols` it has capital letters only, for stock symbols |
   | `ui/title_bar.*`, `ui/menu.*`, `ui/cover.*` | the title bar; the pull-down menu; the black screen and the bedside clock. `ui/shell.c` decides when each is there |
   | `ui/home_page.c` | Home: its left block, where the rows go, touches. Its blocks are in `ui/home_pc.c`, `ui/home_lists.c` and `ui/home_activity.c` |
 
 - **A page only places parts and fills them.** Aim for 500 lines or fewer. No colour numbers, font names or grid numbers in a page.
 - **Decisions live in `core/`** (what to show, which warning wins, how a number reads) with a test. `ui/` has no rules about data.
 - **The UI never waits.** Only the `ui` task touches LVGL. It reads the store and draws.
-- **One page at a time.** A new page replaces the old file under the same name. `ui/theme.h` and `ui/glyph.*` stay until the last old page is gone, then both are deleted. A file uses `style.h` or `theme.h`, never both.
+- **One page at a time.** A new page replaces the old file under the same name. The last old page is gone, and `ui/theme.h` and `ui/glyph.*` with it.
 - **Names say the job**, one name for file, functions, macros and test, with no project prefix.
 - **Nothing outside this repository** is mentioned in it: no machine paths, no secrets.
 
@@ -320,7 +336,7 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
 | Hourly weather from 6 hours to 120 (`WEATHER_HOURS`), with a larger reply buffer (`OPENMETEO_REPLY_MAX`) | the Weather chart, its five days, and "Snow until 22:00" on Home |
 | Keep the daily closes of the selected stock (about 1 KB) | the 5 days to 52 weeks charts. The reply is already fetched and thrown away |
 | New Home settings: show PC, stocks, printer, plane; PC heat warning at 80, 85 or 90 degrees | Settings, Home |
-| Page order and hidden pages | Settings, Pages. Not in the settings table today |
+| Page order and hidden pages | Settings, Pages. In the settings table as `pg.order` and `pg.hide`; `ui/pages.c` follows them |
 | Remove `home.layout`, `home.cols`, `home.wxbg` (nothing uses these three any more), `wx.row0` to `wx.row2`, `sys.view`, `sys.c0` to `sys.c3`, `sys.t2`, `sys.t3` when their old pages go | version 2 has one layout. Only after the list in section 10 is confirmed |
 | Home's choice of blocks and warnings | section 7 |
 
@@ -330,7 +346,6 @@ The PC agent reads and writes settings by name, so a changed key also means `pro
 
 These exist in version 1 but have no version 2 mockup. Draw and approve each before its page is built, so that no feature is lost by accident.
 
-- Settings: city search; the time pickers and Set time; joining a hidden Wi-Fi network; the PC pairing code
 - Home: a failed or paused print; a print with no plane; stocks switched off or an empty list; no graphics card; AM and PM. All are built from the same parts and wait for approval
 
 **Version 1 choices the new design leaves out** (the owner has not confirmed this list): Home's two and three column choices, the Simple layout, the weather background switch, the Weather page's block editor, and the System page's views and slots. The radar map is out too; that one is approved.
@@ -341,7 +356,7 @@ These exist in version 1 but have no version 2 mockup. Draw and approve each bef
 2. **Data:** the changes in section 9, with tests.
 3. **Home, title bar, pull-down menu and bedside clock** (built; the pages of step 4 are still the old ones, under the new title bar).
 4. **Weather**, **Stocks**, **System**, **Flights** and **Printer** (built).
-5. **Settings**, keyboard and the smaller screens.
+5. **Settings**, keyboard and the smaller screens (built).
 6. **Clean up:** delete the old theme, glyphs, images and settings; rewrite the version 1 parts of design.md.
 
 When the board arrives, measure step 1 on it before going further: the time to draw a still page, the time for a page change, and the weather picture.

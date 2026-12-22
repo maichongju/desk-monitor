@@ -1,212 +1,200 @@
 #include "keyboard.h"
 
-#include <ctype.h>
+#include "layout.h"
+#include "style.h"
+#include "text.h"
 
-#include "assets.h"
-#include "theme.h"
+typedef enum : uint8_t { KEY_CHAR, KEY_FIXED, KEY_SHIFT, KEY_BACK, KEY_SIGNS, KEY_GO } kind_t;
 
-#define COL_GO_ICON lv_color_hex(0x06101C)
+constexpr int ROW_STEP = 75;
+constexpr int KEY_GAP = 8;
+constexpr int INSET = 62;            /* at both ends of a row without side keys */
 
-typedef enum : uint8_t { K_CHAR, K_FIXED, K_SHIFT, K_BKSP, K_SYM, K_GO } kind_t;
-
-/* The 26 movable keys, row by row (10, 9, 7), on the letter layer and on the symbol layer. */
-static const char LETTERS[] = "qwertyuiopasdfghjklzxcvbnm";
-static const char SYMBOLS[] = "1234567890-'()&/:;+#@!?\"*=";
+/* A row's keys share its width in these parts. */
+constexpr int LETTER_PART = 2;
+constexpr int SIDE_PART = 3;
+constexpr int SPACE_PART = 10;
 
 static lv_obj_t *box(lv_obj_t *parent, int x, int y, int w, int h)
 {
-    lv_obj_t *o = lv_obj_create(parent);
-    lv_obj_remove_style_all(o);
-    lv_obj_set_scrollable(o, false);
-    lv_obj_set_clickable(o, false);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_size(o, w, h);
-    return o;
+    lv_obj_t *obj = lv_obj_create(parent);
+    lv_obj_remove_style_all(obj);
+    lv_obj_set_scrollable(obj, false);
+    lv_obj_set_clickable(obj, false);
+    lv_obj_set_pos(obj, x, y);
+    lv_obj_set_size(obj, w, h);
+    return obj;
 }
 
-/* Version 1's keys: the text colour, more or less see-through. */
-static keyboard_look_t first_look(const keyboard_cfg_t *cfg)
+/* ---- what the keys show ---- */
+
+static bool signs(const keyboard_t *kb)
 {
-    keyboard_fill_t key = {.color = cfg->text, .pressed = cfg->text, .opa = 20, .pressed_opa = 60};   /* 8 percent */
-    keyboard_fill_t dark = key;
-    dark.opa = 10;
-    return (keyboard_look_t){
-        .w = KEYBOARD_WIDTH, .key_h = 62, .row_gap = 6, .key_gap = 6, .inset = 58, .radius = 8,
-        .key = key, .side = key, .space = dark,
-        .go = {.color = COL_COOL, .pressed = COL_COOL, .opa = LV_OPA_COVER, .pressed_opa = LV_OPA_80},
-        .go_icon = COL_GO_ICON, .symbols = "?123",
-    };
+    return kb->layer != KEYS_LETTERS && kb->layer != KEYS_CAPITALS;
 }
 
-static char key_char(const keyboard_t *kb, int i)
+static void show_shift(keyboard_t *kb, int i)
 {
-    if (kb->keys[i].kind == K_FIXED) {
-        return kb->keys[i].ch;
-    }
-    char c = kb->symbols ? SYMBOLS[kb->keys[i].slot] : LETTERS[kb->keys[i].slot];
-    return (kb->cfg.capitals || (kb->cfg.shift_labels && kb->shift)) && !kb->symbols ? (char)toupper((unsigned char)c) : c;
+    bool on = kb->layer == KEYS_CAPITALS;
+    lv_obj_set_style_bg_color(kb->keys[i].obj, on ? STYLE_KEY_SHIFT_ON : STYLE_KEY_SIDE, 0);
+    lv_obj_set_hidden(kb->keys[i].icon, signs(kb));
+    lv_obj_set_hidden(kb->keys[i].label, !signs(kb));
+    text_set(kb->keys[i].label, kb->layer == KEYS_MORE_SIGNS ? "2 / 2" : "1 / 2");
 }
 
-static void relabel(keyboard_t *kb)
+static void show_layer(keyboard_t *kb, keys_layer_t layer)
 {
+    kb->layer = layer;
     for (int i = 0; i < kb->count; i++) {
-        if (kb->keys[i].kind == K_CHAR) {
-            char s[2] = {key_char(kb, i), '\0'};
-            lv_label_set_text(kb->keys[i].label, s);
-        } else if (kb->keys[i].kind == K_SYM) {
-            lv_label_set_text(kb->keys[i].label, kb->symbols ? "abc" : kb->look.symbols);
-        } else if (kb->keys[i].kind == K_SHIFT) {
-            lv_obj_set_style_image_recolor(kb->keys[i].img,
-                                           kb->symbols ? COL_FAINT : (kb->shift ? COL_COOL : kb->cfg.text), 0);
+        if (kb->keys[i].kind == KEY_CHAR) {
+            char c = keys_char(layer, kb->keys[i].place);
+            if (lv_obj_is_hidden(kb->keys[i].obj) != (c == '\0')) {   /* the others of its row take the room */
+                lv_obj_set_hidden(kb->keys[i].obj, c == '\0');
+            }
+            text_set(kb->keys[i].label, (const char[]){c, '\0'});
+        } else if (kb->keys[i].kind == KEY_SHIFT) {
+            show_shift(kb, i);
+        } else if (kb->keys[i].kind == KEY_SIGNS) {
+            text_set(kb->keys[i].label, signs(kb) ? "abc" : kb->cfg.symbols ? "123" : "?123");
         }
     }
 }
 
-static void key_clicked(lv_event_t *e)
+/* ---- touches ---- */
+
+static void shift_tapped(keyboard_t *kb)
+{
+    static const keys_layer_t OTHER[KEYS_LAYER_COUNT] = {[KEYS_LETTERS] = KEYS_CAPITALS, [KEYS_CAPITALS] = KEYS_LETTERS,
+                                                         [KEYS_SIGNS] = KEYS_MORE_SIGNS, [KEYS_MORE_SIGNS] = KEYS_SIGNS};
+    show_layer(kb, OTHER[kb->layer]);
+}
+
+static void signs_tapped(keyboard_t *kb)
+{
+    if (kb->cfg.symbols) {
+        show_layer(kb, signs(kb) ? KEYS_CAPITALS : KEYS_STOCK_SIGNS);
+    } else {
+        show_layer(kb, signs(kb) ? KEYS_LETTERS : KEYS_SIGNS);
+    }
+}
+
+static void clicked(lv_event_t *e)
 {
     keyboard_t *kb = lv_obj_get_user_data(lv_event_get_target_obj(e));
-    int index = (int)(intptr_t)lv_event_get_user_data(e);
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (kb->busy) {
         return;
     }
-    switch (kb->keys[index].kind) {
-    case K_CHAR:
-    case K_FIXED:
-        if (kb->cfg.on_char != nullptr) {
-            kb->cfg.on_char(key_char(kb, index), kb->cfg.user);
-        }
+    switch ((kind_t)kb->keys[i].kind) {
+    case KEY_CHAR:
+        kb->cfg.on_char(keys_char(kb->layer, kb->keys[i].place), kb->cfg.user);
         break;
-    case K_BKSP:
-        if (kb->cfg.on_back != nullptr) {
-            kb->cfg.on_back(kb->cfg.user);
-        }
+    case KEY_FIXED:
+        kb->cfg.on_char(kb->keys[i].ch, kb->cfg.user);
         break;
-    case K_SHIFT:
-        if (!kb->symbols) {
-            keyboard_set_shift(kb, !kb->shift);
-        }
+    case KEY_SHIFT:
+        shift_tapped(kb);
         break;
-    case K_SYM:
-        kb->symbols = !kb->symbols;
-        relabel(kb);
+    case KEY_BACK:
+        kb->cfg.on_back(kb->cfg.user);
         break;
-    case K_GO:
-        if (kb->cfg.on_go != nullptr) {
-            kb->cfg.on_go(kb->cfg.user);
-        }
+    case KEY_SIGNS:
+        signs_tapped(kb);
+        break;
+    case KEY_GO:
+        kb->cfg.on_go(kb->cfg.user);
         break;
     }
 }
 
-/* A key that takes `grow` units of its row's width; returns its index. */
-static int make_key(keyboard_t *kb, lv_obj_t *row, kind_t kind, int slot, char ch, int grow, const keyboard_fill_t *fill)
+/* ---- build ---- */
+
+static int add_key(keyboard_t *kb, lv_obj_t *row, kind_t kind, int parts, lv_color_t color)
 {
     int i = kb->count++;
+    lv_obj_t *key = box(row, 0, 0, 0, GRID_KEY_H);
     kb->keys[i].kind = kind;
-    kb->keys[i].slot = (uint8_t)slot;
-    kb->keys[i].ch = ch;
-    lv_obj_t *o = kb->keys[i].obj = box(row, 0, 0, 0, kb->look.key_h);
-    lv_obj_set_flex_grow(o, (uint8_t)grow);
-    lv_obj_set_style_radius(o, kb->look.radius, 0);
-    lv_obj_set_style_bg_color(o, fill->color, 0);
-    lv_obj_set_style_bg_opa(o, fill->opa, 0);
-    lv_obj_set_style_bg_color(o, fill->pressed, LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(o, fill->pressed_opa, LV_STATE_PRESSED);
-    lv_obj_set_clickable(o, true);
-    lv_obj_set_user_data(o, kb);
-    lv_obj_add_event_cb(o, key_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    kb->keys[i].obj = key;
+    lv_obj_set_flex_grow(key, (uint8_t)parts);
+    lv_obj_set_style_radius(key, GRID_ROW_RADIUS, 0);
+    lv_obj_set_style_bg_color(key, color, 0);
+    lv_obj_set_style_bg_opa(key, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(key, lv_color_mix(STYLE_TEXT, color, LV_OPA_20), LV_STATE_PRESSED);
+    lv_obj_set_clickable(key, true);
+    lv_obj_set_user_data(key, kb);
+    lv_obj_add_event_cb(key, clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     return i;
 }
 
-static void key_text(keyboard_t *kb, int i, const lv_font_t *font, lv_color_t color)
+static void add_label(keyboard_t *kb, int i, style_text_t style, const char *text)
 {
-    lv_obj_t *l = kb->keys[i].label = lv_label_create(kb->keys[i].obj);
-    lv_obj_set_style_text_font(l, font, 0);
-    lv_obj_set_style_text_color(l, color, 0);
-    lv_label_set_text(l, "");
-    lv_obj_center(l);
+    kb->keys[i].label = text_create(kb->keys[i].obj, style, STYLE_TEXT, text);
+    lv_obj_center(kb->keys[i].label);
 }
 
-static void key_icon(keyboard_t *kb, int i, icon_t id, lv_color_t color)
+static void add_icon(keyboard_t *kb, int i, icon_t icon)
 {
-    lv_obj_t *img = kb->keys[i].img = lv_image_create(kb->keys[i].obj);
-    lv_image_set_src(img, icons_24[id]);
-    lv_obj_set_style_image_recolor(img, color, 0);
-    lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
-    lv_obj_center(img);
+    kb->keys[i].icon = icon_create(kb->keys[i].obj, icon, STYLE_ICON_24, STYLE_TEXT);
+    lv_obj_center(kb->keys[i].icon);
 }
 
-static lv_obj_t *key_row(keyboard_t *kb, int index, int pad)
+static lv_obj_t *add_row(keyboard_t *kb, int i, bool inset)
 {
-    lv_obj_t *r = box(kb->obj, 0, index * (kb->look.key_h + kb->look.row_gap), kb->look.w, kb->look.key_h);
-    lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(r, kb->look.key_gap, 0);
-    lv_obj_set_style_pad_hor(r, pad, 0);
-    return r;
+    lv_obj_t *row = box(kb->obj, 0, i * ROW_STEP, GRID_W, GRID_KEY_H);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(row, KEY_GAP, 0);
+    lv_obj_set_style_pad_hor(row, inset ? INSET : 0, 0);
+    return row;
 }
 
-/* One of the two fixed keys beside the space bar. */
-static void fixed_key(keyboard_t *kb, lv_obj_t *row, char ch)
+static void add_fixed(keyboard_t *kb, lv_obj_t *row, char ch, int parts)
 {
-    int i = make_key(kb, row, K_FIXED, 0, ch, 2, &kb->look.key);
-    char s[2] = {ch, '\0'};
-    key_text(kb, i, kb->cfg.key_font, kb->cfg.text);
-    lv_label_set_text(kb->keys[i].label, s);
+    int i = add_key(kb, row, KEY_FIXED, parts, STYLE_KEY);
+    kb->keys[i].ch = ch;
+    add_label(kb, i, STYLE_TITLE, (const char[]){ch, '\0'});
 }
 
-lv_obj_t *keyboard_build(keyboard_t *kb, lv_obj_t *parent, int x, int y, const keyboard_cfg_t *cfg)
+void keyboard_build(keyboard_t *kb, lv_obj_t *parent, int x, int y, const keyboard_cfg_t *cfg)
 {
     *kb = (keyboard_t){.cfg = *cfg};
-    kb->look = cfg->look != nullptr ? *cfg->look : first_look(cfg);
-    const keyboard_look_t *k = &kb->look;
-    kb->obj = box(parent, x, y, k->w, 4 * k->key_h + 3 * k->row_gap);
-
-    static const int row_len[3] = {10, 9, 7};
-    int slot = 0;
+    kb->obj = box(parent, x, y, GRID_W, 3 * ROW_STEP + GRID_KEY_H);
+    int place = 0;
     for (int r = 0; r < 3; r++) {
-        lv_obj_t *row = key_row(kb, r, r == 1 ? k->inset : r == 2 && cfg->capitals ? k->inset_capitals : 0);
-        if (r == 2 && !cfg->capitals) {   /* shift and backspace are 1.5 against a letter's 1: units of 3 and 2 */
-            key_icon(kb, make_key(kb, row, K_SHIFT, 0, 0, 3, &k->side), ICON_SHIFT, cfg->text);
+        lv_obj_t *row = add_row(kb, r, r == 1 || (r == 2 && cfg->symbols));
+        if (r == 2 && !cfg->symbols) {
+            int shift = add_key(kb, row, KEY_SHIFT, SIDE_PART, STYLE_KEY_SIDE);
+            add_icon(kb, shift, ICON_SHIFT);
+            add_label(kb, shift, STYLE_BODY, "");
         }
-        for (int i = 0; i < row_len[r]; i++, slot++) {
-            key_text(kb, make_key(kb, row, K_CHAR, slot, 0, 2, &k->key), cfg->key_font, cfg->text);
+        for (int k = 0; k < KEYS_ROWS[r]; k++, place++) {
+            int i = add_key(kb, row, KEY_CHAR, LETTER_PART, STYLE_KEY);
+            kb->keys[i].place = (uint8_t)place;
+            add_label(kb, i, STYLE_TITLE, "");
         }
         if (r == 2) {
-            key_icon(kb, make_key(kb, row, K_BKSP, 0, 0, 3, &k->side), ICON_BKSP, cfg->text);
+            add_icon(kb, add_key(kb, row, KEY_BACK, SIDE_PART, STYLE_KEY_SIDE), ICON_BKSP);
         }
     }
-
-    /* Bottom row: symbols, a fixed key, space, a fixed key, check, in the mockup's 1.5 : 1 : 5 : 1 : 1.5. */
-    lv_obj_t *row = key_row(kb, 3, 0);
-    key_text(kb, make_key(kb, row, K_SYM, 0, 0, 3, cfg->look != nullptr ? &k->side : &k->space), cfg->small_font, cfg->dim);
-    fixed_key(kb, row, cfg->before_space);
-    (void)make_key(kb, row, K_FIXED, 0, ' ', 10, &k->space);
-    fixed_key(kb, row, cfg->after_space);
-    key_icon(kb, make_key(kb, row, K_GO, 0, 0, 3, &k->go), ICON_CHECK, k->go_icon);
-    relabel(kb);
-    return kb->obj;
-}
-
-void keyboard_reset(keyboard_t *kb)
-{
-    kb->symbols = false;
-    relabel(kb);
+    lv_obj_t *row = add_row(kb, 3, false);
+    add_label(kb, add_key(kb, row, KEY_SIGNS, SIDE_PART, STYLE_KEY_SIDE), STYLE_BODY, "");
+    add_fixed(kb, row, cfg->symbols ? '.' : KEYS_BEFORE_SPACE, LETTER_PART);
+    add_fixed(kb, row, ' ', SPACE_PART);
+    add_fixed(kb, row, cfg->symbols ? '-' : KEYS_AFTER_SPACE, LETTER_PART);
+    add_icon(kb, add_key(kb, row, KEY_GO, SIDE_PART, STYLE_MAIN), ICON_CHECK);
+    show_layer(kb, cfg->symbols ? KEYS_CAPITALS : KEYS_LETTERS);
 }
 
 void keyboard_set_shift(keyboard_t *kb, bool shift)
 {
-    kb->shift = shift;
-    relabel(kb);
-}
-
-bool keyboard_shift(const keyboard_t *kb)
-{
-    return kb->shift;
+    if (!signs(kb) && !kb->cfg.symbols && (kb->layer == KEYS_CAPITALS) != shift) {
+        show_layer(kb, shift ? KEYS_CAPITALS : KEYS_LETTERS);
+    }
 }
 
 void keyboard_set_busy(keyboard_t *kb, bool busy)
 {
-    kb->busy = busy;
-    lv_obj_set_style_opa(kb->obj, busy ? LV_OPA_40 : LV_OPA_COVER, 0);   /* like the Wi-Fi screen while it connects */
+    if (kb->busy != busy) {
+        kb->busy = busy;
+        lv_obj_set_style_opa(kb->obj, busy ? LV_OPA_40 : LV_OPA_COVER, 0);
+    }
 }

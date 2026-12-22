@@ -36,6 +36,9 @@ static struct {
     bool           in_settings, taken_over;
     shell_back_fn_t sub_back;
     const char    *sub_title, *sub_note;   /* the note may be nullptr */
+    const char    *screen_title, *screen_note;   /* of a smaller screen of Settings */
+    shell_back_fn_t screen_back;
+    lv_dir_t       swipes[PAGE_COUNT];     /* from each page; see pages_arrange() */
     struct {
         char text[40];
         bool warn;
@@ -66,9 +69,11 @@ static void update_bar(void)
     title_bar_show(busy || ui.page != PAGE_HOME);
     title_bar_clear(ui.taken_over);
     const char *name = ui.name[ui.page][0] != '\0' ? ui.name[ui.page] : page_name((page_id_t)ui.page);
-    title_bar_set_name(ui.in_settings ? "Settings" : ui.sub_back != nullptr ? ui.sub_title : name);
+    const char *screen = ui.screen_back != nullptr ? ui.screen_title : "Settings";
+    title_bar_set_name(ui.in_settings ? screen : ui.sub_back != nullptr ? ui.sub_title : name);
     if (busy) {
-        title_bar_set_note(ui.sub_back != nullptr && !ui.in_settings && ui.sub_note != nullptr ? ui.sub_note : "", false);
+        const char *note = ui.in_settings ? ui.screen_note : ui.sub_back != nullptr ? ui.sub_note : nullptr;
+        title_bar_set_note(note != nullptr ? note : "", false);
     } else {
         title_bar_set_note(ui.note[ui.page].text, ui.note[ui.page].warn);
     }
@@ -88,7 +93,9 @@ static void refresh_dim(void)
 static void update_hidden(void)
 {
     refresh_dim();
-    lv_obj_set_hidden(ui.tv, ui.in_settings || cover_shown() != COVER_NONE);
+    bool covered = cover_shown() != COVER_NONE;
+    lv_obj_set_hidden(ui.tv, ui.in_settings || covered);
+    lv_obj_set_hidden(ui.settings_screen, !ui.in_settings || covered);
 }
 
 void shell_bar_note(int page, const char *text, bool warn)
@@ -138,6 +145,14 @@ void shell_bar_subpage_note(const char *text)
     update_bar();
 }
 
+void shell_bar_settings(const char *title, const char *note, shell_back_fn_t back_cb)
+{
+    ui.screen_title = title;
+    ui.screen_note = note;
+    ui.screen_back = back_cb;
+    update_bar();
+}
+
 lv_obj_t *shell_bar_takeover(bool on)
 {
     ui.taken_over = on;
@@ -146,6 +161,21 @@ lv_obj_t *shell_bar_takeover(bool on)
 }
 
 /* ---- pages, Settings and the menu ---- */
+
+static void go_to_page(int index)
+{
+    lv_obj_update_layout(ui.tv);
+    lv_tileview_set_tile(ui.tv, ui.tiles[index], LV_ANIM_OFF);
+    lv_obj_set_scroll_dir(ui.tv, ui.swipes[index]);
+    ui.page = index;
+}
+
+/* The tile view keeps the swipes a tile was made with, so set them again after it has. */
+static void swipe_ended(lv_event_t *e)
+{
+    (void)e;
+    lv_obj_set_scroll_dir(ui.tv, ui.swipes[ui.page]);
+}
 
 static void tile_changed(lv_event_t *e)
 {
@@ -170,10 +200,9 @@ void shell_show_page(int index)
         return;
     }
     ui.in_settings = false;
-    lv_obj_set_hidden(ui.settings_screen, true);
+    settings_page_close();
     update_hidden();
-    lv_tileview_set_tile_by_index(ui.tv, (uint32_t)index, 0, LV_ANIM_OFF);
-    ui.page = index;
+    go_to_page(index);
     update_bar();
 }
 
@@ -181,16 +210,19 @@ void shell_show_settings(bool on)
 {
     if (on) {
         settings_page_open();
+    } else {
+        settings_page_close();
     }
     ui.in_settings = on;
-    lv_obj_set_hidden(ui.settings_screen, !on);
     update_hidden();
     update_bar();
 }
 
 static void back(void)
 {
-    if (!ui.in_settings && ui.sub_back != nullptr) {
+    if (ui.in_settings && ui.screen_back != nullptr) {
+        ui.screen_back();
+    } else if (!ui.in_settings && ui.sub_back != nullptr) {
         ui.sub_back();
     } else {
         shell_show_page(PAGE_HOME);
@@ -322,6 +354,9 @@ static void on_setting(const char *key, void *user)
         refresh_dim();
     } else if (strcmp(key, "time.fmt") == 0) {
         refresh_clock();
+    } else if (strcmp(key, "pg.order") == 0 || strcmp(key, "pg.hide") == 0) {
+        pages_arrange(ui.tiles, ui.swipes);
+        go_to_page(ui.page);
     }
 }
 
@@ -355,10 +390,12 @@ static void build_pages(lv_obj_t *parent)
     lv_obj_set_style_bg_opa(ui.tv, LV_OPA_TRANSP, 0);
     lv_obj_set_scrollbar_mode(ui.tv, LV_SCROLLBAR_MODE_OFF);
     for (int i = 0; i < PAGE_COUNT; i++) {
-        lv_dir_t dir = (i > 0 ? LV_DIR_LEFT : 0) | (i < PAGE_COUNT - 1 ? LV_DIR_RIGHT : 0);
-        ui.tiles[i] = lv_tileview_add_tile(ui.tv, (uint8_t)i, 0, dir);
+        ui.tiles[i] = lv_tileview_add_tile(ui.tv, (uint8_t)i, 0, LV_DIR_HOR);
         page_build((page_id_t)i, ui.tiles[i]);
     }
+    pages_arrange(ui.tiles, ui.swipes);
+    lv_obj_set_scroll_dir(ui.tv, ui.swipes[PAGE_HOME]);
+    lv_obj_add_event_cb(ui.tv, swipe_ended, LV_EVENT_SCROLL_END, nullptr);
     lv_obj_add_event_cb(ui.tv, tile_changed, LV_EVENT_VALUE_CHANGED, nullptr);
 }
 

@@ -835,6 +835,8 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--settings-wifi-other")) {   /* the hidden-network screen */
             show_settings = true;
             wifi_other = true;
+        } else if (!strcmp(argv[i], "--wifi-empty")) {   /* a scan finds nothing */
+            hal_sim_wifi_empty();
         } else if (!strcmp(argv[i], "--wifi-off")) {   /* the fake radio starts without a connection */
             wifi_off = true;
         } else if (!strcmp(argv[i], "--tap") && i + 3 < argc && tap_count < 16) {
@@ -932,7 +934,7 @@ int main(int argc, char **argv)
             exit_after_ms = (uint32_t)atoi(argv[++i]);
         } else {
             printf("Usage: %s [--parts 0..13] [--page 0..3] [--shade] [--settings] [--settings-file path]\n"
-                   "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
+                   "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off] [--wifi-empty]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
                    "          [--pc-mock 0..7] [--data-age min] [--focus run|paused|done] [--bedside]\n"
@@ -1232,8 +1234,7 @@ int main(int argc, char **argv)
     settings_page_set_pairing(&pairing, &pc_link);
     char setup_url[96];
     snprintf(setup_url, sizeof setup_url, "http://localhost:%d/printer-setup", web_port);   /* the device shows its LAN address */
-    settings_page_set_printer_setup(&printer_setup, setup_url);
-    settings_page_set_printer_link(&store, &printer_link);
+    settings_page_set_printer(&printer_setup, &store);
     printer_page_set_setup(&printer_setup, setup_url, &printer_link);
     static stock_search_t stock_find;
     stock_search_init(&stock_find, stocks_mock >= 0 && !offline ? stocks_preset_search() : hal_sim_http(), hal_sim_worker_runner());
@@ -1262,7 +1263,7 @@ int main(int argc, char **argv)
             settings_page_select(settings_cat);
         }
         if (settings_picker) {
-            settings_page_open_picker(settings_picker);
+            settings_page_open_hours(settings_picker);
         }
         if (settings_set_time) {
             settings_page_open_set_time();

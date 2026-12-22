@@ -1,5 +1,5 @@
 /* Every colour, text style and icon size of version 2 (docs/v2-guide.md, sections 3 to 5). A page takes them from here and
- * never writes a colour number or a font name. Version 1 pages use theme.h; a file includes one of the two, never both. */
+ * never writes a colour number or a font name. */
 #ifndef STYLE_H
 #define STYLE_H
 
@@ -21,6 +21,7 @@
 
 /* Controls. */
 #define STYLE_BUTTON        lv_color_hex(0x343847)
+#define STYLE_ON_FAILED     lv_color_hex(0x14151B)   /* words on a button filled with STYLE_FAILED */
 #define STYLE_MENU_BUTTON   lv_color_hex(0x3F4455)   /* a button on a menu tile */
 #define STYLE_MENU_BUTTON_FOCUS lv_color_hex(0x41567C)   /* and on the blue tile of a running focus timer */
 #define STYLE_ROW_CHOSEN    lv_color_hex(0x30333F)
@@ -33,6 +34,9 @@
 #define STYLE_BUTTON_OFF_TEXT lv_color_hex(0x83848A)
 #define STYLE_KEY           lv_color_hex(0x2A2D38)   /* the keyboard: letters */
 #define STYLE_KEY_SIDE      lv_color_hex(0x1D1F28)   /* and backspace, shift and the key to the symbols */
+#define STYLE_KEY_SHIFT_ON  lv_color_hex(0x4A5064)
+#define STYLE_DRUM_NEXT     lv_color_hex(0x6F7588)   /* the numbers above and below the chosen one */
+#define STYLE_SIGNAL_OFF    lv_color_hex(0x4A4F60)   /* the bars a weak Wi-Fi signal does not reach */
 #define STYLE_CHART_BASE    lv_color_hex(0xA9AFC0)   /* the dashed line a price is measured from */
 
 /* The small radar on Home. */
