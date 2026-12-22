@@ -46,6 +46,26 @@ static void walk(stock_t *s, int a, int b, int32_t from, int32_t to, int seed)
     }
 }
 
+/* A year of weekdays ending 2026-12-22 for the first stock (the one selected at start), ending at its price. */
+static void history(stocks_rec_t *rec)
+{
+    const stock_t *s = &rec->s[0];
+    stock_history_t *h = &rec->history;
+    memcpy(h->symbol, s->symbol, sizeof h->symbol);
+    constexpr int LAST = 20'809;   /* days since 1970 */
+    int32_t end = s->price.v;
+    for (int day = LAST - 364; day <= LAST && h->count < STOCK_HISTORY_MAX; day++) {
+        int weekday = (day + 4) % 7;
+        if (weekday == 0 || weekday == 6) {
+            continue;
+        }
+        double f = (day - (LAST - 364)) / 364.0;
+        double wiggle = sin(f * 19) * 0.05 + sin(f * 71) * 0.015;
+        h->day[h->count] = (uint16_t)day;
+        h->close[h->count++] = (int32_t)llround(end * (0.82 + 0.18 * f + wiggle * (1.0 - f)));
+    }
+}
+
 bool stocks_preset_fill(int index, stocks_rec_t *rec)
 {
     if (index < 0 || index >= STOCKS_PRESET_COUNT) {
@@ -116,5 +136,6 @@ bool stocks_preset_fill(int index, stocks_rec_t *rec)
         s->ret_3m = (opt_i32_t){true, d->ret[1]};
         s->ret_ytd = (opt_i32_t){true, d->ret[2]};
     }
+    history(rec);
     return true;
 }

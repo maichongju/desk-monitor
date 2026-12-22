@@ -31,16 +31,26 @@ static void base(weather_rec_t *w, const char *city, int code, bool day, int tem
     w->moonrise = val(21 * 60 + 5);
     w->moonset = val(8 * 60 + 40);
     int start = day ? 14 * 60 : 22 * 60;
+    static const int WAVE[] = {0, 5, 9, 10, 9, 5, 0, -5, -9, -10, -9, -5};   /* tenths of a degree, per 2 hours */
     for (int i = 0; i < WEATHER_HOURS; i++) {
         int m = (start + 60 * (i + 1)) % (24 * 60);
+        int t = i < 6 ? temp_tenths - 5 * i : temp_tenths - 25 + 4 * WAVE[(i - 6) / 2 % 12];
         w->hours[i] = (weather_hour_t){.minute = val(m), .code = val(code),
                                        .is_day = val(m >= 6 * 60 && m < 20 * 60),
-                                       .temp = val(temp_tenths - 5 * i), .rain = val(5)};
+                                       .temp = val(t), .rain = val(5)};
     }
     for (int i = 0; i < WEATHER_DAYS; i++) {
         w->days[i] = (weather_day_t){.weekday = val((3 + i) % 7), .code = val(code),
                                      .high = val(temp_tenths + 30 - 10 * i), .low = val(temp_tenths - 50),
                                      .rain = val(10)};
+    }
+}
+
+/* The sky clears in `hours` hours, so the page can say when the rain or snow stops. */
+static void stops_after(weather_rec_t *w, int hours)
+{
+    for (int i = hours; i < WEATHER_HOURS; i++) {
+        w->hours[i].code = val(3);
     }
 }
 
@@ -59,9 +69,10 @@ static void rain(weather_rec_t *w)
     for (int i = 0; i < 5; i++) {
         w->hours[i + 1].rain = val(chance[i]);
     }
+    stops_after(w, 7);
 }
 static void storm(weather_rec_t *w)        { base(w, "Toronto", 95, true, 230); w->rain = val(90); w->wind = val(45); }
-static void snow(weather_rec_t *w)         { base(w, "Toronto", 73, true, -40); w->rain = val(70); w->feels = val(-110); }
+static void snow(weather_rec_t *w)         { base(w, "Toronto", 73, true, -40); w->rain = val(70); w->feels = val(-110); stops_after(w, 8); }
 static void sleet(weather_rec_t *w)        { base(w, "Toronto", 67, true, 5); w->rain = val(60); }
 
 /* Each extra just at its threshold (design.md: rain 20, wind 25, UV 3, feels-like 3 degrees apart). */

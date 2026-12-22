@@ -66,6 +66,22 @@ bool store_publish(store_t *s, store_id_t id, const void *data, size_t size, sto
     return true;
 }
 
+bool store_amend(store_t *s, store_id_t id, const void *data, size_t size)
+{
+    if (!bound(s, id) || data == nullptr || size != s->slots[id].size) {
+        return false;
+    }
+    store_slot_t *slot = &s->slots[id];
+    take(s);
+    bool ok = slot->hdr.received;
+    if (ok) {
+        memcpy(slot->body, data, size);
+        slot->hdr.version++;
+    }
+    give(s);
+    return ok;
+}
+
 bool store_info(const store_t *s, store_id_t id, uint32_t now_ms, store_info_t *out)
 {
     if (!bound(s, id)) {

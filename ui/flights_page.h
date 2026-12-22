@@ -1,4 +1,4 @@
-/* The Flights page (docs/mockups/flights.html): a radar of the aircraft around home on the left, and on the right
+/* The Flights page (the flights mockup): a radar of the aircraft around home on the left, and on the right
  * either the list of planes by distance or the card of the selected one. Read from STORE_FLIGHTS. Only the "ui"
  * task may call these. */
 #ifndef FLIGHTS_PAGE_H

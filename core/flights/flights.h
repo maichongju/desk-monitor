@@ -1,5 +1,5 @@
 /* Aircraft around the home point as the Flights page shows them: the record kept in the store and the number
- * formatting by the rules of docs/mockups/flights.html. Pure C, no LVGL, no platform headers.
+ * formatting by the rules of the flights mockup. Pure C, no LVGL, no platform headers.
  *
  * Distances are tenths of a nautical mile, altitudes feet, speeds knots, headings and bearings whole degrees.
  * A heading the plane did not send is -1, and a plane whose route is unknown has an empty `from` and `to`. */

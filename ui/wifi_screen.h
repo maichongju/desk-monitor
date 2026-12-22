@@ -1,4 +1,4 @@
-/* The Wi-Fi password screen of Settings > Wi-Fi (docs/mockups/settings.html, "Password entry" and "Join other"): a
+/* The Wi-Fi password screen of Settings > Wi-Fi (the settings mockup, "Password entry" and "Join other"): a
  * full-screen keyboard with the password field, or with a network-name and a password field for a hidden network.
  * The check key joins; the screen closes itself when the radio reports the join, and says what went wrong when
  * it did not. Only the "ui" task may call these (LVGL is single threaded). */

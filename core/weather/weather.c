@@ -111,6 +111,75 @@ const char *weather_compass(int16_t degrees)
     return POINTS[((d * 10 + 112) / 225) % 16];   /* 22.5 degrees per point, centred on it */
 }
 
+bool weather_is_wet(opt_i16_t code)
+{
+    switch (weather_glyph(code, (opt_i16_t){})) {
+    case WEATHER_GLYPH_DRIZZLE:
+    case WEATHER_GLYPH_RAIN:
+    case WEATHER_GLYPH_STORM:
+    case WEATHER_GLYPH_SNOW:
+    case WEATHER_GLYPH_SLEET:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool weather_day_hours(const weather_rec_t *w, int day, int *first, int *count)
+{
+    int current = 0, last_minute = -1, from = -1, to = -1;
+    for (int i = 0; i < WEATHER_HOURS; i++) {
+        opt_i16_t m = w->hours[i].minute;
+        if (!m.valid) {
+            continue;   /* a gap inside a day stays part of it; missing hours at the end are left out */
+        }
+        if (m.v < last_minute) {   /* strictly less: an hour repeated by a clock change is the same day */
+            current++;
+        }
+        last_minute = m.v;
+        if (current == day) {
+            from = from < 0 ? i : from;
+            to = i;
+        } else if (current > day) {
+            break;
+        }
+    }
+    if (from < 0) {
+        return false;
+    }
+    *first = from;
+    *count = to - from + 1;
+    return true;
+}
+
+opt_i16_t weather_precip_stops(const weather_rec_t *w, opt_i16_t now_minute)
+{
+    constexpr int DAY_MIN = 24 * 60;
+    opt_i16_t start = w->hours[0].minute;
+    if (!weather_is_wet(w->code) || !start.valid) {
+        return (opt_i16_t){};
+    }
+    /* hours[0] may already be dry while the current conditions say otherwise, so the search starts at the next. */
+    for (int i = 1; i < 24 && i < WEATHER_HOURS; i++) {
+        const weather_hour_t *h = &w->hours[i];
+        if (!h->minute.valid || weather_glyph(h->code, h->is_day) == WEATHER_GLYPH_NONE) {
+            break;
+        }
+        if (weather_is_wet(h->code)) {
+            continue;
+        }
+        if (now_minute.valid) {
+            int stop = (h->minute.v - start.v + DAY_MIN) % DAY_MIN;
+            int now = (now_minute.v - start.v + DAY_MIN) % DAY_MIN;
+            if (now < DAY_MIN / 2 && now >= stop) {   /* the record is older than the stop it names */
+                break;
+            }
+        }
+        return h->minute;
+    }
+    return (opt_i16_t){};
+}
+
 weather_uv_band_t weather_uv_band(int uv)
 {
     return uv >= 8 ? WEATHER_UV_HIGH : uv >= 6 ? WEATHER_UV_MODERATE : WEATHER_UV_LOW;

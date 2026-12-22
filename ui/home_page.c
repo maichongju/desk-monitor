@@ -25,7 +25,7 @@ constexpr int CLOCK_LINE = 185;           /* the clock's line box: 0.9 of its 20
 constexpr int CLOCK_SPACE = -9;           /* -0.045 em, as the mockup tightens the digits */
 constexpr int DATE_GAP = 14;              /* clock to date */
 constexpr int PC_GAP = 22;                /* date to PC line */
-/* Columns = 3: the clock, the weather and the slot on one grid (docs/mockups/home-three.html). */
+/* Columns = 3: the clock, the weather and the slot on one grid (the home-three mockup). */
 constexpr int C3_CLOCK_W = 440;
 constexpr int C3_GAP = 44;
 constexpr int C3_COL_W = (LAYOUT_SCREEN_W - 2 * LAYOUT_MARGIN - C3_CLOCK_W - 2 * C3_GAP) / 2;   /* 340 */
@@ -970,7 +970,7 @@ static void build_slot(void)
 
 /* ---- the background ---- */
 
-/* The mockup's six tints: a day and a night gradient per sky (docs/mockups/home.html), top to bottom. */
+/* The mockup's six tints: a day and a night gradient per sky (the home mockup), top to bottom. */
 static const uint32_t TINTS[5][2][3] = {
     [HOME_SKY_CLEAR]  = {{0x14303F, 0x1D4558, 0x2B5A66}, {0x0D1020, 0x151934, 0x1E1B3D}},
     [HOME_SKY_CLOUDY] = {{0x1B2430, 0x2A3544, 0x3A4757}, {0x12151F, 0x1D2230, 0x2A3142}},

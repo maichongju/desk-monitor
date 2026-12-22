@@ -17,10 +17,10 @@
 
 /* Geometry for the 1280x452 landscape screen (design.md, top bar). */
 #define TAP           48          /* icon tap area, at least 48 px */
-#define DOT_D         7           /* mockup.css .dots */
+#define DOT_D         7           /* the mockups' css .dots */
 #define DOT_GAP       8
 #define DOT_ACTIVE_W  22          /* the current page is a wider pill */
-#define SHADE_H        196        /* the pull-down shade (mockups/shade.html) */
+#define SHADE_H        196        /* the pull-down shade (the shade mockup) */
 #define SHADE_ROW_Y    60         /* the brightness row inside the shade */
 #define SHADE_ROW_H    80
 #define SHADE_SNAP_MS  180

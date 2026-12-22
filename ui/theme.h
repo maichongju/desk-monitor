@@ -13,7 +13,7 @@
 #define COL_PANEL   lv_color_hex(0x161B22)
 #define COL_WARN    lv_color_hex(0xE0A458)
 
-/* Weather palette (docs/mockups/mockup.css). */
+/* Weather palette (the mockups' css). */
 #define COL_COOL    lv_color_hex(0x5CD6D0)
 #define COL_HOT     lv_color_hex(0xF0705A)
 #define COL_OK      lv_color_hex(0x6FD79A)

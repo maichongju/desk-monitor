@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-/* How a layer moves; the motions are the ones of the mockup (docs/mockups/weather.html). */
+/* How a layer moves; the motions are the ones of the mockup (the weather mockup). */
 typedef enum : uint8_t {
     GLYPH_ANIM_NONE,
     GLYPH_ANIM_DRIFT,     /* slides sideways by `amplitude` px and back */

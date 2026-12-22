@@ -45,6 +45,7 @@ typedef struct {
         uint32_t day_wait_ms, year_wait_ms;   /* how long after that the call is due again; chosen when it ran */
         bool     day_done, year_done;
     } slot[STOCKS_MAX];
+    stock_history_t history[STOCKS_MAX];   /* by symbol, so selecting a stock again needs no new year call */
     char   focus[STOCK_SYMBOL_MAX];   /* the stock whose returns are wanted; empty = the first in the list */
     char   reply[YAHOO_REPLY_MAX];
     size_t len;
@@ -60,7 +61,8 @@ void stocks_fetch_set_list(stocks_fetch_t *f, const char *const *symbols, size_t
 
 /* Order of calls: a symbol never fetched first (the focused one before the rest), then the day call most
  * overdue, then the year call. The returns (5D, 3M, YTD) come on demand, from one year call for the stock the page shows, and are kept
- * for the day. Call this when the selection changes. All the setters are safe to call from the UI while a worker runs
+ * for the day. The daily closes of the same call are kept for each stock, and the
+ * record carries those of the selected one. Call this when the selection changes. All the setters are safe to call from the UI while a worker runs
  * (give `lock` a mutex first): a symbol that leaves the list while its request is out is dropped when the answer arrives. */
 void stocks_fetch_set_focus(stocks_fetch_t *f, const char *symbol);
 

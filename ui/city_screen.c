@@ -7,7 +7,7 @@
 #include "theme.h"
 #include "layout.h"
 
-/* Geometry from the mockup (docs/mockups/settings.html, .kf .mt .kb), moved up by the 40 px top bar the
+/* Geometry from the mockup (the settings mockup, .kf .mt .kb), moved up by the 40 px top bar the
  * content starts below: the field, the line for matches or a message, then four rows of keys. */
 #define AREA_H     412
 #define BACK_W     56

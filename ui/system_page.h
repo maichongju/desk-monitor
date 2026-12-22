@@ -1,4 +1,4 @@
-/* The System page (docs/mockups/system.html), Columns view: CPU, GPU and memory as rings, then the drives. It reads
+/* The System page (the system mockup), Columns view: CPU, GPU and memory as rings, then the drives. It reads
  * STORE_SYS and leaves out whatever the PC did not send; while the PC is not linked it shows one calm message.
  * Only the "ui" task may call these. */
 #ifndef SYSTEM_PAGE_H

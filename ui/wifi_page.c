@@ -7,7 +7,7 @@
 #include "layout.h"
 #include "wifi_screen.h"
 
-/* Geometry for the 876 x 392 pane (docs/mockups/settings.html, .atr .wc .wn). */
+/* Geometry for the 876 x 392 pane (the settings mockup, .atr .wc .wn). */
 #define PANE_W     876
 #define PANE_H     LAYOUT_CONTENT_H
 #define HEAD_H     56

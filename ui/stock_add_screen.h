@@ -1,4 +1,4 @@
-/* The Add stock screen of the Stocks page (docs/mockups/stocks.html, G3 and G4): a search field, twelve popular
+/* The Add stock screen of the Stocks page (the stocks mockup, G3 and G4): a search field, twelve popular
  * tickers and, once the field is tapped, an on-screen keyboard with up to four matches above it. Typing asks
  * the provider's symbol search (stock_search.h, off the UI task); tapping a match, a popular ticker, or the
  * check key on an exact ticker adds it through settings_set_watchlist() and closes the screen. Only the "ui"

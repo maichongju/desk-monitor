@@ -17,7 +17,7 @@
 #include "wifi_page.h"
 #include "wifi_screen.h"
 
-/* Geometry for the 1280x452 screen, below the 40 px top bar (docs/mockups/settings.html). */
+/* Geometry for the 1280x452 screen, below the 40 px top bar (the settings mockup). */
 #define LIST_X      24
 #define LIST_Y      LAYOUT_EDGE
 #define LIST_W      320
@@ -70,7 +70,7 @@ static const struct {
     [CAT_ABOUT]   = {ICON_INFO, "About"},
 };
 
-/* Time picker drums (docs/mockups/settings.html, hours picker): five rows of DRUM_ROW_H, the middle one selected. */
+/* Time picker drums (the settings mockup, hours picker): five rows of DRUM_ROW_H, the middle one selected. */
 #define DRUM_ROWS   5
 #define DRUM_ROW_H  54
 #define DRUM_W      150
@@ -861,7 +861,7 @@ static void page_stocks(lv_obj_t *pane)
     seg_row(pane, "Refresh", "st.refresh", names, values, 3, true);
 }
 
-/* Flights: how the numbers are written and how far from home planes are listed (docs/mockups/settings.html). The
+/* Flights: how the numbers are written and how far from home planes are listed (the settings mockup). The
  * radius is a step, so changing the units keeps the step and only the labels and the circle's size follow. */
 static void page_flights(lv_obj_t *pane)
 {
@@ -890,7 +890,7 @@ static void page_flights(lv_obj_t *pane)
     note(pane, line);
 }
 
-/* The System page's two choices; the same ones the page's edit mode will offer (docs/mockups/system.html). */
+/* The System page's two choices; the same ones the page's edit mode will offer (the system mockup). */
 static void page_pages(lv_obj_t *pane)
 {
     static const char *const view_names[] = {"Columns", "Trends"};

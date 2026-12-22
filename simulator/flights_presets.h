@@ -1,4 +1,4 @@
-/* Simulator only: canned aircraft records, the sample data of docs/mockups/flights.html. Lets every state of the
+/* Simulator only: canned aircraft records, the sample data of the flights mockup. Lets every state of the
  * Flights page be checked without a feed; `--flights-mock n` publishes one and keeps it fresh. */
 #ifndef FLIGHTS_PRESETS_H
 #define FLIGHTS_PRESETS_H

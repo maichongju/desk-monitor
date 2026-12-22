@@ -66,7 +66,7 @@ static const subject_t SUBJECT[C_COUNT] = {
     [C_CPU_NUM] = SUBJ_CPU, [C_GPU_NUM] = SUBJ_GPU, [C_MEM_NUM] = SUBJ_MEM, [C_NET_NUM] = SUBJ_NET, [C_NET_LINES] = SUBJ_NET,
 };
 
-/* Edit mode (docs/mockups/system.html): the outline of a slot sits 10 px outside its content; the picker takes the
+/* Edit mode (the system mockup): the outline of a slot sits 10 px outside its content; the picker takes the
  * half of the page that is not being edited. */
 constexpr int OUTLINE_PAD_X = 10;
 constexpr int OUTLINE_Y = BLOCK_Y - 4;
@@ -1115,7 +1115,7 @@ static void edit_render(void)
     }
 }
 
-/* Long press: the View switch replaces the page dots and Done replaces the sun and the gear (docs/mockups/system.html). */
+/* Long press: the View switch replaces the page dots and Done replaces the sun and the gear (the system mockup). */
 static void edit_enter(void)
 {
     if (sp.edit || sp.view != VIEW_LIVE) {

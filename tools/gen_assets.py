@@ -342,7 +342,7 @@ def image_desc(name, cf, w, h, stride, size, bin_name):
 
 # ---------------------------------------------------------------- icons
 
-# 24 x 24 line icons, the same drawings as docs/mockups/mockup.js. Parts: ("stroke", path),
+# 24 x 24 line icons, the same drawings as the mockups' js. Parts: ("stroke", path),
 # ("fill", path), ("ring", (cx, cy, r)) for a circle outline, ("dot", (cx, cy, r)) for a filled circle.
 ICONS = {
     "pin": [("stroke", "M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"), ("ring", (12, 9.5, 2.5))],
@@ -387,7 +387,7 @@ ICONS = {
     "down": [("stroke", "M12 4v14M6 12l6 6 6-6")],
     "upl": [("stroke", "M12 20V6M6 12l6-6 6 6")],
     "eyex": [("stroke", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"), ("ring", (12, 12, 3)), ("stroke", "M4 4l16 16")],
-    # The System page (docs/mockups/system.html).
+    # The System page (the system mockup).
     "mem": [("stroke", "M4 7h16a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 20 16H4a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 4 7z"),
             ("stroke", "M6 10v3M10 10v3M14 10v3M18 10v3M6 16v3M10 16v3M14 16v3M18 16v3")],
     "vram": [("stroke", "M4.5 6h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"),
@@ -399,7 +399,7 @@ ICONS = {
     "speed": [("stroke", "M4 17a8 8 0 1 1 16 0M12 17l4-5")],
     "net": [("stroke", "M7 17V7M4 10l3-3 3 3M17 7v10M14 14l3 3 3-3")],
     "pc": [("stroke", "M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"), ("stroke", "M9 20h6M12 16v4")],
-    # The Flights page (docs/mockups/flights.html): a plane seen from above, nose up, rotated to its heading.
+    # The Flights page (the flights mockup): a plane seen from above, nose up, rotated to its heading.
     "plane": [("fill", "M12 1.5l1.8 7.2 8.2 4.3v2.2l-8.2-2.3-.6 5.6 2.6 1.9v1.6L12 20.7l-3.8 1.3v-1.6l2.6-1.9-.6-5.6L2 15.2V13l8.2-4.3z")],
     # The Printer page: a 3D printer (frame, nozzle, bed), the nozzle alone, and the heated bed.
     "printer": [("stroke", "M4 3h16v18H4z"), ("stroke", "M9 7h6v3l-3 3-3-3z"), ("stroke", "M7 18h10")],

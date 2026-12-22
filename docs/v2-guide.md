@@ -1,0 +1,278 @@
+# Version 2 guide
+
+How to build version 2 of the screen. Work happens on the `v2` branch. The approved look is the Graphite mockup. Mockups are kept outside this repository, on purpose; ask the owner for the current one. This file gives the rules and exact values behind it.
+
+**Which document wins.** For anything you see or touch, this guide and the mockup win over [design.md](design.md) and the older mockups, which describe version 1. For data, tasks, networking and code layers, [architecture.md](architecture.md) still holds. When a rule here turns out to be wrong, change this file in the same commit as the code.
+
+Rules marked **(proposed)** were not in the approved mockup. They fill a gap, and the owner can still overrule them.
+
+## 1. The ten rules
+
+1. **Home is a glance, a page is the detail.** Do not copy a page's content onto Home.
+2. **Blocks sit on one grid** and always fill it. A block with nothing to say leaves, and its neighbours take the room. No holes.
+3. **A block that needs attention lights up and takes its whole row.** Only its neighbour gives way.
+4. **Orange means a warning, red means failed.** Never use either as decoration.
+5. **Nine text styles, three icon sizes.** No others. Nothing under 20 px: if it does not fit, show less.
+6. **Draw rich looks once, then update small areas.** No blur, no see-through layers, no full-screen animation.
+7. **Only real data.** Check the C struct before drawing a value. A missing value is `--`, never 0.
+8. **Never a blank screen.** Every block has its loading, old, missing and offline look.
+9. **Only the large weather picture moves by itself.**
+10. **Mockup first.** A new or changed screen is drawn and approved before it is built. Mockup files are never added to this repository.
+
+## 2. Grid
+
+The screen is 1280 x 452. All numbers are pixels.
+
+| Thing | Value |
+| --- | --- |
+| Margin left, right and bottom | 16 |
+| Margin top | 16 on Home, 60 on every other page (under the title bar) |
+| Gap between blocks | 14 |
+| Gap between tiles (small blocks of one kind) | 10 (12 for the printer's filament units) |
+| Corner radius | block 26, tile 22, control 16, list row 14 |
+| Block padding | 16 to 18 top and bottom, 20 to 24 left and right |
+| Block edge | 1 px line, lighter along the top |
+
+Every column on a page starts at the same top edge and ends at the same bottom edge (436). The owner calls a page unbalanced when neighbours differ in **height**; different widths are fine.
+
+**Title bar** (every page except Home): back arrow and page name at the left, clock at the right, both 24 px, in the 44 px above the blocks. A short note may sit in the centre ("11 in range", "Updated 35 min ago"). Home has no title bar: its own clock is the clock.
+
+**Touch.** Anything you can tap is at least 48 px high, with 52 px for buttons and switches, 62 px for Settings names and 66 px for keyboard keys. The whole block or row is the target, not the icon in it.
+
+### Pages
+
+| Page | Blocks (x, y, width, height) |
+| --- | --- |
+| Home | now 16,16,486,420; top row y 16 height 236; bottom row y 266 height 170; both rows x 516 to 1264 |
+| Weather | now 16,60,300,376; chart 330,60,690,236; five day tiles y 310, 130 x 126; three instruments x 1034, 230 x 116 |
+| Stocks | detail 16,60,762,270; five period tiles y 344 height 92; stock tiles x 792 to 1264, two columns (one column for four or fewer) |
+| System | CPU, GPU, memory 319 x 376; disks 1014,60,250,240; network 1014,314,250,122. With no GPU the other two are 485 wide |
+| Printer | picture 16,60,300,376; progress 330,60,690,223; filament 330,297,690,139; temperatures x 1034, 230 wide |
+| Flights | radar 16,60,374,376; plane 404,60,860,150; list 404,224,860,212 with 48 px rows |
+| Settings | names 16,60,300,376; controls 330,60,934,376 |
+| Pull-down menu | 16,12,1248,292 |
+
+## 3. Colour
+
+All colours live in one header, `ui/style.h` (section 8). A page never writes a colour number.
+
+| Name | Value | Use |
+| --- | --- | --- |
+| Background | `#0B0C10` | behind the blocks |
+| Text | `#FFFFFF` | values and names |
+| Quiet text | `#A9AFC0` | labels, units, second lines. `#D5DBEA` on the weather blocks, `#D9D3E2` on lit blocks |
+| Up | `#7BE8A8` | price up, good air |
+| Down | `#FF9C8C` | price down |
+| Warning | `#FFC56B` | needs a look: too hot, paused, low, old data |
+| Failed | `#FF7A6B` | failed, emergency, Forget, Remove |
+| Main button | `#4F8DFF` | the one main action, a switch that is on, the text cursor |
+
+| Block | Top to bottom | Edge | Top edge |
+| --- | --- | --- | --- |
+| Normal | `#20222C` to `#14151B` | `#2A2D38` | `#454A59` |
+| Lit, good news | `#3D3159` to `#1C1829` | `#6D5A9C` | `#A48FD8` |
+| Lit, warning | `#4D2C1D` to `#22160F` | `#A05C38` | `#E08A58` |
+| Lit, focus time is up | `#2F5FB0` to `#1B2F5A` | `#5F8FE0` | `#9CC2FF` |
+| Weather: snow, cloud, fog | `#46587C` to `#1D2434` | `#6F86B4` at 40% | `#6F86B4` |
+| Weather: rain, storm | `#2F5478` to `#17222F` | `#5A8AB8` at 40% | `#5A8AB8` |
+| Weather: sun | `#2F74C4` to `#1A2F55` | `#7DB4F0` at 40% | `#7DB4F0` |
+| Weather: night | `#37356B` to `#191930` | `#6A68AD` at 40% | `#6A68AD` |
+| Weather: unknown | `#2C2F3B` to `#171920` | `#6B7288` at 40% | `#6B7288` |
+
+| Topic | Chart or ring, left to right |
+| --- | --- |
+| CPU | `#7CF0D8` to `#6FA8FF` |
+| GPU | `#6FA8FF` to `#9D9BFF` |
+| Memory | `#9D9BFF` to `#7CF0D8` |
+| Print | `#B48CFF` to `#F08FD0` |
+| Focus | `#8FC4FF` to `#4F8DFF` |
+| Any of them in warning | `#FFC56B` to `#FF7A4D` |
+
+Controls: button `#343847`, chosen list row `#30333F`, switch track off `#3A3E4D`, choice bar `#0E0F14` with `#3F4455` for the chosen part, bar track `#343746`, loading shape `#2B2E3A`, menu tile `#31343F` on a `#22252F` panel.
+
+Colour is never the only sign: a price also has + or -, a warning also has words.
+
+## 4. Text
+
+One typeface, Archivo, as bitmap fonts made by `tools/gen_assets.py`. The letters are ASCII, the degree sign and the bullet (for hidden passwords).
+
+| Size and weight | Characters | Letter spacing | Use | File |
+| --- | --- | --- | --- | --- |
+| 20 medium | all | 0 | labels, units, chart axes | 7 KB |
+| 24 medium | all | 0 | normal text, list rows, buttons, title bar | 10 KB |
+| 30 semibold | all | 0 | block titles, medium values, menu and keyboard | 15 KB |
+| 44 semibold | all | -2 | large values: feels-like, time left, route | 34 KB |
+| 56 semibold | all | -3 | printer temperatures, ring percent, short messages | 54 KB |
+| 80 semibold | all | -4 | the main value or word of a block | 111 KB |
+| 104 semibold | digits and `- . : % °` | -5 | the biggest number of a page | 28 KB |
+| 172 semibold | digits and colon | -9 | Home clock | 62 KB |
+| 320 semibold | digits and colon | -18 | bedside clock | 212 KB |
+
+About 533 KB, measured with the project's own generator at 4 bits per pixel. Storing the 320 px digits at 2 bits should halve them; look at the result first.
+
+- **Values lead, labels are quiet.** One main value to a block.
+- A percent sign beside an 80 or 104 px number is 30 px.
+- Text that can be long is cut with an ellipsis. It never scrolls and never shrinks.
+- Try every block with its longest word and widest number: `100%`, `-29°`, `712450`, "Freezing drizzle", "Wednesday 30 September".
+- **Words are plain and short**, in sentence case: "Snow until 22:00", "Filament ran out, load a new spool". Say what happened, then what to do.
+
+## 5. Pictures and charts
+
+**Icons** are single-colour masks at 24, 36 and 72 px from `tools/gen_assets.py`. Version 2 adds screen off, pause and stop. Use an icon in place of a word only when nobody has to guess. A plane on the radar turns to its heading.
+
+**Weather pictures** are drawn by code, never stored. The large one (112 px, Home and Weather) is `ui/weather_picture.h`; the still ones (48 and 80 px) are `weather_draw_still()` in `core/weather/weather_draw.h`. The large picture needs the pixels behind it, so the page must keep them (section 6). It ends on the same edge for every kind of weather: right on Home, left on Weather.
+
+**Charts answer a question.** Each has a plain sentence or a value with it, and labelled times when time matters.
+
+- Line: 4 px with a wide faint line under it (13 px at 22%) and a fill that fades out downwards. This glow is drawn, not blurred.
+- Ring: 15 px wide with round ends, on a faint full circle.
+- Small instruments (wind dial, sun arc, mini radar) are preferred to a line of text.
+- Tapping a tile switches the chart beside it: days on Weather, periods on Stocks. The chosen period stays when the stock changes.
+- No map behind the radar.
+
+## 6. What the board can draw
+
+The graphics hardware copies **solid, unscaled, unturned pictures** and fills **square, single-colour areas**. Everything else (round corners, gradients, see-through, turning, text) is drawn by the processor. This was read in LVGL 9.6's driver; nothing has been measured on the board yet.
+
+**Do**
+
+- Draw a page's blocks once into a still picture, then put text and charts on top. Redraw it only when the layout, the weather colour or a lit row changes.
+- Update only what changed: compare first, then redraw that one label or chart.
+- Compose anything that moves into one small solid picture, as the weather picture does.
+- Mix dimmed colours beforehand. Old data at 50% is a darker colour, not a see-through layer.
+- For night, turn the backlight down.
+- Slide finished pictures when changing page.
+
+**Do not**
+
+- Blur, shadows, glass, or opacity on a block or a page.
+- Turning or scaling pictures while running, beyond the small plane icon.
+- Animating a gradient, a full block or the whole screen.
+- Allocating memory on every refresh.
+
+**Memory.** One full-screen picture is 1.7 MB. Keep at most two still pages, the one on screen and the one coming in **(proposed)**. The large weather picture needs 125 KB while shown. Flash is assumed to be 16 MB until a boot log proves it.
+
+**How often things change**
+
+| What | How often |
+| --- | --- |
+| Clock | once a minute |
+| PC values and charts | once a second, on the visible page only |
+| Weather, stocks, printer, flights | when the record's version changes |
+| Large weather picture | 20 or 30 times a second, stopped while hidden or the screen is off |
+
+## 7. Behaviour
+
+### What Home shows
+
+The left block is always there: clock, date, temperature, **feels-like (always)**, one line ("Snow until 22:00" while something falls, otherwise the condition) and the picture.
+
+| Situation | Top row | Bottom row |
+| --- | --- | --- |
+| Normal | CPU, GPU, four stocks | print, closest plane |
+| Focus timer runs, printing | same | print, focus |
+| Focus timer runs, not printing | same | focus, closest plane |
+| PC off | next four days, four stocks | the same rules; one block alone takes the row |
+| Nothing going on | next four days, wide | four stock tiles |
+| PC too hot | lit row: temperature, CPU, GPU | unchanged |
+| Print nearly done | unchanged | lit row: time left |
+| Focus time is up | unchanged | lit row until tapped |
+
+- A PC that is off is left out, never shown as offline.
+- When two things want the bottom row, the order is: focus time is up, print failed, print paused, print nearly done **(proposed)**. Nearly done means five minutes or less **(proposed)**.
+- This choice is logic, so it belongs in `core/home.c` with tests, not in the page.
+
+### Moving around **(proposed where the mockup shows no gesture)**
+
+- Tap a block on Home to open its page. The back arrow returns to Home.
+- Swipe left and right to change page, as today. Pages has their order.
+- Swipe down from the top for the menu: brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings.
+- Nothing returns or closes by itself, except the menu.
+
+### States
+
+| State | Look |
+| --- | --- |
+| First start, nothing saved | grey shapes in the final layout, no words, no numbers. The clock and the names already known still show |
+| Old data | content dimmed to half, with an orange clock icon and the age ("Updated 35 min ago"). The clock stays bright |
+| One value missing | `--` for that value, or its line left out |
+| No source | one full-width block: an 80 px sentence, a 24 px line saying what to do, and a button if there is an action |
+| Nothing to show | say it plainly: "No planes nearby" |
+| After sunset | the same screen, about 20% dimmer |
+| Bedside hours | clock and date only, warm brown on black |
+
+Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for the printer and 30 seconds for planes. These limits already live next to each record in `core/`.
+
+## 8. Code
+
+[architecture.md](architecture.md) sets the layers and the C23 style. Version 2 adds:
+
+- **Shared parts before pages.** Version 1 has six page files of about 850 to 1,340 lines, and many of them carry their own copy of the same small helpers (`icon`, `box`, `text`). In version 2 a part used twice is a file of its own.
+
+  | File | Holds |
+  | --- | --- |
+  | `ui/style.h` | every colour, font and icon size of this guide |
+  | `ui/layout.h` | the grid numbers of section 2 |
+  | `ui/block.*` | blocks and tiles, lit and normal, drawn into the still picture |
+  | `ui/chart.*`, `ui/ring.*` | line charts and rings |
+  | `ui/controls.*` | button, switch, choice bar, slider, settings row |
+  | `ui/state_view.*` | loading shapes, old-data note, full-width message |
+  | `ui/weather_picture.*` | the moving weather picture (done) |
+
+- **A page only places parts and fills them.** Aim for 500 lines or fewer. No colour numbers, font names or grid numbers in a page.
+- **Decisions live in `core/`** (what to show, which warning wins, how a number reads) with a test. `ui/` has no rules about data.
+- **The UI never waits.** Only the `ui` task touches LVGL. It reads the store and draws.
+- **One page at a time.** A new page replaces the old file under the same name. `ui/theme.h` and `ui/glyph.*` stay until the last old page is gone, then both are deleted. A file uses `style.h` or `theme.h`, never both.
+- **Names say the job**, one name for file, functions, macros and test, with no project prefix.
+- **Nothing outside this repository** is mentioned in it: no machine paths, no secrets.
+
+## 9. Changes needed in `core/`
+
+| Change | Why |
+| --- | --- |
+| Hourly weather from 6 hours to 120 (`WEATHER_HOURS`), with a larger reply buffer (`OPENMETEO_REPLY_MAX`) | the Weather chart, its five days, and "Snow until 22:00" on Home |
+| Keep the daily closes of the selected stock (about 1 KB) | the 5 days to 52 weeks charts. The reply is already fetched and thrown away |
+| New Home settings: show PC, stocks, printer, plane; PC heat warning at 80, 85 or 90 degrees | Settings, Home |
+| Page order and hidden pages | Settings, Pages. Not in the settings table today |
+| Remove `home.layout`, `home.cols`, `home.wxbg`, `wx.row0` to `wx.row2`, `sys.view`, `sys.c0` to `sys.c3`, `sys.t2`, `sys.t3` when their old pages go | version 2 has one layout. Only after the list in section 10 is confirmed |
+| Home's choice of blocks and warnings | section 7 |
+
+The PC agent reads and writes settings by name, so a changed key also means `protocol/README.md` and the agent. A saved file that still has an old key must load without trouble; test it.
+
+## 10. Not drawn yet
+
+These exist in version 1 but have no version 2 mockup. Draw and approve each before its page is built, so that no feature is lost by accident.
+
+- Stocks: removing and reordering the list; the Add stock search
+- Printer: warnings, their list and the detail with its QR code; the external spool while it prints; the setup window
+- Settings: city search; the time pickers and Set time; joining a hidden Wi-Fi network; the PC pairing code
+- Home: a failed or paused print; a print with no plane; stocks switched off or an empty list
+
+**Version 1 choices the new design leaves out** (the owner has not confirmed this list): Home's two and three column choices, the Simple layout, the weather background switch, the Weather page's block editor, and the System page's views and slots. The radar map is out too; that one is approved.
+
+## 11. Build order
+
+1. **Foundation:** fonts and icons, `style.h`, `layout.h`, blocks, chart, ring, controls, and one simulator screen that shows every part.
+2. **Data:** the changes in section 9, with tests.
+3. **Home, title bar and pull-down menu.**
+4. **Weather**, then **Stocks**, **System**, **Printer**, **Flights**.
+5. **Settings**, keyboard and the smaller screens.
+6. **Clean up:** delete the old theme, glyphs, images and settings; rewrite the version 1 parts of design.md.
+
+When the board arrives, measure step 1 on it before going further: the time to draw a still page, the time for a page change, and the weather picture.
+
+## 12. Done means
+
+- [ ] It matches the mockup side by side at 1280 x 452, and reads well at real size.
+- [ ] Every state in section 7 was seen in the simulator, using its presets.
+- [ ] The longest text and the widest numbers fit.
+- [ ] Only the fonts, icons, colours and grid of this guide are used.
+- [ ] Only changed areas redraw; nothing moves while its page is hidden.
+- [ ] New logic is in `core/` with a test. All tests pass, and so does `--swipe-test`.
+- [ ] This guide, the mockup and the code still say the same thing.
+- [ ] The commit says what was not tested on the real board.
+
+## 13. Open questions
+
+1. **Accented letters.** Names like "Montréal" need them. Adding European letters costs about 85 KB for sizes 20, 24 and 30.
+2. **Flash size**, and whether 20 px is large enough on the real panel. Both need the board.

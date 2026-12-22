@@ -1,4 +1,4 @@
-/* The Weather page (design.md "Weather page layout", mockup docs/mockups/weather.html): the fixed top
+/* The Weather page (design.md "Weather page layout", the weather mockup): the fixed top
  * zone and the right side read from STORE_WEATHER; the editable zone is a grid of blocks with an
  * on-device slot picker (long press to edit). Only the "ui" task may call these. */
 #ifndef WEATHER_PAGE_H

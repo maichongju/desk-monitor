@@ -1,4 +1,4 @@
-/* The Wi-Fi category of Settings (docs/mockups/settings.html, "Wi-Fi"): a Scan button, the network the device is on
+/* The Wi-Fi category of Settings (the settings mockup, "Wi-Fi"): a Scan button, the network the device is on
  * (with Disconnect and Forget), then the nearby networks, strongest first, and "Join other" for a hidden one.
  * Tapping a network joins it; one that needs a password opens the password screen (wifi_screen.h). The host
  * calls wifi_poll() a few times a second whether or not this page is showing; the page only draws what the

@@ -1,5 +1,5 @@
 /* Simulator only: canned stock records for the five market states (open, pre-market, after hours,
- * overnight, closed), the demo data of docs/mockups/stocks.html. Lets every state of the Stocks page be
+ * overnight, closed), the demo data of the stocks mockup. Lets every state of the Stocks page be
  * checked at any hour; `--stocks-mock n` turns the stocks job off and publishes one. */
 #ifndef STOCKS_PRESETS_H
 #define STOCKS_PRESETS_H

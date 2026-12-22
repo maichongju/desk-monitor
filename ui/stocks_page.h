@@ -1,4 +1,4 @@
-/* The Stocks page (design.md "Detail layout", mockup docs/mockups/stocks.html): the watchlist on the
+/* The Stocks page (design.md "Detail layout", the stocks mockup): the watchlist on the
  * left, the selected stock on the right, all read from STORE_STOCKS. Only the "ui" task may call these. */
 #ifndef STOCKS_PAGE_H
 #define STOCKS_PAGE_H

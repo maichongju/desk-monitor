@@ -1,4 +1,4 @@
-/* The map behind the Flights radar (docs/mockups/flights.html): one picture of the land around the home point, made
+/* The map behind the Flights radar (the flights mockup): one picture of the land around the home point, made
  * on the device from OpenStreetMap tiles. The nine tiles around home at one zoom level are fetched, stitched,
  * cut to the radar's scale and darkened, and the result is a 380 x 380 RGB565 image the page shows under the rings.
  *

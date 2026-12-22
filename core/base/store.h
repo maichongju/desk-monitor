@@ -69,6 +69,10 @@ void store_init(store_t *s, const hal_lock_t *lock);
 [[nodiscard]] bool store_publish(store_t *s, store_id_t id, const void *data, size_t size,
                                  store_src_t src, uint32_t now_ms);
 
+/* Replaces the body of a published record with the same data seen differently (another part of it shown): the
+ * version changes so readers redraw, the age and source stay. False before the first publish. */
+[[nodiscard]] bool store_amend(store_t *s, store_id_t id, const void *data, size_t size);
+
 /* Freshness and version without copying the record. False for an unbound slot. */
 [[nodiscard]] bool store_info(const store_t *s, store_id_t id, uint32_t now_ms, store_info_t *out);
 

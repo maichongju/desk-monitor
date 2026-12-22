@@ -14,7 +14,7 @@
 #include "stocks_style.h"
 #include "theme.h"
 
-/* Every number below is measured from docs/mockups/flights.html (screens 1 to 6, 1280 x 452 with the 40 px bar
+/* Every number below is measured from the flights mockup (screens 1 to 6, 1280 x 452 with the 40 px bar
  * included). Colours are the mockup's own, shared with the Stocks page (stocks_style.h). */
 
 constexpr int RADAR_X = 36;              /* the radar's 380 px box */

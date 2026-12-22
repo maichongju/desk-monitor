@@ -18,7 +18,7 @@ A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 scr
 | `ui-design/` | EEZ Studio project and export notes | empty |
 | `sdcard/` | Asset pack; its contents are copied to the SD card root | empty |
 | `protocol/` | PC link protocol: spec, JSON schema and sample messages for the firmware and agent tests | working: the simulator and the agent speak it over a WebSocket |
-| `docs/` | Design, architecture, versions, hardware notes and the HTML mockups | started |
+| `docs/` | Design, [version 2 guide](docs/v2-guide.md), architecture, versions and hardware notes | started |
 
 ## Version
 

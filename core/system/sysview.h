@@ -1,5 +1,5 @@
 /* What the System page decides and prints from the PC sample: which colour a value gets, and how an amount or a
- * drive capacity reads (docs/mockups/system.html). Pure C, no LVGL, no platform headers. */
+ * drive capacity reads (the system mockup). Pure C, no LVGL, no platform headers. */
 #ifndef SYSVIEW_H
 #define SYSVIEW_H
 

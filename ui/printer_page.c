@@ -16,7 +16,7 @@
 #include "theme.h"
 #include "weather/weather.h"
 
-/* The Printer page of docs/mockups/printer.html: a place for the picture of the plate on the left and one block of
+/* The Printer page of the printer mockup: a place for the picture of the plate on the left and one block of
  * numbers on the right (the answer, the bar, the temperatures, the spools of the unit in use). Coordinates are those of
  * the mockup: the tile is 1280 x 452 and the bar covers its top 40 px.
  *
@@ -641,7 +641,7 @@ static void overview_view(lv_obj_t *p, const ctx_t *c, const unit_t *u, int n)
     }
 }
 
-/* ---- warnings: the chip on the page, the list over it and the detail screen (docs/mockups/printer.html, "Warnings") ---- */
+/* ---- warnings: the chip on the page, the list over it and the detail screen (the printer mockup, "Warnings") ---- */
 
 constexpr int OVER_ROW_H = 72;
 constexpr int OVER_HEAD_H = 64;

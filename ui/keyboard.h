@@ -1,4 +1,4 @@
-/* The on-screen keyboard shared by the city search and the Add stock screen (docs/mockups/settings.html and
+/* The on-screen keyboard shared by the city search and the Add stock screen (the settings mockup and
  * stocks.html, ".kb"): four rows of 62 px keys across 1208 px, letters or symbols, a shift key, backspace and a
  * check key. It types nothing itself: it reports keys to its owner, which keeps the text. Only the "ui" task may
  * call these (LVGL is single threaded). */

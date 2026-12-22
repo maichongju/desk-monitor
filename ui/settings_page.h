@@ -1,5 +1,5 @@
 /* The Settings screen: a category list on the left, the controls of the selected category on the right
- * (docs/mockups/settings.html). Only the "ui" task may call these (LVGL is single threaded). */
+ * (the settings mockup). Only the "ui" task may call these (LVGL is single threaded). */
 #ifndef SETTINGS_PAGE_H
 #define SETTINGS_PAGE_H
 

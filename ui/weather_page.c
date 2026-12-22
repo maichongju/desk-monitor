@@ -458,11 +458,13 @@ void weather_page_edit(bool on, int row, int col)
 
 /* ---- hours and days ---- */
 
+constexpr int HOURS_SHOWN = 6;   /* the record holds far more (WEATHER_HOURS) */
+
 static void build_hours(const weather_rec_t *w, bool ghost)
 {
     lv_obj_clean(wp.hours);
-    int col_w = RIGHT_W / WEATHER_HOURS;
-    for (int i = 0; i < WEATHER_HOURS; i++) {
+    int col_w = RIGHT_W / HOURS_SHOWN;
+    for (int i = 0; i < HOURS_SHOWN; i++) {
         const weather_hour_t *h = &w->hours[i];
         lv_obj_t *c = box(wp.hours, i * col_w, 0, col_w, HOURS_H);
         lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
@@ -770,8 +772,8 @@ static void build_skeleton(void)
     skeleton_shape(wp.skeleton, LAYOUT_MARGIN + 190, HERO_Y + 70, 56, 26, false);
     skeleton_shape(wp.skeleton, LAYOUT_MARGIN + LEFT_W - GLYPH_COL_W + 20, HERO_Y + 8, 112, 112, true);
     skeleton_shape(wp.skeleton, LAYOUT_MARGIN + LEFT_W - GLYPH_COL_W + 20, HERO_Y + 128, 110, 24, false);
-    int col_w = RIGHT_W / WEATHER_HOURS;
-    for (int i = 0; i < WEATHER_HOURS; i++) {
+    int col_w = RIGHT_W / HOURS_SHOWN;
+    for (int i = 0; i < HOURS_SHOWN; i++) {
         int cx = RIGHT_X + i * col_w + col_w / 2;
         skeleton_shape(wp.skeleton, cx - 28, TOP_Y, 56, 20, false);
         skeleton_shape(wp.skeleton, cx - 22, TOP_Y + 31, 44, 44, true);

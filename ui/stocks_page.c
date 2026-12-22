@@ -12,7 +12,7 @@
 #include "theme.h"
 #include "layout.h"
 
-/* Every number below is measured from docs/mockups/stocks.html (states E1 and G1 to G4, LAYOUT_SCREEN_W x 452 screen, the
+/* Every number below is measured from the stocks mockup (states E1 and G1 to G4, LAYOUT_SCREEN_W x 452 screen, the
  * 40 px bar included), and the colours are the mockup's own: the page does not use the shared theme colours. */
 
 constexpr int LIST_Y = 54;

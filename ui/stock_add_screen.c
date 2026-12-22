@@ -9,7 +9,7 @@
 #include "theme.h"
 #include "layout.h"
 
-/* Every number below is measured from docs/mockups/stocks.html (G3 and G4, 1280 x 452 with the 40 px bar), in the
+/* Every number below is measured from the stocks mockup (G3 and G4, 1280 x 452 with the 40 px bar), in the
  * screen's own coordinates. */
 #define FIELD_Y    48
 #define FIELD_H    64

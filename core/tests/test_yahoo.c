@@ -193,6 +193,7 @@ static size_t make_year(void)
 static void check_year(void)
 {
     stock_t s;
+    static stock_history_t h;
     size_t n = make_year();
     assert(bars > 240 && bars < 270);
 
@@ -215,7 +216,7 @@ static void check_year(void)
 
     /* Regular hours: the close block is the previous close, so it needs the year for its own change. */
     assert(parse("AAPL", true, T_REGULAR, T_REGULAR, true, &s) == YAHOO_OK);
-    assert(yahoo_parse_year(year, n, &s) == YAHOO_OK);
+    assert(yahoo_parse_year(year, n, &s, nullptr) == YAHOO_OK);
     assert(s.ret_5d.valid && s.ret_5d.v == stocks_pct_of(c[k], c[k - 5]).v);
     assert(s.ret_3m.valid && s.ret_3m.v == stocks_pct_of(c[k], c[j3]).v);
     assert(s.ret_ytd.valid && s.ret_ytd.v == stocks_pct_of(c[k], c[jy]).v);
@@ -224,21 +225,41 @@ static void check_year(void)
 
     /* After hours the close block already has its change; the year call leaves it alone. */
     assert(parse("AAPL", true, CLOSE_TIME, T_POST, true, &s) == YAHOO_OK);
-    assert(yahoo_parse_year(year, n, &s) == YAHOO_OK && s.ref_pct.v == -183 && s.ret_5d.valid);
+    assert(yahoo_parse_year(year, n, &s, nullptr) == YAHOO_OK && s.ref_pct.v == -183 && s.ret_5d.valid);
 
     /* Without the day first there is nothing to anchor the returns to. */
     stock_t blank = {.symbol = "AAPL"};
-    assert(yahoo_parse_year(year, n, &blank) == YAHOO_NO_DATA && !blank.ret_5d.valid);
+    assert(yahoo_parse_year(year, n, &blank, nullptr) == YAHOO_NO_DATA && !blank.ret_5d.valid);
 
     /* A short history gives only the returns it can: 3 bars means no 5D and no 3M. */
     static const char SHORT[] =
         "{\"chart\":{\"result\":[{\"meta\":{\"gmtoffset\":-18000},\"timestamp\":[1793197800,1793284200,1793543400],"
         "\"indicators\":{\"quote\":[{\"close\":[100.0,101.0,102.0]}]}}],\"error\":null}}";
     assert(parse("AAPL", true, T_REGULAR, T_REGULAR, true, &s) == YAHOO_OK);
-    assert(yahoo_parse_year(SHORT, sizeof SHORT - 1, &s) == YAHOO_OK);
+    assert(yahoo_parse_year(SHORT, sizeof SHORT - 1, &s, &h) == YAHOO_OK);
     assert(!s.ret_5d.valid && !s.ret_3m.valid && !s.ret_ytd.valid);
+    assert(strcmp(h.symbol, "AAPL") == 0 && h.count == 3 && h.close[0] == 10000 && h.close[2] == 10200);
+    size_t from = 9, len = 9;
+    bool full = true;
+    for (stock_period_t p = STOCK_PERIOD_5D; p <= STOCK_PERIOD_52W; p++) {   /* short: all there is, and said so */
+        assert(stocks_history_window(&h, p, &from, &len, &full) && from == 0 && len == 3 && !full);
+    }
 
-    assert(yahoo_parse_year("nope", 4, &s) == YAHOO_BAD_JSON);
+    assert(yahoo_parse_year("nope", 4, &s, &h) == YAHOO_BAD_JSON && h.count == 3);   /* untouched */
+
+    /* The whole year, with its gap: one close for every bar that had one, each with its day. */
+    n = make_year();
+    assert(parse("AAPL", true, T_REGULAR, T_REGULAR, true, &s) == YAHOO_OK);
+    assert(yahoo_parse_year(year, n, &s, &h) == YAHOO_OK && h.count == m);
+    assert(h.day[0] == day[0] && h.day[100] == day[100] && h.day[m - 1] == day[k] && h.close[100] == c[100]);
+    assert(stocks_history_window(&h, STOCK_PERIOD_5D, &from, &len, &full) && from == (size_t)m - 6 && len == 6 && full);
+    assert(stocks_history_window(&h, STOCK_PERIOD_3M, &from, &len, &full) && from == (size_t)j3 && from + len == (size_t)m && full);
+    size_t three = from;
+    assert(stocks_history_window(&h, STOCK_PERIOD_6M, &from, &len, &full) && from < three && full);
+    assert(h.day[from] <= yahoo_days_from_civil(2026, 5, 2) && h.day[from + 1] > yahoo_days_from_civil(2026, 5, 2));
+    assert(stocks_history_window(&h, STOCK_PERIOD_52W, &from, &len, &full) && from == 0 && len == (size_t)m && full);
+    static const stock_history_t NONE;
+    assert(!stocks_history_window(&NONE, STOCK_PERIOD_5D, &from, &len, &full));
 }
 
 int main(void)

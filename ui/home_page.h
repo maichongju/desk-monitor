@@ -1,4 +1,4 @@
-/* The Home page (design.md, Home page row; mockup docs/mockups/home.html): the clock, the date, a PC line and the
+/* The Home page (design.md, Home page row; the home mockup): the clock, the date, a PC line and the
  * top stocks on the left, the weather on the right, in the Detail or the Simple layout. It reads STORE_TIME,
  * STORE_WEATHER, STORE_STOCKS and STORE_SYS and leaves out whatever has no data. Only the "ui" task may call these. */
 #ifndef HOME_PAGE_H

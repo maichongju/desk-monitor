@@ -372,7 +372,7 @@ yahoo_status_t yahoo_parse_day(const char *text, size_t len, int64_t now_unix, b
 
 constexpr int YEAR_MAX = 300;
 
-yahoo_status_t yahoo_parse_year(const char *text, size_t len, stock_t *s)
+yahoo_status_t yahoo_parse_year(const char *text, size_t len, stock_t *s, stock_history_t *history)
 {
     json_t meta, result;
     yahoo_status_t st = open_result(text, len, &meta, &result);
@@ -456,5 +456,15 @@ yahoo_status_t yahoo_parse_year(const char *text, size_t len, stock_t *s)
         }
     }
     *s = t;
+    if (history != nullptr) {
+        *history = (stock_history_t){};
+        memcpy(history->symbol, s->symbol, sizeof history->symbol);
+        for (int i = k + 1 > STOCK_HISTORY_MAX ? k + 1 - STOCK_HISTORY_MAX : 0; i <= k; i++) {
+            if (day[i] >= 0 && day[i] <= UINT16_MAX) {
+                history->day[history->count] = (uint16_t)day[i];
+                history->close[history->count++] = cents[i];
+            }
+        }
+    }
     return YAHOO_OK;
 }

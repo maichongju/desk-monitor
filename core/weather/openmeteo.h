@@ -13,13 +13,14 @@
 extern "C" {
 #endif
 
-/* Longest reply the parser is asked to handle; the reply for one place is about 2 KB. */
-constexpr size_t OPENMETEO_REPLY_MAX = 8192;
+/* Longest reply the parser is asked to handle. With 120 hours a reply for one place is about 6 KB, and about 7 KB
+ * with the widest value in every field; the rest is room to spare. */
+constexpr size_t OPENMETEO_REPLY_MAX = 16 * 1024;
 
 /* Buffer size that always holds the request URL. */
 constexpr size_t OPENMETEO_URL_MAX = 640;
 
-/* Writes the forecast URL for `place` into `buf` (current conditions, the next six hours, five days).
+/* Writes the forecast URL for `place` into `buf` (current conditions, the next WEATHER_HOURS hours, five days).
  * Returns the length, or 0 if it does not fit in `cap` bytes. Times come back in the place's own
  * time zone, and temperatures in Celsius and wind in km/h whatever the unit setting is. */
 size_t openmeteo_url(char *buf, size_t cap, const place_t *place);

@@ -1,4 +1,4 @@
-/* The city search screen of Settings > Time & place (docs/mockups/settings.html, "City search"): a text
+/* The city search screen of Settings > Time & place (the settings mockup, "City search"): a text
  * field, up to three match chips and an on-screen keyboard. Typing then the check key asks the service
  * (city_search.h, off the UI task); tapping a chip saves that place, switches Location to Manual and
  * closes the screen. Only the "ui" task may call these (LVGL is single threaded). */
