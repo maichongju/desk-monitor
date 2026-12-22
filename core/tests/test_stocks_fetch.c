@@ -213,9 +213,13 @@ static void test_history_follows_the_selection(void)
     stocks_fetch_set_focus(&f, "AAPL");
     assert(published().history.count == 8);
 
-    /* A stock that leaves the list takes its closes with it. */
+    /* A stock that leaves the list takes its closes with it, and the prices that stay keep their age. */
     const char *rest[] = {"NVDA"};
+    fake_now += 5'000;
+    assert(store_info(&store, STORE_STOCKS, fake_now, &before));
     stocks_fetch_set_list(&f, rest, 1);
+    assert(store_info(&store, STORE_STOCKS, fake_now, &after));
+    assert(after.version != before.version && after.age_ms == before.age_ms && after.age_ms >= 5'000);
     stocks_fetch_set_list(&f, list, 2);
     assert(published().history.count == 0);
 }

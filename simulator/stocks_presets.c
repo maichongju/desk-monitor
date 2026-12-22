@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <SDL.h>
+
 typedef struct {
     const char *symbol, *name;
     int32_t     prev;       /* previous close, cents */
@@ -12,7 +14,7 @@ typedef struct {
     int32_t     ret[3];     /* 5D, 3M, YTD */
 } demo_t;
 
-static const demo_t DEMO[STOCKS_MAX] = {
+static const demo_t DEMO[] = {
     {"AAPL",  "Apple",         22756,   80,   14, {120, 640, 1820}},
     {"NVDA",  "Nvidia",        14292, -120,  -29, {-210, 10820, 14630}},
     {"MSFT",  "Microsoft",     41720,   30,    4, {80, 410, 1260}},
@@ -21,9 +23,16 @@ static const demo_t DEMO[STOCKS_MAX] = {
     {"AMZN",  "Amazon",        19620,  110,   20, {150, 780, 1490}},
     {"BRK.A", "Berkshire",  71245000,  -10,    2, {20, 210, 940}},
     {"RY.TO", "Royal Bank",    28310,   80,    0, {60, 330, 1180}},
+    {"SHOP.TO", "Shopify",     15096,   89,    0, {310, 1240, 2760}},
+    {"GOOGL", "Alphabet",      17120,   50,   -6, {-40, 530, 2210}},
 };
+constexpr int DEMO_COUNT = sizeof DEMO / sizeof DEMO[0];
 
-static const char *const NAMES[STOCKS_PRESET_COUNT] = {"open", "pre-market", "after hours", "overnight", "closed"};
+/* Presets after the five market states: the market is open in all of them. */
+enum { PRESET_LONG = 5, PRESET_MISSING, PRESET_NEW };
+
+static const char *const NAMES[STOCKS_PRESET_COUNT] = {"open", "pre-market", "after hours", "overnight", "closed",
+                                                         "long numbers", "missing values", "new on the market"};
 
 const char *stocks_preset_name(int index)
 {
@@ -33,6 +42,11 @@ const char *stocks_preset_name(int index)
 static int32_t pct_of(int32_t base, int32_t hundredths)
 {
     return (int32_t)llround((double)base * (1.0 + hundredths / 10000.0));
+}
+
+static int32_t larger(int32_t a, int32_t b)
+{
+    return a > b ? a : b;
 }
 
 /* A believable walk from `from` to `to` over the slots [a, b): a slow drift with a few wiggles. */
@@ -46,15 +60,14 @@ static void walk(stock_t *s, int a, int b, int32_t from, int32_t to, int seed)
     }
 }
 
-/* A year of weekdays ending 2026-12-22 for the first stock (the one selected at start), ending at its price. */
-static void history(stocks_rec_t *rec)
+/* Weekdays ending 2026-12-22 for one stock, ending at its price: a year, or the `days` since it is on the market. */
+static void history(stocks_rec_t *rec, const stock_t *s, int days)
 {
-    const stock_t *s = &rec->s[0];
     stock_history_t *h = &rec->history;
     memcpy(h->symbol, s->symbol, sizeof h->symbol);
     constexpr int LAST = 20'809;   /* days since 1970 */
     int32_t end = s->price.v;
-    for (int day = LAST - 364; day <= LAST && h->count < STOCK_HISTORY_MAX; day++) {
+    for (int day = LAST - days; day <= LAST && h->count < STOCK_HISTORY_MAX; day++) {
         int weekday = (day + 4) % 7;
         if (weekday == 0 || weekday == 6) {
             continue;
@@ -66,17 +79,52 @@ static void history(stocks_rec_t *rec)
     }
 }
 
-bool stocks_preset_fill(int index, stocks_rec_t *rec)
+static demo_t demo_of(const char *symbol, int preset)
+{
+    demo_t d = {.symbol = symbol, .name = "Example Company", .prev = 8000 + symbol[0] * 100, .day_pct = 60, .ext_pct = 10};
+    for (int i = 0; i < DEMO_COUNT; i++) {
+        d = strcmp(DEMO[i].symbol, symbol) == 0 ? DEMO[i] : d;
+    }
+    if (preset == PRESET_LONG && strcmp(symbol, "BRK.A") == 0) {
+        d.prev = 69430000;
+        d.day_pct = 261;
+        d.name = "Berkshire Hathaway Incorporated, Class A Common Stock";
+    } else if (preset == PRESET_LONG && strcmp(symbol, "SHOP.TO") == 0) {
+        d.prev = 68372;
+        d.day_pct = 10820;
+    }
+    return d;
+}
+
+/* What can be absent from an answer: nothing at all for the second stock, all but the price for the third and most of the
+ * chosen one, which also has no year of closes yet. */
+static void remove_values(stocks_rec_t *rec, stock_t *chosen)
+{
+    opt_i32_t none = {};
+    chosen->ref_price = chosen->ref_pct = chosen->day_low = chosen->day_high = chosen->wk_low = chosen->chg = none;
+    if (rec->count > 1 && chosen != &rec->s[1]) {
+        rec->s[1].have = false;
+    }
+    if (rec->count > 2) {
+        stock_t *s = &rec->s[2];
+        s->pct = s->chg = s->base = s->ref_price = s->ref_pct = s->day_low = s->day_high = s->wk_low = s->wk_high = none;
+        memset(s->series, 0, sizeof s->series);
+    }
+    rec->history = (stock_history_t){};
+}
+
+bool stocks_preset_fill(int index, const char *const *symbols, int count, const char *chosen, stocks_rec_t *rec)
 {
     if (index < 0 || index >= STOCKS_PRESET_COUNT) {
         return false;
     }
     memset(rec, 0, sizeof *rec);
-    rec->count = STOCKS_MAX;
+    rec->count = (uint8_t)count;
     static const stock_session_t SESSION[STOCKS_PRESET_COUNT] = {STOCK_REGULAR, STOCK_PRE, STOCK_AFTER,
-                                                                  STOCK_OVERNIGHT, STOCK_CLOSED};
-    for (int i = 0; i < STOCKS_MAX; i++) {
-        const demo_t *d = &DEMO[i];
+                                                                  STOCK_OVERNIGHT, STOCK_CLOSED, STOCK_REGULAR, STOCK_REGULAR,
+                                                                  STOCK_REGULAR};
+    for (int i = 0; i < count; i++) {
+        const demo_t demo = demo_of(symbols[i], index), *d = &demo;
         stock_t *s = &rec->s[i];
         bool toronto = stocks_market(d->symbol) == MARKET_TORONTO;
         stock_session_t ses = SESSION[index];
@@ -129,13 +177,51 @@ bool stocks_preset_fill(int index, stocks_rec_t *rec)
             s->ref_pct = (opt_i32_t){true, prev_pct};
         }
         s->day_low = (opt_i32_t){true, pct_of(d->prev, -120)};
-        s->day_high = (opt_i32_t){true, pct_of(d->prev, 140)};
+        s->day_high = (opt_i32_t){true, larger(s->price.v, pct_of(d->prev, 140))};
         s->wk_low = (opt_i32_t){true, pct_of(d->prev, -3800)};
-        s->wk_high = (opt_i32_t){true, pct_of(d->prev, 1500)};
+        s->wk_high = (opt_i32_t){true, larger(s->price.v, pct_of(d->prev, 1500))};
         s->ret_5d = (opt_i32_t){true, d->ret[0]};
         s->ret_3m = (opt_i32_t){true, d->ret[1]};
         s->ret_ytd = (opt_i32_t){true, d->ret[2]};
     }
-    history(rec);
+    for (int i = 0; i < count; i++) {
+        if (strcmp(symbols[i], chosen) == 0) {
+            history(rec, &rec->s[i], index == PRESET_NEW ? 16 : 364);
+            if (index == PRESET_MISSING) {
+                remove_values(rec, &rec->s[i]);
+            }
+        }
+    }
     return true;
+}
+
+/* ---- the symbol search ---- */
+
+static const char FOUND[] =
+    "{\"quotes\":[{\"symbol\":\"SHOP\",\"shortname\":\"Shopify Inc.\",\"quoteType\":\"EQUITY\"},"
+    "{\"symbol\":\"SHOP.TO\",\"shortname\":\"SHOPIFY INC.\",\"quoteType\":\"EQUITY\"},"
+    "{\"symbol\":\"SHOO\",\"shortname\":\"Steven Madden, Ltd.\",\"quoteType\":\"EQUITY\"},"
+    "{\"symbol\":\"SCVL\",\"shortname\":\"Shoe Carnival, Inc.\",\"quoteType\":\"EQUITY\"}]}";
+static const char FOUND_ONE[] = "{\"quotes\":[{\"symbol\":\"SHOP.TO\",\"shortname\":\"SHOPIFY INC.\",\"quoteType\":\"EQUITY\"}]}";
+
+/* Runs on the search's own thread. */
+static hal_http_result_t search_get(void *ctx, const hal_http_req_t *req, hal_http_sink_t sink, void *user)
+{
+    (void)ctx;
+    SDL_Delay(600);   /* long enough to see "Searching..." */
+    const char *reply = strstr(req->url, "q=SHOP.") != nullptr   ? FOUND_ONE
+                        : strstr(req->url, "q=SH") != nullptr    ? FOUND
+                        : strstr(req->url, "/chart/ZZZ") != nullptr ? "{\"chart\":{\"result\":null}}"
+                        : strstr(req->url, "/chart/") != nullptr
+                            ? "{\"chart\":{\"result\":[{\"meta\":{\"regularMarketPrice\":42.5,\"longName\":\"Checked Company\"}}]}}"
+                        : strstr(req->url, "q=BAD") != nullptr ? "not JSON"
+                                                               : "{\"quotes\":[]}";
+    (void)sink(user, reply, strlen(reply));
+    return (hal_http_result_t){.err = HAL_HTTP_OK, .status = 200};
+}
+
+const hal_http_t *stocks_preset_search(void)
+{
+    static const hal_http_t HTTP = {.get = search_get};
+    return &HTTP;
 }

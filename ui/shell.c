@@ -35,7 +35,7 @@ static struct {
     /* the bar: at most one of these three has it */
     bool           in_settings, taken_over;
     shell_back_fn_t sub_back;
-    const char    *sub_title;
+    const char    *sub_title, *sub_note;   /* the note may be nullptr */
     struct {
         char text[40];
         bool warn;
@@ -62,7 +62,11 @@ static void update_bar(void)
     title_bar_clear(ui.taken_over);
     const char *name = ui.name[ui.page][0] != '\0' ? ui.name[ui.page] : page_name((page_id_t)ui.page);
     title_bar_set_name(ui.in_settings ? "Settings" : ui.sub_back != nullptr ? ui.sub_title : name);
-    title_bar_set_note(busy ? "" : ui.note[ui.page].text, ui.note[ui.page].warn);
+    if (busy) {
+        title_bar_set_note(ui.sub_back != nullptr && !ui.in_settings && ui.sub_note != nullptr ? ui.sub_note : "", false);
+    } else {
+        title_bar_set_note(ui.note[ui.page].text, ui.note[ui.page].warn);
+    }
     lv_obj_set_scrollable(ui.tv, !busy);
 }
 
@@ -104,6 +108,13 @@ void shell_bar_subpage(const char *title, shell_back_fn_t back)
 {
     ui.sub_title = title;
     ui.sub_back = back;
+    ui.sub_note = nullptr;
+    update_bar();
+}
+
+void shell_bar_subpage_note(const char *text)
+{
+    ui.sub_note = text;
     update_bar();
 }
 

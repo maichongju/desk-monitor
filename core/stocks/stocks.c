@@ -79,19 +79,12 @@ size_t stocks_fmt_pct(char *buf, size_t cap, int32_t hundredths)
     return (size_t)snprintf(buf, cap, "%c%s%%", hundredths < 0 ? '-' : '+', num);
 }
 
-size_t stocks_fmt_pct_abs(char *buf, size_t cap, int32_t hundredths)
-{
-    char num[32];
-    size_t n = stocks_fmt_pct(num, sizeof num, hundredths);
-    return (size_t)snprintf(buf, cap, "%s", n > 0 ? num + 1 : num);
-}
-
 size_t stocks_fmt_return(char *buf, size_t cap, int32_t hundredths)
 {
     int64_t a = hundredths < 0 ? -(int64_t)hundredths : hundredths;
     char num[24];
     put_number(num, sizeof num, a, a < 99'950 ? 1 : 0);
-    return (size_t)snprintf(buf, cap, "%s%%", num);
+    return (size_t)snprintf(buf, cap, "%c%s%%", hundredths <= -5 ? '-' : '+', num);   /* never "-0.0%" */
 }
 
 opt_i32_t stocks_pct_of(int32_t value, int32_t base)
@@ -128,12 +121,15 @@ bool stocks_history_window(const stock_history_t *h, stock_period_t period, size
     } else {
         int y, m, d;
         yahoo_civil_from_days(last, &y, &m, &d);
-        m -= period == STOCK_PERIOD_3M ? 3 : 6;
-        if (m < 1) {
-            m += 12;
-            y--;
+        int32_t start = yahoo_days_from_civil(y, 1, 1) - 1;
+        if (period == STOCK_PERIOD_3M) {
+            m -= 3;
+            if (m < 1) {
+                m += 12;
+                y--;
+            }
+            start = yahoo_days_from_civil(y, m, d < 28 ? d : 28);
         }
-        int32_t start = yahoo_days_from_civil(y, m, d < 28 ? d : 28);
         for (size_t i = 0; i < n && h->day[i] <= start; i++) {
             from = i;
             whole = true;

@@ -38,7 +38,7 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb), and the Flights radar makes its map once from OpenStreetMap tiles and keeps it in `sim_flights_map.bin` next to the exe (delete the file to make it again). Tap a day on Weather to see its hours in the chart. Long-press a Stocks row to edit the watchlist. The web page is served at `http://localhost:8080`. The controls window is described below.
+Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb), and the Flights radar makes its map once from OpenStreetMap tiles and keeps it in `sim_flights_map.bin` next to the exe (delete the file to make it again). Tap a day on Weather to see its hours in the chart. Hold a stock on Stocks to edit the list. The web page is served at `http://localhost:8080`. The controls window is described below.
 
 ### Controls window
 
@@ -92,11 +92,11 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--wifi-off` | The fake radio starts without a connection (it starts connected to Home-WiFi otherwise) |
 | `--settings-city text` | Open Settings > Time & place > City search with `text` typed and its live search started (screenshots) |
 | `--tap ms x y` | A short touch at that time and window position, to check a flow without a mouse (for example open the City row, type on the keyboard, pick a chip) |
-| `--longtap ms x y` | Like `--tap`, held for 0.9 s: a long press (for example a Stocks row, to enter edit mode) |
+| `--longtap ms x y` | Like `--tap`, held for 0.9 s: a long press (for example a stock, to open "Edit stocks") |
 | `--drag ms x y dx` | A drag that starts at that time and place and moves `dx` pixels sideways (negative is left) in about 0.25 s, for checking a swipe inside a page, without a mouse |
 | `--pull ms x y dy` | The same up or down, for example `--pull 1500 640 10 200` to open the menu |
-| `--stocks-edit` | Open the Stocks page in edit mode |
-| `--stocks-add [text]` | Open the Add stock screen; with text, it is typed and searched |
+| `--stocks-edit` | Start with "Edit stocks" open (with `--page 2`) |
+| `--stocks-add [text]` | Start with "Add stock" open (with `--page 2`); with text, it is typed and searched |
 | `--swipe-test` | Drag left and right with synthetic mouse events and check the page followed; prints PASS or FAIL and exits 0 or 1 |
 | `--settings-file path` | Settings file to use (default `sim_settings.ini`) |
 | `--log-file path` | Log file (default `dash_sim.log` next to the exe, rewritten each run); logs also go to the console |
@@ -110,7 +110,7 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--offline` | Every HTTP request fails at once (loading, then the offline state) |
 | `--offline-after ms` | Go offline `ms` after start (with a short `--weather-max-age` this shows the stale state) |
 | `--weather-max-age ms` | Override how old weather may get before it counts as stale (default 30 minutes) |
-| `--stocks-mock 0..4` | Canned Stocks data for each market state (open, pre-market, after hours, overnight, closed); turns the live fetch off |
+| `--stocks-mock 0..7` | Canned Stocks data for the stocks in the settings: each market state (open, pre-market, after hours, overnight, closed), long numbers (put `BRK.A` and `SHOP.TO` on the list), missing values, a stock that is new on the market. Turns the live fetch off, and the symbol search answers without the network too (try `SHOP`, `QWXZ`, `BAD`, or the check key on `ZZZ`); with `--offline` it says there is no connection |
 | `--stock-select n` | Select that stock in the list |
 | `--flights-mock 0..4` | Canned Flights data (eleven planes, none, stale, a plane leaving, one squawking 7700); turns the live fetch off |
 | `--printer-setup-open` | Start with the printer setup window open (its code is logged); the setup page is at `http://localhost:8080/printer-setup` |

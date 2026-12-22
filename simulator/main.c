@@ -464,7 +464,24 @@ static void geo_poll(geo_link_t *link)
 typedef struct {
     settings_t     *settings;
     stocks_fetch_t *stocks;
+    store_t        *store;
+    int             mock;                       /* --stocks-mock, or -1 for live data */
+    char            chosen[STOCK_SYMBOL_MAX];   /* on the Stocks page */
 } stocks_link_t;
+
+/* The canned prices follow the list and the chosen stock like the live ones. */
+static void publish_mock_stocks(const stocks_link_t *link)
+{
+    static stocks_rec_t demo;
+    const char *symbols[STOCKS_MAX];
+    int n = settings_watch_count(link->settings);
+    for (int i = 0; i < n; i++) {
+        symbols[i] = settings_watch_symbol(link->settings, i);
+    }
+    if (link->mock >= 0 && stocks_preset_fill(link->mock, symbols, n, link->chosen, &demo)) {
+        (void)store_publish(link->store, STORE_STOCKS, &demo, sizeof demo, SRC_LIVE, sim_now() - g_data_age_ms);
+    }
+}
 
 static void apply_stocks(const stocks_link_t *link, bool list)
 {
@@ -483,13 +500,17 @@ static void apply_stocks(const stocks_link_t *link, bool list)
 
 static void on_stock_selected(const char *symbol, void *user)
 {
-    stocks_fetch_set_focus(((stocks_link_t *)user)->stocks, symbol);
+    stocks_link_t *link = user;
+    snprintf(link->chosen, sizeof link->chosen, "%s", symbol);
+    stocks_fetch_set_focus(link->stocks, symbol);
+    publish_mock_stocks(link);
 }
 
 static void on_stocks_setting(const char *key, void *user)
 {
     if (!strcmp(key, "st.list") || !strcmp(key, "st.refresh") || !strcmp(key, "st.ext")) {
         apply_stocks(user, !strcmp(key, "st.list"));
+        publish_mock_stocks(user);
     }
 }
 
@@ -559,21 +580,13 @@ static void apply_ctl(const sim_ctl_t *ctl, sched_t *sched, int weather_job, wea
     sched_enable(sched, weather_job, true, sim_now());
 }
 
-static void publish_mock_stocks(store_t *store, int preset)
-{
-    static stocks_rec_t demo;
-    if (stocks_preset_fill(preset, &demo)) {
-        (void)store_publish(store, STORE_STOCKS, &demo, sizeof demo, SRC_LIVE, sim_now() - g_data_age_ms);
-    }
-}
-
 /* Refresh in the pull-down menu: every feed at once; canned data arrives anew. */
 typedef struct {
     sched_t         *net;
     store_t         *store;
     const sim_ctl_t *ctl;
     int              jobs[4];
-    int              stocks_mock;
+    const stocks_link_t *stocks;
 } refresh_link_t;
 
 static void on_refresh(void *user)
@@ -586,9 +599,7 @@ static void on_refresh(void *user)
     if (link->ctl->mock) {
         publish_mock(link->store, link->ctl->preset);
     }
-    if (link->stocks_mock >= 0) {
-        publish_mock_stocks(link->store, link->stocks_mock);
-    }
+    publish_mock_stocks(link->stocks);
 }
 
 /* --focus: the timer as it is some time after it was started. */
@@ -900,7 +911,7 @@ int main(int argc, char **argv)
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
                    "          [--pc-mock 0..7] [--data-age min] [--focus run|paused|done] [--bedside]\n"
                    "          [--tap ms x y] [--longtap ms x y] [--drag ms x y dx] [--pull ms x y dy]\n"
-                   "          [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..4] [--printer-mock 0..17] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--stocks-mock 0..7] [--stock-select n] [--flights-mock 0..4] [--printer-mock 0..17] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -1028,7 +1039,7 @@ int main(int argc, char **argv)
     static stocks_link_t stocks_link;
     stocks_fetch_init(&stocks, hal_sim_http_pooled(), hal_sim_clock(), &store);
     stocks.lock = hal_sim_lock_new();
-    stocks_link = (stocks_link_t){.settings = &settings, .stocks = &stocks};
+    stocks_link = (stocks_link_t){.settings = &settings, .stocks = &stocks, .store = &store, .mock = -1};
     apply_stocks(&stocks_link, true);
     int stocks_job = sched_add(&net, &(sched_spec_t){.name = "stocks", .run_net = stocks_fetch_run, .user = &stocks,
                                                      .period_ms = STOCKS_RUN_PERIOD_MS, .priority = SCHED_PRIO_NORMAL}, sim_now());
@@ -1079,7 +1090,8 @@ int main(int argc, char **argv)
             return 1;
         }
         sched_enable(&net, stocks_job, false, sim_now());
-        publish_mock_stocks(&store, stocks_mock);
+        stocks_link.mock = stocks_mock;
+        publish_mock_stocks(&stocks_link);
         LOG_I("mock stocks: %s", stocks_preset_name(stocks_mock));
     }
     if (flights_mock >= FLIGHTS_PRESET_COUNT || flights_mock < -1) {
@@ -1191,7 +1203,7 @@ int main(int argc, char **argv)
     settings_page_set_wifi(&wifi);
     shell_set_wifi(&wifi);
     static refresh_link_t refresh_link;
-    refresh_link = (refresh_link_t){.net = &net, .store = &store, .ctl = &ctl, .stocks_mock = stocks_mock,
+    refresh_link = (refresh_link_t){.net = &net, .store = &store, .ctl = &ctl, .stocks = &stocks_link,
                                     .jobs = {weather_job, stocks_job, flights_job, flights_details_job}};
     shell_on_refresh(on_refresh, &refresh_link);
     if (focus_how != nullptr && !start_focus(shell_focus(), focus_how)) {
@@ -1204,7 +1216,7 @@ int main(int argc, char **argv)
     settings_page_set_printer_setup(&printer_setup, setup_url);
     settings_page_set_printer_link(&store, &printer_link);
     static stock_search_t stock_find;
-    stock_search_init(&stock_find, hal_sim_http(), hal_sim_worker_runner());
+    stock_search_init(&stock_find, stocks_mock >= 0 && !offline ? stocks_preset_search() : hal_sim_http(), hal_sim_worker_runner());
     stocks_page_set_search(&stock_find);
     stocks_page_on_select(on_stock_selected, &stocks_link);
     shell_show_page(page);

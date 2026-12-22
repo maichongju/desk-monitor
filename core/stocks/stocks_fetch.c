@@ -102,7 +102,15 @@ void stocks_fetch_set_list(stocks_fetch_t *f, const char *const *symbols, size_t
         }
     }
     memcpy(f->slot, slots, sizeof f->slot);
-    publish(f);
+    bool kept = false;
+    for (int i = 0; i < f->rec.count; i++) {
+        kept = kept || f->rec.s[i].have;
+    }
+    show_history(f);
+    /* Prices that stay are no newer because the list changed, so their age stays too. */
+    if (!kept || !store_amend(f->store, STORE_STOCKS, &f->rec, sizeof f->rec)) {
+        publish(f);
+    }
     lock_give(f->lock);
 }
 

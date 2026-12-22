@@ -66,11 +66,11 @@ typedef struct {
     int32_t  close[STOCK_HISTORY_MAX];   /* cents */
 } stock_history_t;
 
-typedef enum : uint8_t { STOCK_PERIOD_5D, STOCK_PERIOD_3M, STOCK_PERIOD_6M, STOCK_PERIOD_52W } stock_period_t;
+typedef enum : uint8_t { STOCK_PERIOD_5D, STOCK_PERIOD_3M, STOCK_PERIOD_YTD, STOCK_PERIOD_52W } stock_period_t;
 
 /* The part of the history a chart of `period` draws: close[*first] .. close[*first + *count - 1], ending at the
- * newest. 5D is six closes (five changes); 3M and 6M start at the last close on or before that date; 52W holds the
- * closes of the last 364 days. `full` is false when the history starts too late for the period (a new listing),
+ * newest. 5D is six closes (five changes); 3M starts at the last close on or before that date, YTD at the last close
+ * of the year before the newest one; 52W holds the closes of the last 364 days. `full` is false when the history starts too late for the period (a new listing),
  * and the window then holds all there is. False, with nothing written, when there is no history. */
 [[nodiscard]] bool stocks_history_window(const stock_history_t *h, stock_period_t period, size_t *first,
                                          size_t *count, bool *full);
@@ -105,10 +105,7 @@ size_t stocks_fmt_change(char *buf, size_t cap, int32_t cents);
 /* Signed percent: two decimals below 100, one below 1000, none above: "+1.23%", "-108.2%", "+1234%". */
 size_t stocks_fmt_pct(char *buf, size_t cap, int32_t hundredths);
 
-/* The same percent without its sign, for rows where an arrow shows the direction: "1.23%". */
-size_t stocks_fmt_pct_abs(char *buf, size_t cap, int32_t hundredths);
-
-/* A return (5D, 3M, YTD) without its sign: one decimal below 1000, none above: "1.2%", "108.2%". */
+/* The change over a longer period, signed: one decimal below 1000, none above: "+1.2%", "-108.2%". */
 size_t stocks_fmt_return(char *buf, size_t cap, int32_t hundredths);
 
 /* Change from `base` to `value` in hundredths of a percent, rounded half away from zero; invalid for a

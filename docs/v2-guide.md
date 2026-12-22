@@ -45,7 +45,8 @@ Every column on a page starts at the same top edge and ends at the same bottom e
 | --- | --- |
 | Home | now 16,16,486,420; top row y 16 height 236; bottom row y 266 height 170; both rows x 516 to 1264 |
 | Weather | now 16,60,300,376; chart 330,60,690,236; five day tiles y 310, 130 x 126; three instruments x 1034, 230 x 116 |
-| Stocks | detail 16,60,762,270; five period tiles y 344 height 92; stock tiles x 792 to 1264, two columns (one column for four or fewer) |
+| Stocks | detail 16,60,762,270; five period tiles y 344 height 92; stock tiles x 792 to 1264, two columns (one column for three stocks or fewer) |
+| Edit stocks, Add stock | the whole width from y 60. Edit: one column for four rows or fewer, "Add stock" counted, otherwise two |
 | System | CPU, GPU, memory 319 x 376; disks 1014,60,250,240; network 1014,314,250,122. With no GPU the other two are 485 wide |
 | Printer | picture 16,60,300,376; progress 330,60,690,223; filament 330,297,690,139; temperatures x 1034, 230 wide |
 | Flights | radar 16,60,374,376; plane 404,60,860,150; list 404,224,860,212 with 48 px rows |
@@ -214,6 +215,19 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 - With no drive sent, the disks block stays and reads `--`.
 - How the values read and which form the disks take is in `core/system/sysview.c`.
 
+### The Stocks page **(proposed where the mockup shows nothing)**
+
+- The tiles are today, 5 days, 3 months, this year (from the last close of the year before) and 52 weeks. The first and the last show a range, the others a change. Today opens first; a chosen period stays when the stock changes.
+- A period's change runs from its first close to the live price, so the tile, the line and its colour always agree.
+- A stock without past prices says so in the chart: "No past prices yet", or "No prices for today yet" on today.
+- A symbol too long to stand beside the small day line loses the line, not letters.
+- "Add stock" takes the next free place and is gone at eight. A stock just added becomes the chosen one.
+- Hold a stock to open "Edit stocks". Every change is saved at once. A removed stock keeps its row, with Undo, until the screen is left; it also keeps its place, so "Add stock" needs a free row there. Adding a removed stock brings its row back.
+- "Add stock" returns to the screen it was opened from. The back arrow first closes the keyboard, then the screen.
+- Its messages are quiet, except a lost connection and a failed search, which take the warning colour.
+- Without any data: grey shapes, "No Wi-Fi" when there is none, and "No prices yet" after 20 seconds without an answer.
+- What a period shows, the reference close and the range positions are in `core/stocks/stock_view.c`; moving, removing and Undo in `core/stocks/stock_edit.c`.
+
 ### Moving around **(proposed where the mockup shows no gesture)**
 
 - Tap a block on Home to open its page. The back arrow returns to Home.
@@ -254,6 +268,9 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | `ui/state_view.*` | loading shapes, old-data note, full-width message |
   | `ui/weather_picture.*` | the moving weather picture, the still ones, and which block a weather lies on |
   | `ui/weather_page.c` | Weather: its left block, the day tiles, touches. The chart is in `ui/weather_chart.c`, the three instruments in `ui/weather_side.c` |
+  | `ui/stocks_page.c` | Stocks: which of its screens shows, the period tiles, touches. The big block is in `ui/stocks_detail.c`, the stock tiles in `ui/stocks_list.c`, "Edit stocks" in `ui/stock_edit_screen.c`, "Add stock" in `ui/stock_add_screen.c`; they share `ui/stocks_blocks.h` |
+  | `ui/stock_line.*` | the small day line and the colour of a change, for Home and Stocks |
+  | `ui/keyboard.*`, `ui/keyboard_look.c` | the keyboard. It has the version 1 look unless the caller passes the one from `keyboard_look.c`; with `.capitals` it has capital letters only, for symbols |
   | `ui/title_bar.*`, `ui/menu.*`, `ui/cover.*` | the title bar; the pull-down menu; the black screen and the bedside clock. `ui/shell.c` decides when each is there |
   | `ui/home_page.c` | Home: its left block, where the rows go, touches. Its blocks are in `ui/home_pc.c`, `ui/home_lists.c` and `ui/home_activity.c` |
 
@@ -281,7 +298,6 @@ The PC agent reads and writes settings by name, so a changed key also means `pro
 
 These exist in version 1 but have no version 2 mockup. Draw and approve each before its page is built, so that no feature is lost by accident.
 
-- Stocks: removing and reordering the list; the Add stock search
 - Printer: warnings, their list and the detail with its QR code; the external spool while it prints; the setup window
 - Settings: city search; the time pickers and Set time; joining a hidden Wi-Fi network; the PC pairing code
 - Home: a failed or paused print; a print with no plane; stocks switched off or an empty list; no graphics card; AM and PM. All are built from the same parts and wait for approval
@@ -293,7 +309,7 @@ These exist in version 1 but have no version 2 mockup. Draw and approve each bef
 1. **Foundation:** fonts and icons, `style.h`, `layout.h`, blocks, chart, ring, controls, and one simulator screen that shows every part.
 2. **Data:** the changes in section 9, with tests.
 3. **Home, title bar, pull-down menu and bedside clock** (built; the pages of step 4 are still the old ones, under the new title bar).
-4. **Weather** (built), then **Stocks**, **System**, **Printer**, **Flights**.
+4. **Weather**, **Stocks** and **System** (built), then **Printer** and **Flights**.
 5. **Settings**, keyboard and the smaller screens.
 6. **Clean up:** delete the old theme, glyphs, images and settings; rewrite the version 1 parts of design.md.
 

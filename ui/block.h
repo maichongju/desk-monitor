@@ -14,6 +14,7 @@ extern "C" {
 typedef enum : uint8_t {
     BLOCK_NORMAL,
     BLOCK_CHOSEN,         /* the tile whose chart is shown */
+    BLOCK_FLAT,           /* steps back: a removed row, a stock that is on the list already */
     BLOCK_LIT,            /* good news */
     BLOCK_WARNING,
     BLOCK_FOCUS_UP,       /* focus time is up */
@@ -38,7 +39,7 @@ typedef struct {
     bool          dim;      /* old data: half as strong */
 } block_t;
 
-constexpr int BLOCK_MAX = 32;   /* on one page, tiles and loading shapes included */
+constexpr int BLOCK_MAX = 52;   /* on one page, tiles and loading shapes included */
 
 /* An empty page: the background, as large as the screen. nullptr when memory ran out (it takes 1.7 MB). */
 lv_obj_t *block_page_create(lv_obj_t *parent);

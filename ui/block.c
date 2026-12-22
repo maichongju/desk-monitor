@@ -18,6 +18,7 @@ typedef struct {
 static const look_t LOOKS[BLOCK_LOOK_COUNT] = {
     [BLOCK_NORMAL] = {0x20222C, 0x14151B, 0x2A2D38, 0x454A59, 255, 255, 255},
     [BLOCK_CHOSEN] = {0x343847, 0x343847, 0x6B7288, 0x6B7288, 255, 255, 255},
+    [BLOCK_FLAT] = {0x14151B, 0x14151B, 0x2A2D38, 0x454A59, 255, 255, 255},
     [BLOCK_LIT] = {0x3D3159, 0x1C1829, 0x6D5A9C, 0xA48FD8, 255, 255, 255},
     [BLOCK_WARNING] = {0x4D2C1D, 0x22160F, 0xA05C38, 0xE08A58, 255, 255, 255},
     [BLOCK_FOCUS_UP] = {0x2F5FB0, 0x1B2F5A, 0x5F8FE0, 0x9CC2FF, 255, 255, 255},
@@ -209,6 +210,14 @@ static bool same(const block_t *a, const block_t *b)
     return same_place(a, b) && a->look == b->look && a->radius == b->radius && a->dim == b->dim;
 }
 
+static void include(lv_area_t *all, const layout_rect_t *rect)
+{
+    lv_area_t at;
+    if (area_of(rect, &at)) {
+        *all = (lv_area_t){LV_MIN(all->x1, at.x1), LV_MIN(all->y1, at.y1), LV_MAX(all->x2, at.x2), LV_MAX(all->y2, at.y2)};
+    }
+}
+
 static void redraw(lv_obj_t *obj, page_t *p, const lv_area_t *area)
 {
     draw_area(p, area);
@@ -226,15 +235,25 @@ void block_page_set(lv_obj_t *obj, const block_t *blocks, size_t count)
     count = LV_MIN(count, (size_t)BLOCK_MAX);
     bool moved = count != p->count;
     bool changed[BLOCK_MAX] = {};
-    for (size_t i = 0; i < count && !moved; i++) {
-        moved = !same_place(&blocks[i], &p->blocks[i]);
-        changed[i] = !same(&blocks[i], &p->blocks[i]);
+    lv_area_t all = {LAYOUT_SCREEN_W, LAYOUT_SCREEN_H, -1, -1};   /* around every changed block, where it was and where it is */
+    for (size_t i = 0; i < LV_MAX(count, p->count); i++) {
+        bool now = i < count, before = i < p->count;
+        changed[i] = !now || !before || !same(&blocks[i], &p->blocks[i]);
+        moved = moved || !same_place(&blocks[i], &p->blocks[i]);
+        if (changed[i] && now) {
+            include(&all, &blocks[i].at);
+        }
+        if (changed[i] && before) {
+            include(&all, &p->blocks[i].at);
+        }
     }
     memcpy(p->blocks, blocks, count * sizeof *blocks);
     p->count = count;
     lv_obj_update_layout(obj);
     if (moved) {
-        redraw(obj, p, &(lv_area_t){0, 0, LAYOUT_SCREEN_W - 1, LAYOUT_SCREEN_H - 1});
+        if (all.x1 <= all.x2) {
+            redraw(obj, p, &all);
+        }
         return;
     }
     for (size_t i = 0; i < count; i++) {

@@ -48,6 +48,10 @@ bool shell_wifi_lost(void);
 typedef void (*shell_back_fn_t)(void);
 void shell_bar_subpage(const char *title, shell_back_fn_t back);
 
+/* A short note in the centre of the bar for the sub-page that has it ("The first four show on Home"). It goes with the
+ * sub-page; `text` must outlive it. */
+void shell_bar_subpage_note(const char *text);
+
 /* A page's edit mode takes the whole bar: its words and clock are hidden and swiping between pages is off. The page adds
  * its own controls to the returned bar (the System page's View switch and Done) and deletes them before it gives the bar
  * back with `on` false. */

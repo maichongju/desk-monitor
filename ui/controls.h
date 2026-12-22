@@ -16,6 +16,8 @@ typedef enum : uint8_t {
     CONTROLS_MAIN,         /* the one main action, 72 px high */
     CONTROLS_MENU,         /* on a tile of the pull-down menu, 72 px high */
     CONTROLS_MENU_FOCUS,   /* the same on the blue tile of a running focus timer */
+    CONTROLS_SQUARE,       /* 56 x 56 with an icon: the arrows of a row */
+    CONTROLS_SQUARE_DANGER,   /* the same with a red icon: the cross that removes the row */
     CONTROLS_ROUND,        /* a 76 px circle with an icon: Settings in the menu */
 } controls_look_t;
 
@@ -28,6 +30,9 @@ lv_obj_t *controls_button(lv_obj_t *parent, controls_look_t look, int icon, cons
 /* The word or the icon of a button changes, for example pause to resume. The button must have been made with one. */
 void controls_button_set_text(lv_obj_t *button, const char *text);
 void controls_button_set_icon(lv_obj_t *button, icon_t icon);
+
+/* A normal or square button on a block that can do nothing now: it steps back and takes no touch. */
+void controls_button_disable(lv_obj_t *button);
 
 /* Listen for LV_EVENT_VALUE_CHANGED, which only a touch sends. The same holds for the choice bar and the slider. */
 lv_obj_t *controls_switch(lv_obj_t *parent, bool on);

@@ -5,6 +5,7 @@
 
 constexpr int BIG_H = 72;
 constexpr int ROUND = 76;
+constexpr int SQUARE = 56;
 constexpr int SWITCH_W = 76;
 constexpr int SWITCH_H = 44;
 constexpr int BAR_H = 12;
@@ -51,16 +52,18 @@ static lv_obj_t *child_of(const lv_obj_t *obj, const lv_obj_class_t *kind)
 lv_obj_t *controls_button(lv_obj_t *parent, controls_look_t look, int icon, const char *text)
 {
     bool menu = look == CONTROLS_MENU || look == CONTROLS_MENU_FOCUS;
+    bool square = look == CONTROLS_SQUARE || look == CONTROLS_SQUARE_DANGER;
     bool round = look == CONTROLS_ROUND, big = menu || look == CONTROLS_MAIN;
     lv_color_t back = look == CONTROLS_MAIN         ? STYLE_MAIN
                       : look == CONTROLS_MENU_FOCUS ? STYLE_MENU_BUTTON_FOCUS
                       : menu || round               ? STYLE_MENU_BUTTON
                                                     : STYLE_BUTTON;
-    lv_color_t front = look == CONTROLS_DANGER ? STYLE_FAILED : STYLE_TEXT;
-    lv_obj_t *button = box(parent, round ? ROUND : LV_SIZE_CONTENT, round ? ROUND : big ? BIG_H : GRID_BUTTON_H);
+    lv_color_t front = look == CONTROLS_DANGER || look == CONTROLS_SQUARE_DANGER ? STYLE_FAILED : STYLE_TEXT;
+    lv_obj_t *button = box(parent, round ? ROUND : square ? SQUARE : LV_SIZE_CONTENT,
+                           round ? ROUND : square ? SQUARE : big ? BIG_H : GRID_BUTTON_H);
     fill(button, back, round ? ROUND / 2 : menu ? 20 : GRID_CONTROL_RADIUS, 0);
     lv_obj_set_style_bg_color(button, lv_color_mix(STYLE_TEXT, back, LV_OPA_10), LV_STATE_PRESSED);
-    lv_obj_set_style_pad_hor(button, round ? 0 : look == CONTROLS_MAIN ? 32 : 20, 0);
+    lv_obj_set_style_pad_hor(button, round || square ? 0 : look == CONTROLS_MAIN ? 32 : 20, 0);
     in_a_row(button, 10, LV_FLEX_ALIGN_CENTER);
     if (icon != CONTROLS_NO_ICON) {
         icon_create(button, (icon_t)icon, menu || round ? STYLE_ICON_36 : STYLE_ICON_24, front);
@@ -80,6 +83,19 @@ void controls_button_set_icon(lv_obj_t *button, icon_t icon)
 {
     lv_obj_t *image = child_of(button, &lv_image_class);
     icon_set(image, icon, (style_icon_t)lv_image_get_src_width(image));
+}
+
+void controls_button_disable(lv_obj_t *button)
+{
+    lv_obj_set_clickable(button, false);
+    lv_obj_set_style_bg_color(button, STYLE_BUTTON_OFF, 0);
+    lv_obj_t *image = child_of(button, &lv_image_class), *label = child_of(button, &lv_label_class);
+    if (image != nullptr) {
+        icon_set_color(image, STYLE_BUTTON_OFF_TEXT);
+    }
+    if (label != nullptr) {
+        text_set_color(label, STYLE_BUTTON_OFF_TEXT);
+    }
 }
 
 /* ---- switch ---- */

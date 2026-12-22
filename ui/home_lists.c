@@ -1,13 +1,13 @@
 /* Home: the next days and the stocks. */
 #include "home_blocks.h"
 
-#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "chart.h"
 #include "clockfmt.h"
-#include "stocks/stocks_fetch.h"
+#include "stock_line.h"
+#include "stocks/stock_view.h"
 #include "text.h"
 #include "weather/weather_view.h"
 #include "weather_picture.h"
@@ -130,33 +130,6 @@ void home_stocks_build(home_canvas_t *c, layout_rect_t at, home_data_t data, int
     }
 }
 
-/* The day's line across the hours the provider draws, as on the Stocks page: a point for every five minutes. */
-static void set_spark(lv_obj_t *spark, const stock_t *s, bool extended, lv_color_t color)
-{
-    static float points[STOCK_SLOTS];   /* 1 KB: off the stack */
-    size_t n = 0;
-    const session_row_t *rows = stocks_sessions(stocks_market(s->symbol), &n);
-    stock_axis_t axis = stocks_axis(rows, n, stocks_trend_sessions(stocks_market(s->symbol)), extended);
-    int first = axis.from_min / STOCK_SLOT_MIN, count = (axis.to_min - axis.from_min) / STOCK_SLOT_MIN;
-    for (int i = 0; i < count; i++) {
-        int32_t cents = s->series[first + i];
-        points[i] = cents > 0 ? (float)cents : NAN;
-    }
-    chart_set(spark, &(chart_data_t){.values = points, .count = (size_t)count, .base = s->base.valid ? (float)s->base.v : NAN,
-                                     .color = {color, color}, .dim = st.old});
-}
-
-/* The quote of `symbol`. By name: after the list changed, the record keeps the old order until the next fetch. */
-static const stock_t *quote_of(const stocks_rec_t *stocks, const char *symbol)
-{
-    for (int i = 0; stocks != nullptr && i < stocks->count; i++) {
-        if (stocks->s[i].have && strcmp(stocks->s[i].symbol, symbol) == 0) {
-            return &stocks->s[i];
-        }
-    }
-    return nullptr;
-}
-
 void home_stocks_refresh(const stocks_rec_t *stocks, const settings_t *settings)
 {
     for (int i = 0; i < st.count; i++) {
@@ -167,7 +140,7 @@ void home_stocks_refresh(const stocks_rec_t *stocks, const settings_t *settings)
             st.row[i].wide = wide;
             text_limit(st.row[i].symbol, wide ? SYMBOL_WIDE_W : SYMBOL_W);
         }
-        const stock_t *s = quote_of(stocks, symbol);
+        const stock_t *s = stocks != nullptr ? stock_view_quote(stocks, symbol) : nullptr;
         char words[16];
         if (st.row[i].price != nullptr) {
             snprintf(words, sizeof words, "--");
@@ -176,16 +149,15 @@ void home_stocks_refresh(const stocks_rec_t *stocks, const settings_t *settings)
             }
             text_set(st.row[i].price, words);
         }
-        lv_color_t color = s == nullptr || !s->pct.valid ? STYLE_QUIET : s->pct.v < 0 ? STYLE_DOWN : STYLE_UP;
         snprintf(words, sizeof words, "--");
         if (s != nullptr && s->pct.valid) {
             stocks_fmt_pct(words, sizeof words, s->pct.v);
         }
         text_set(st.row[i].percent, words);
-        text_set_color(st.row[i].percent, st.old ? style_dim(color, STYLE_BACKGROUND) : color);
+        text_set_color(st.row[i].percent, stock_color(s != nullptr ? s->pct : (opt_i32_t){}, st.old));
         lv_obj_set_hidden(st.row[i].spark, s == nullptr || wide);
         if (s != nullptr && !wide) {
-            set_spark(st.row[i].spark, s, settings->v.st_ext != 0, color);
+            stock_line_set(st.row[i].spark, s, settings->v.st_ext != 0, st.old);
         }
     }
 }

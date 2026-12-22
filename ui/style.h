@@ -28,6 +28,11 @@
 #define STYLE_CHOICE        lv_color_hex(0x0E0F14)   /* the choice bar and the slider's track */
 #define STYLE_CHOICE_CHOSEN lv_color_hex(0x3F4455)
 #define STYLE_TRACK         lv_color_hex(0x343746)   /* the rest of a bar */
+#define STYLE_TRACK_CHOSEN  lv_color_hex(0x666D84)   /* the same on a chosen tile */
+#define STYLE_BUTTON_OFF    lv_color_hex(0x1E2028)   /* a button that does nothing here, on a block */
+#define STYLE_BUTTON_OFF_TEXT lv_color_hex(0x83848A)
+#define STYLE_KEY           lv_color_hex(0x2A2D38)   /* the keyboard: letters */
+#define STYLE_KEY_SIDE      lv_color_hex(0x1D1F28)   /* and backspace, shift and the key to the symbols */
 #define STYLE_CHART_BASE    lv_color_hex(0xA9AFC0)   /* the dashed line a price is measured from */
 
 /* The small radar on Home. */
