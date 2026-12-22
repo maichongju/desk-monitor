@@ -88,6 +88,8 @@ All colours live in one header, `ui/style.h` (section 8). A page never writes a 
 | Memory | `#9D9BFF` to `#7CF0D8` |
 | Print | `#B48CFF` to `#F08FD0` |
 | Focus | `#8FC4FF` to `#4F8DFF` |
+| Temperature, top to bottom | `#FFE9B8` to `#6FA8FF` |
+| Rain bar, top to bottom | `#5E9BE8` to `#2C4F8C` |
 | Any of them in warning | `#FFC56B` to `#FF7A4D` |
 
 Controls: button `#343847`, chosen list row `#30333F`, switch track off `#3A3E4D`, choice bar `#0E0F14` with `#3F4455` for the chosen part, bar track `#343746`, loading shape `#2B2E3A`, menu tile `#31343F` on a `#22252F` panel.
@@ -122,7 +124,7 @@ About 533 KB, measured with the project's own generator at 4 bits per pixel. Sto
 
 **Icons** are single-colour masks at 24, 36 and 72 px from `tools/gen_assets.py`. Version 2 adds screen off, pause and stop. Use an icon in place of a word only when nobody has to guess. A plane on the radar turns to its heading.
 
-**Weather pictures** are drawn by code, never stored. The large one (112 px, Home and Weather) is `ui/weather_picture.h`; the still ones (48 and 80 px) are `weather_draw_still()` in `core/weather/weather_draw.h`. The large picture needs the pixels behind it, so the page must keep them (section 6). It ends on the same edge for every kind of weather: right on Home, left on Weather. In the still ones every cloud has the same size, whatever falls from it, because they stand side by side.
+**Weather pictures** are drawn by code, never stored. The large one (Home and Weather) is `ui/weather_picture.h`: a drawing 112 px wide in a picture of 128, so that sunbeams and falling snow have room. The still ones (80 and 48 px on Home, 32 px on Weather) are `weather_draw_still()` in `core/weather/weather_draw.h`. The large picture needs the pixels behind it, so the page must keep them (section 6). It ends on the same edge for every kind of weather: right on Home, left on Weather. In the still ones every cloud has the same size, whatever falls from it, because they stand side by side.
 
 **Charts answer a question.** Each has a plain sentence or a value with it, and labelled times when time matters.
 
@@ -152,7 +154,7 @@ The graphics hardware copies **solid, unscaled, unturned pictures** and fills **
 - Animating a gradient, a full block or the whole screen.
 - Allocating memory on every refresh.
 
-**Memory.** One full-screen picture is 1.7 MB. Keep at most two still pages, the one on screen and the one coming in **(proposed)**. The large weather picture needs 125 KB while shown. Flash is assumed to be 16 MB until a boot log proves it.
+**Memory.** One full-screen picture is 1.7 MB. Keep at most two still pages, the one on screen and the one coming in **(proposed)**. The large weather picture needs about 210 KB while shown. Flash is assumed to be 16 MB until a boot log proves it.
 
 **How often things change**
 
@@ -193,6 +195,25 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 - With the 12-hour clock a small AM or PM stands at the right end of the date line, unless the orange clock is there **(proposed)**.
 - This choice is logic, so it belongs in `core/home_rows.c` with tests, not in the page. How the lines read is in `core/home_text.c`.
 
+### The Weather page **(proposed where the mockup shows nothing)**
+
+- The sentence over the chart says "likely" from a 50% chance, for the first such stretch. From 20% it says "Rain possible", below that "No rain expected".
+- When no hour reaches 20% there are no bars. Otherwise an hour under 5% has none.
+- "Today" shows the next 24 hours. Its tile has the worst weather and the highest chance of the hours that are left; the percentage is left out under 20%.
+- The page opens on today. A chosen day stays until another is tapped.
+- The title bar shows the city in place of the page's name.
+- Without any data: grey shapes, "No Wi-Fi" when there is none, and "No weather yet" after 20 seconds without an answer.
+- With the 12-hour clock the sun block leaves out AM and PM; the words "Sunrise" and "Sunset" say it.
+- Which hours belong to a day and every sentence are in `core/weather/weather_view.c`.
+
+### The System page **(proposed where the mockup shows nothing)**
+
+- A CPU or GPU over the heat limit: its block is lit as a warning, its chart takes the warning colours and it reads "Too hot, 92°". The limit and the 3 degrees of slack are those of Home; each of the two is judged by itself. The other blocks keep their places.
+- Old data says its age in the title bar, in seconds, because after 15 seconds the PC counts as gone.
+- At the start the page waits 15 seconds with grey shapes before it says that the PC is not connected.
+- With no drive sent, the disks block stays and reads `--`.
+- How the values read and which form the disks take is in `core/system/sysview.c`.
+
 ### Moving around **(proposed where the mockup shows no gesture)**
 
 - Tap a block on Home to open its page. The back arrow returns to Home.
@@ -232,6 +253,7 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | `ui/controls.*` | button, switch, choice bar, slider, settings row |
   | `ui/state_view.*` | loading shapes, old-data note, full-width message |
   | `ui/weather_picture.*` | the moving weather picture, the still ones, and which block a weather lies on |
+  | `ui/weather_page.c` | Weather: its left block, the day tiles, touches. The chart is in `ui/weather_chart.c`, the three instruments in `ui/weather_side.c` |
   | `ui/title_bar.*`, `ui/menu.*`, `ui/cover.*` | the title bar; the pull-down menu; the black screen and the bedside clock. `ui/shell.c` decides when each is there |
   | `ui/home_page.c` | Home: its left block, where the rows go, touches. Its blocks are in `ui/home_pc.c`, `ui/home_lists.c` and `ui/home_activity.c` |
 
@@ -271,7 +293,7 @@ These exist in version 1 but have no version 2 mockup. Draw and approve each bef
 1. **Foundation:** fonts and icons, `style.h`, `layout.h`, blocks, chart, ring, controls, and one simulator screen that shows every part.
 2. **Data:** the changes in section 9, with tests.
 3. **Home, title bar, pull-down menu and bedside clock** (built; the pages of step 4 are still the old ones, under the new title bar).
-4. **Weather**, then **Stocks**, **System**, **Printer**, **Flights**.
+4. **Weather** (built), then **Stocks**, **System**, **Printer**, **Flights**.
 5. **Settings**, keyboard and the smaller screens.
 6. **Clean up:** delete the old theme, glyphs, images and settings; rewrite the version 1 parts of design.md.
 

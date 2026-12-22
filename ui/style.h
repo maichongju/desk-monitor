@@ -35,6 +35,13 @@
 #define STYLE_RADAR_EDGE    lv_color_hex(0x565C70)
 #define STYLE_RADAR_RING    lv_color_hex(0x3D4252)
 
+/* The Weather page: the chance of rain and the wind's arrow, the sun and the moon, the chart. */
+#define STYLE_RAIN          lv_color_hex(0x8FD0FF)
+#define STYLE_SUN           lv_color_hex(0xFFE08A)
+#define STYLE_MOON          lv_color_hex(0x8A8FB8)
+#define STYLE_CHART_NIGHT   lv_color_hex(0x0C0D13)   /* the shade over the hours without sun, half as strong */
+#define STYLE_CHART_OUTLINE lv_color_hex(0x0F1117)   /* around the line, where it crosses the bars */
+
 /* What the weather blocks look like behind their words; old words are mixed with it. */
 #define STYLE_WEATHER_UNDER lv_color_hex(0x2C3850)
 
@@ -57,6 +64,10 @@ typedef struct {
 #define STYLE_FOCUS    STYLE_RAMP(0x8FC4FF, 0x4F8DFF)
 #define STYLE_FOCUS_UP STYLE_RAMP(0xCFE3FF, 0x8FC4FF)   /* the full ring on the lit "time is up" block */
 #define STYLE_HOT      STYLE_RAMP(0xFFC56B, 0xFF7A4D)   /* any of them in warning */
+
+/* These two run from the top to the bottom. */
+#define STYLE_TEMPERATURE STYLE_RAMP(0xFFE9B8, 0x6FA8FF)   /* warm hours to cold ones */
+#define STYLE_RAIN_BAR    STYLE_RAMP(0x5E9BE8, 0x2C4F8C)
 
 /* Old data is dimmed to half by mixing its colours beforehand, never with a see-through layer. `under` is what the content
  * lies on: STYLE_BACKGROUND when its block is dimmed too (block_t.dim), else a colour of the block. */

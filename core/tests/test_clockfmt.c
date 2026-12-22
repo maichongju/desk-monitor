@@ -46,6 +46,14 @@ int main(void)
         assert(!strcmp(buf, AGES[i].want));
     }
 
+    char note[40];
+    clockfmt_old_note(note, sizeof note, 35 * 60'000, false);
+    assert(!strcmp(note, "Updated 35 min ago"));
+    clockfmt_old_note(note, sizeof note, 35 * 60'000, true);
+    assert(!strcmp(note, "No Wi-Fi, 35 min"));
+    clockfmt_old_note(note, sizeof note, 0, true);
+    assert(!strcmp(note, "No Wi-Fi"));
+
     assert(!strcmp(clockfmt_weekday(0), "Sunday") && !strcmp(clockfmt_weekday(6), "Saturday"));
     assert(!strcmp(clockfmt_weekday(7), "") && !strcmp(clockfmt_weekday(-1), ""));
     assert(!strcmp(clockfmt_month(1), "January") && !strcmp(clockfmt_month(11), "November"));

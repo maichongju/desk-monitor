@@ -51,7 +51,6 @@
 #include "weather/weather_fetch.h"
 #include "webapi.h"
 #include "websrv_sim.h"
-#include "weather_page.h"
 #include "weather_presets.h"
 #include "wifi.h"
 #include "wifi_sim.h"
@@ -320,6 +319,17 @@ static void discard_lvgl_log(lv_log_level_t level, const char *buf)
 {
     (void)level;
     (void)buf;
+}
+
+/* Ends LVGL. The windows go first: lv_deinit() would shut SDL down before it frees what the windows hold, which now and
+ * then crashed on the way out. */
+static void close_lvgl()
+{
+    for (lv_display_t *disp = lv_display_get_next(nullptr); disp != nullptr; disp = lv_display_get_next(nullptr)) {
+        lv_display_delete(disp);
+    }
+    lv_sdl_quit();
+    lv_deinit();
 }
 
 /* LVGL deletes a display's sys/top/bottom layers, which are not in its screen list, and warns "No screen
@@ -713,7 +723,7 @@ static int run_parts(int sheet, const char *shot_path, uint32_t shot_after_ms, u
     }
     SDL_DelEventWatch(event_watch, nullptr);
     lv_log_register_print_cb(discard_lvgl_log);
-    lv_deinit();
+    close_lvgl();
     return result;
 }
 
@@ -733,7 +743,7 @@ int main(int argc, char **argv)
     bool offline = false, panel = true, place_forced = false;
     sim_ctl_t ctl = {};
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
-    int edit_row = -1, edit_col = 0, stocks_mock = -1, stock_select = 0, flights_mock = -1, printer_mock = -1;
+    int stocks_mock = -1, stock_select = 0, flights_mock = -1, printer_mock = -1;
     const char *printer_pic_path = nullptr;
     int link_mock_n = -1;   /* --printer-link-mock: a canned state of the printer link, for screenshots */
     const char *flight_select = nullptr;
@@ -853,9 +863,6 @@ int main(int argc, char **argv)
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 stocks_add_text = argv[++i];
             }
-        } else if (!strcmp(argv[i], "--weather-edit") && i + 2 < argc) {
-            edit_row = atoi(argv[++i]);
-            edit_col = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--swipe-test")) {
             swipe_test = true;
         } else if (!strcmp(argv[i], "--settings-file") && i + 1 < argc) {
@@ -893,7 +900,7 @@ int main(int argc, char **argv)
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
                    "          [--pc-mock 0..7] [--data-age min] [--focus run|paused|done] [--bedside]\n"
                    "          [--tap ms x y] [--longtap ms x y] [--drag ms x y dx] [--pull ms x y dy]\n"
-                   "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..4] [--printer-mock 0..17] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..4] [--printer-mock 0..17] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -1235,9 +1242,6 @@ int main(int argc, char **argv)
             settings_page_open_wifi(settings_wifi);
         }
     }
-    if (edit_row >= 0) {
-        weather_page_edit(true, edit_row, edit_col);
-    }
 
     int shot_done = 0;
     uint32_t next_ui_tick = 0, next_wifi_poll = 0, next_mock = weather_max_age_ms / 2, next_flights_pub = 0;
@@ -1432,7 +1436,7 @@ int main(int argc, char **argv)
     /* lv_display_delete() deletes the sys/top/bottom layers, which are not in the display's screen list, so
      * LVGL itself warns "No screen found" for each. Nothing here is wrong; silence its log for the teardown. */
     lv_log_register_print_cb(discard_lvgl_log);
-    lv_deinit();
+    close_lvgl();
     hal_sim_http_deinit();
     logger_clear_sinks();
     hal_sim_log_file_close(&log_file);

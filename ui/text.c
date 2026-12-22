@@ -55,6 +55,13 @@ void text_place(lv_obj_t *label, int x, int baseline, lv_text_align_t align)
     lv_obj_set_pos(label, x, y);
 }
 
+lv_obj_t *text_at(lv_obj_t *parent, int x, int baseline, lv_text_align_t align, style_text_t style, lv_color_t color)
+{
+    lv_obj_t *label = text_create(parent, style, color, "");
+    text_place(label, x, baseline, align);
+    return label;
+}
+
 void text_limit(lv_obj_t *label, int w)
 {
     lv_obj_set_user_data(label, mark_of(lv_label_get_text(label)));

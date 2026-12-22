@@ -17,9 +17,9 @@ block_look_t weather_block_look(weather_glyph_t kind, bool dark)
     case WEATHER_GLYPH_DRIZZLE:
     case WEATHER_GLYPH_RAIN:
     case WEATHER_GLYPH_STORM:
+    case WEATHER_GLYPH_SLEET:   /* freezing rain */
         return BLOCK_RAIN;
     case WEATHER_GLYPH_SNOW:
-    case WEATHER_GLYPH_SLEET:
     case WEATHER_GLYPH_FOG:
         return BLOCK_SNOW;
     case WEATHER_GLYPH_CLEAR_NIGHT:

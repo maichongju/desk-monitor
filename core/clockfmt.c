@@ -39,6 +39,17 @@ void clockfmt_age(char *buf, size_t n, uint32_t age_ms)
     }
 }
 
+void clockfmt_old_note(char *buf, size_t n, uint32_t age_ms, bool no_wifi)
+{
+    char age[16];
+    clockfmt_age(age, sizeof age, age_ms);
+    if (no_wifi) {
+        snprintf(buf, n, age[0] != '\0' ? "No Wi-Fi, %s" : "No Wi-Fi", age);
+    } else {
+        snprintf(buf, n, age[0] != '\0' ? "Updated %s ago" : "Updated just now", age);
+    }
+}
+
 const char *clockfmt_weekday(int weekday)
 {
     static const char *const NAMES[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};

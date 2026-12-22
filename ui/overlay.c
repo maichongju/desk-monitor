@@ -45,3 +45,51 @@ void overlay_end(overlay_t *o)
     }
     lv_obj_invalidate(o->obj);
 }
+
+/* The pieces of the line, each from column i to the next, that can touch column `x`. */
+static int first_piece(int x, float reach)
+{
+    return LV_MAX(x - (int)reach - 1, 0);
+}
+
+static int last_piece(int w, int x, float reach)
+{
+    return LV_MIN(x + (int)reach, w - 2);
+}
+
+void overlay_line_rows(const float *line, int w, int h, int x, float reach, int *y0, int *y1)
+{
+    float top = INFINITY, bottom = -INFINITY;
+    for (int i = first_piece(x, reach); i <= last_piece(w, x, reach); i++) {
+        if (!isnan(line[i]) && !isnan(line[i + 1])) {
+            top = LV_MIN(top, LV_MIN(line[i], line[i + 1]));
+            bottom = LV_MAX(bottom, LV_MAX(line[i], line[i + 1]));
+        }
+    }
+    *y0 = 0;
+    *y1 = -1;
+    if (top <= bottom) {
+        *y0 = LV_MAX((int)(top - reach), 0);
+        *y1 = LV_MIN((int)(bottom + reach), h - 1);
+    }
+}
+
+/* The square of the distance from a point to the piece of the line between column `i` and the next. */
+static float piece_distance2(const float *line, int i, float x, float y)
+{
+    float dy = line[i + 1] - line[i], px = x - ((float)i + .5f), py = y - line[i];
+    float t = LV_CLAMP(0.0f, (px + py * dy) / (1 + dy * dy), 1.0f);
+    float ex = px - t, ey = py - t * dy;
+    return ex * ex + ey * ey;
+}
+
+float overlay_line_distance(const float *line, int w, int x, int y, float reach)
+{
+    float near = INFINITY;
+    for (int i = first_piece(x, reach); i <= last_piece(w, x, reach); i++) {
+        if (!isnan(line[i]) && !isnan(line[i + 1])) {
+            near = LV_MIN(near, piece_distance2(line, i, (float)x + .5f, (float)y + .5f));
+        }
+    }
+    return sqrtf(near);
+}

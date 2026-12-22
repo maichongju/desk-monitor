@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "clockfmt.h"
+#include "weather/weather_view.h"
 
 /* The condition words are too long to stand before a time, and "Light" or "Heavy" may not hold until then. */
 static const char *falling(weather_glyph_t kind)
@@ -24,13 +25,9 @@ void home_weather_line(char *buf, size_t cap, opt_i16_t code, opt_i16_t is_day, 
         snprintf(buf, cap, "%s", weather_condition(code, is_day));
         return;
     }
-    char time[16], half[4];
-    int hour = until.v / 60, minute = until.v % 60;
-    clockfmt_time(time, sizeof time, half, sizeof half, hour, minute, use24);
-    if (!use24 && minute == 0) {
-        snprintf(time, sizeof time, "%d", hour % 12 == 0 ? 12 : hour % 12);
-    }
-    snprintf(buf, cap, half[0] != '\0' ? "%s until %s %s" : "%s until %s", word, time, half);
+    char time[12];
+    weather_time_text(time, sizeof time, until.v, use24);
+    snprintf(buf, cap, "%s until %s", word, time);
 }
 
 void home_done_line(char *buf, size_t cap, int now_minute, int remaining, bool use24, bool narrow)

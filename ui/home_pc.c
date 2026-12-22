@@ -21,7 +21,7 @@ typedef struct {
 
 static struct {
     part_t    part[2];
-    lv_obj_t *hot;                  /* the temperature of the lit row; nullptr when it is not lit */
+    lv_obj_t *hot, *limit;          /* the temperatures of the lit row; nullptr when it is not lit */
     bool      dim;
 } pc;
 
@@ -41,6 +41,7 @@ static void set_parts(bool has_gpu, bool dim)
 {
     pc.dim = dim;
     pc.hot = nullptr;
+    pc.limit = nullptr;
     pc.part[0] = (part_t){.series = SYS_SERIES_CPU, .ramp = STYLE_CPU};
     pc.part[1] = has_gpu ? (part_t){.series = SYS_SERIES_GPU, .ramp = STYLE_GPU}
                          : (part_t){.series = SYS_SERIES_MEM, .ramp = STYLE_MEMORY};
@@ -70,9 +71,7 @@ void home_pc_build_hot(home_canvas_t *c, layout_rect_t at, home_data_t data, con
     text_set(home_words(c, at.x + 25, at.y + 45, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, ink.text),
              rows->hot_gpu ? "GPU is too hot" : "CPU is too hot");
     pc.hot = home_words(c, at.x + 25, at.y + 153, LV_TEXT_ALIGN_LEFT, STYLE_BIGGEST, warning);
-    char limit[24];
-    snprintf(limit, sizeof limit, "Limit %d\xC2\xB0", rows->hot_limit);
-    text_set(home_words(c, at.x + 25, at.y + 207, LV_TEXT_ALIGN_LEFT, STYLE_BODY, ink.quiet), limit);
+    pc.limit = home_words(c, at.x + 25, at.y + 207, LV_TEXT_ALIGN_LEFT, STYLE_BODY, ink.quiet);
     int hot_part = rows->hot_gpu ? 1 : 0;
     pc.part[hot_part].ramp = STYLE_HOT;
     for (int i = 0; i < 2; i++) {
@@ -82,7 +81,7 @@ void home_pc_build_hot(home_canvas_t *c, layout_rect_t at, home_data_t data, con
     chart_clip(pc.part[1].chart, 0, GRID_BLOCK_RADIUS - 1);
 }
 
-static void refresh_part(part_t *p, const sys_rec_t *sys, opt_f32_t value, opt_f32_t temperature)
+static void refresh_part(part_t *p, const sys_rec_t *sys, opt_f32_t value, opt_f32_t temperature, bool fahrenheit)
 {
     char words[16] = "--";
     if (value.valid) {
@@ -97,7 +96,7 @@ static void refresh_part(part_t *p, const sys_rec_t *sys, opt_f32_t value, opt_f
     }
     words[0] = '\0';
     if (temperature.valid) {
-        snprintf(words, sizeof words, "%d\xC2\xB0", (int)lroundf(temperature.v));
+        snprintf(words, sizeof words, "%d\xC2\xB0", weather_degrees((int16_t)lroundf(temperature.v * 10.0f), fahrenheit));
     }
     text_set(p->aside, words);
 
@@ -113,17 +112,20 @@ static void refresh_part(part_t *p, const sys_rec_t *sys, opt_f32_t value, opt_f
                                         .color = p->ramp, .dim = pc.dim});
 }
 
-void home_pc_refresh(const sys_rec_t *sys, const home_rows_t *rows)
+void home_pc_refresh(const sys_rec_t *sys, const home_rows_t *rows, bool fahrenheit)
 {
-    refresh_part(&pc.part[0], sys, sys->cpu_usage, sys->cpu_temp);
+    refresh_part(&pc.part[0], sys, sys->cpu_usage, sys->cpu_temp, fahrenheit);
     if (pc.part[1].series == SYS_SERIES_GPU) {
-        refresh_part(&pc.part[1], sys, sys->gpu_usage, sys->gpu_temp);
+        refresh_part(&pc.part[1], sys, sys->gpu_usage, sys->gpu_temp, fahrenheit);
     } else {
-        refresh_part(&pc.part[1], sys, telemetry_ram_percent(sys), (opt_f32_t){});
+        refresh_part(&pc.part[1], sys, telemetry_ram_percent(sys), (opt_f32_t){}, fahrenheit);
     }
     if (pc.hot != nullptr) {
-        char words[8];
-        snprintf(words, sizeof words, "%d\xC2\xB0", rows->hot_temp);
+        opt_f32_t hot = rows->hot_gpu ? sys->gpu_temp : sys->cpu_temp;   /* there, or the row would not be lit */
+        char words[24];
+        snprintf(words, sizeof words, "%d\xC2\xB0", weather_degrees((int16_t)lroundf(hot.v * 10.0f), fahrenheit));
         text_set(pc.hot, words);
+        snprintf(words, sizeof words, "Limit %d\xC2\xB0", weather_degrees((int16_t)(rows->hot_limit * 10), fahrenheit));
+        text_set(pc.limit, words);
     }
 }

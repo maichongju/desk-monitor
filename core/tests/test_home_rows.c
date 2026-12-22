@@ -217,6 +217,12 @@ static void test_the_heat_warning_does_not_flicker(void)
     assert(!hot_at(84.0f) && hot_at(85.0f));
 }
 
+static void test_the_heat_rule(void)
+{
+    assert(!home_hot(false, 84, 85) && home_hot(false, 85, 85));
+    assert(home_hot(true, 83, 85) && !home_hot(true, 82, 85));
+}
+
 static void fail(const char *task, const char *file)
 {
     printer.state = PRINTER_FAILED;
@@ -390,6 +396,7 @@ int main(void)
     test_two_alerts_at_once();
     test_the_heat_limit();
     test_the_heat_warning_does_not_flicker();
+    test_the_heat_rule();
     test_a_failed_print_can_be_dismissed();
     test_missing_and_old();
     test_the_note();

@@ -37,6 +37,11 @@ typedef struct {
 
 typedef enum { WEATHER_ALIGN_LEFT, WEATHER_ALIGN_CENTER, WEATHER_ALIGN_RIGHT } weather_align_t;
 
+/* A moving picture of `px` holds a drawing of WEATHER_DRAW_CONTENT(px) at rest, this far from its top and its left (or right)
+ * edge. The room around it is for what turns, sways and falls. For 128 px: a drawing of 112 px, 4 px from the edges. */
+#define WEATHER_DRAW_MARGIN(px)  ((px) / 32)
+#define WEATHER_DRAW_CONTENT(px) ((px) * 7 / 8)
+
 /* Bytes `memory` must have for a picture of `px`. */
 size_t weather_draw_memory(int px);
 

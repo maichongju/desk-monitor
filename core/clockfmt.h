@@ -17,6 +17,9 @@ void clockfmt_time(char *buf, size_t n, char *suffix, size_t suffix_n, int hour,
 /* How long ago, for old data: "35 min", "3 h", "2 days"; "" for less than a minute. */
 void clockfmt_age(char *buf, size_t n, uint32_t age_ms);
 
+/* The words beside the orange clock: "Updated 35 min ago", or "No Wi-Fi, 35 min" when the connection is lost. */
+void clockfmt_old_note(char *buf, size_t n, uint32_t age_ms, bool no_wifi);
+
 /* English names for the date line: "Sunday" for 0, "November" for 11; "" when out of range. */
 const char *clockfmt_weekday(int weekday);
 const char *clockfmt_month(int month);

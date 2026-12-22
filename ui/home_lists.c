@@ -9,6 +9,7 @@
 #include "clockfmt.h"
 #include "stocks/stocks_fetch.h"
 #include "text.h"
+#include "weather/weather_view.h"
 #include "weather_picture.h"
 
 /* ---- the next days ---- */
@@ -59,10 +60,8 @@ void home_days_build(home_canvas_t *c, layout_rect_t at, home_data_t data)
 
 static void set_degrees(lv_obj_t *label, opt_i16_t tenths, bool fahrenheit)
 {
-    char words[12] = "--";
-    if (tenths.valid) {
-        snprintf(words, sizeof words, "%d\xC2\xB0", weather_degrees(tenths.v, fahrenheit));
-    }
+    char words[12];
+    weather_degrees_text(words, sizeof words, tenths, fahrenheit);
     text_set(label, words);
 }
 

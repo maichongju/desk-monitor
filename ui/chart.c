@@ -103,15 +103,6 @@ static void draw_base(chart_t *c, lv_color_t color)
     }
 }
 
-/* The square of the distance from a point to the piece of the line between column `i` and the next. */
-static float piece_distance2(const float *line, int i, float x, float y)
-{
-    float dy = line[i + 1] - line[i], px = x - ((float)i + .5f), py = y - line[i];
-    float t = LV_CLAMP(0.0f, (px + py * dy) / (1 + dy * dy), 1.0f);
-    float ex = px - t, ey = py - t * dy;
-    return ex * ex + ey * ey;
-}
-
 /* How much of a pixel lies inside the round bottom corners of the block the chart fills. */
 static float corner_cover(const chart_t *c, int x, int y)
 {
@@ -138,26 +129,10 @@ static void draw_column(chart_t *c, int x, lv_color_t color, float fade_from)
         }
     }
     float reach = LV_MAX(k->line, k->glow) / 2 + 1;
-    int first = LV_MAX(x - (int)reach - 1, 0), last = LV_MIN(x + (int)reach, o->w - 2);
-    float top = INFINITY, bottom = -INFINITY;
-    for (int i = first; i <= last; i++) {
-        if (!isnan(line[i]) && !isnan(line[i + 1])) {
-            top = LV_MIN(top, LV_MIN(line[i], line[i + 1]));
-            bottom = LV_MAX(bottom, LV_MAX(line[i], line[i + 1]));
-        }
-    }
-    if (top > bottom) {
-        return;
-    }
-    int y1 = LV_MIN((int)(bottom + reach), o->h - 1);
-    for (int y = LV_MAX((int)(top - reach), 0); y <= y1; y++) {
-        float near = INFINITY;
-        for (int i = first; i <= last; i++) {
-            if (!isnan(line[i]) && !isnan(line[i + 1])) {
-                near = LV_MIN(near, piece_distance2(line, i, (float)x + .5f, (float)y + .5f));
-            }
-        }
-        near = sqrtf(near);
+    int y0, y1;
+    overlay_line_rows(line, o->w, o->h, x, reach, &y0, &y1);
+    for (int y = y0; y <= y1; y++) {
+        float near = overlay_line_distance(line, o->w, x, y, reach);
         uint8_t *p = o->pixels + (y * o->w + x) * 3;
         float corner = corner_cover(c, x, y);
         if (k->glow > 0) {

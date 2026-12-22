@@ -7,6 +7,7 @@
 constexpr int BASELINE = 37;
 constexpr int ICON_X = 24;
 constexpr int NAME_X = 56;
+constexpr int NAME_W = 400;     /* a long city name is cut before it reaches the note */
 constexpr int CLOCK_X = 1256;
 constexpr int MIDDLE = 29;      /* of the arrow and the note, near the middle of the letters */
 #ifdef DASH_DEV_BUILD
@@ -60,6 +61,7 @@ lv_obj_t *title_bar_create(lv_obj_t *parent, void (*on_back)(void))
     lv_obj_set_pos(icon_create(tb.back, ICON_BACK, STYLE_ICON_24, STYLE_TEXT), ICON_X, MIDDLE - STYLE_ICON_24 / 2);
     tb.name = text_create(tb.back, STYLE_BODY, STYLE_TEXT, "");
     text_place(tb.name, NAME_X, BASELINE, LV_TEXT_ALIGN_LEFT);
+    text_limit(tb.name, NAME_W);
     tb.clock = text_create(tb.bar, STYLE_BODY, STYLE_TEXT, "--:--");
     text_place(tb.clock, CLOCK_X, BASELINE, LV_TEXT_ALIGN_RIGHT);
     tb.note = text_create(tb.bar, STYLE_BODY, STYLE_QUIET, "");

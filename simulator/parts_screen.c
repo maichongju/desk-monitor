@@ -369,7 +369,7 @@ static void sheet_weather(void)
         block_look_t    look;
     } B[] = {{WEATHER_GLYPH_CLEAR_DAY, BLOCK_SUN},     {WEATHER_GLYPH_PARTLY_DAY, BLOCK_SUN},  {WEATHER_GLYPH_OVERCAST, BLOCK_SNOW},
              {WEATHER_GLYPH_FOG, BLOCK_SNOW},          {WEATHER_GLYPH_DRIZZLE, BLOCK_RAIN},    {WEATHER_GLYPH_RAIN, BLOCK_RAIN},
-             {WEATHER_GLYPH_STORM, BLOCK_RAIN},        {WEATHER_GLYPH_SNOW, BLOCK_SNOW},       {WEATHER_GLYPH_SLEET, BLOCK_SNOW},
+             {WEATHER_GLYPH_STORM, BLOCK_RAIN},        {WEATHER_GLYPH_SNOW, BLOCK_SNOW},       {WEATHER_GLYPH_SLEET, BLOCK_RAIN},
              {WEATHER_GLYPH_CLEAR_NIGHT, BLOCK_NIGHT}, {WEATHER_GLYPH_PARTLY_NIGHT, BLOCK_NIGHT}, {WEATHER_GLYPH_SNOW, BLOCK_SNOW}};
     turning = 0;
     turning_looks[0] = BLOCK_NIGHT;
@@ -383,7 +383,7 @@ static void sheet_weather(void)
     show_blocks();
     for (int i = 0; i < 12; i++) {
         layout_rect_t at = blocks[i].at;
-        weather_picture_set(weather_picture_create(page, at.x + 42, at.y + 17, 112, WEATHER_ALIGN_CENTER), B[i].kind, i == 11);
+        weather_picture_set(weather_picture_create(page, at.x + 34, at.y + 9, WEATHER_PICTURE, WEATHER_ALIGN_CENTER), B[i].kind, i == 11);
     }
     text(1088, 312, STYLE_LABEL, STYLE_QUIET_WEATHER, "Old data");
     for (int i = 0; i < 11; i++) {
@@ -510,7 +510,7 @@ static void now_block(int x, bool old)
     text(x + 167, 297, STYLE_BODY, old ? style_dim(STYLE_QUIET_WEATHER, ground) : STYLE_QUIET_WEATHER, "Feels");
     text(x + 167, 344, STYLE_LARGE, words, "-8\xC2\xB0");
     text(x + 27, 399, STYLE_TITLE, words, "Snow until 22:00");
-    weather_picture_set(weather_picture_create(page, x + 345, 291, 112, WEATHER_ALIGN_RIGHT), WEATHER_GLYPH_SNOW, old);
+    weather_picture_set(weather_picture_create(page, x + 333, 287, WEATHER_PICTURE, WEATHER_ALIGN_RIGHT), WEATHER_GLYPH_SNOW, old);
     if (old) {
         lv_obj_align(state_view_old(page, "No Wi-Fi, 35 min"), LV_ALIGN_TOP_RIGHT, x + 486 - 25 - LAYOUT_SCREEN_W, 207);
     }

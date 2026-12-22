@@ -40,6 +40,7 @@ static struct {
         char text[40];
         bool warn;
     } note[PAGE_COUNT];                   /* shell_bar_note(): shown while its page is on screen */
+    char           name[PAGE_COUNT][48];  /* shell_bar_name(); empty: the page's own */
     focus_t        focus;
     bool           wifi_lost;
     uint32_t       wifi_since;            /* when the connection was last up */
@@ -59,7 +60,8 @@ static void update_bar(void)
     bool busy = ui.in_settings || ui.taken_over || ui.sub_back != nullptr;
     title_bar_show(busy || ui.page != PAGE_HOME);
     title_bar_clear(ui.taken_over);
-    title_bar_set_name(ui.in_settings ? "Settings" : ui.sub_back != nullptr ? ui.sub_title : page_name((page_id_t)ui.page));
+    const char *name = ui.name[ui.page][0] != '\0' ? ui.name[ui.page] : page_name((page_id_t)ui.page);
+    title_bar_set_name(ui.in_settings ? "Settings" : ui.sub_back != nullptr ? ui.sub_title : name);
     title_bar_set_note(busy ? "" : ui.note[ui.page].text, ui.note[ui.page].warn);
     lv_obj_set_scrollable(ui.tv, !busy);
 }
@@ -86,6 +88,15 @@ void shell_bar_note(int page, const char *text, bool warn)
     }
     ui.note[page].warn = warn;
     snprintf(ui.note[page].text, sizeof ui.note[page].text, "%s", text);
+    update_bar();
+}
+
+void shell_bar_name(int page, const char *name)
+{
+    if (page < 0 || page >= PAGE_COUNT || strncmp(name, ui.name[page], sizeof ui.name[page] - 1) == 0) {
+        return;
+    }
+    snprintf(ui.name[page], sizeof ui.name[page], "%s", name);
     update_bar();
 }
 

@@ -5,7 +5,7 @@
 
 #include "weather/weather_draw.c" /* the moving parts are private, and their speed is checked below */
 
-enum { PX = 112, GUARD = 64 };
+enum { PX = 128, GUARD = 64 };
 
 static uint8_t background[PX * PX * 3];
 
@@ -86,6 +86,44 @@ static int differs(const uint8_t *a, const uint8_t *b, size_t n)
     return d;
 }
 
+/* The size of the large picture at rest is the mockup's: measured there in a frame of 112 px, for each kind. The cloud, sun
+ * or moon ends on the same edge, 4 px in (rays reach past it, fog sways), and what moves stays inside the picture while it can be seen. */
+static void check_large_size(weather_glyph_t kind, int want_w, int want_x)
+{
+    uint8_t *m = memory_new(PX);
+    weather_draw_t w;
+    weather_draw_begin(&w, m, PX, kind, WEATHER_ALIGN_LEFT, background, PX * 3);
+    const scene_t *s = scene_of(kind);
+    static bool drawn[PX * PX];
+    memset(drawn, 0, sizeof drawn);
+    for (uint32_t ms = 0; ms < 9000; ms += 171) {
+        part_t parts[PARTS_MAX];
+        int n = parts_at(&w, s, ms, false, parts);
+        for (int i = 0; i < n; i++) {
+            const part_t *p = &parts[i];
+            bool faint = p->opa < 60;
+            assert(faint || (fminf(p->ax, p->bx) - p->r > -.6f && fmaxf(p->ax, p->bx) + p->r < (float)PX + .6f));
+            assert(faint || (fminf(p->ay, p->by) - p->r > -.6f && fmaxf(p->ay, p->by) + p->r < (float)PX + .6f));
+        }
+    }
+    int x0 = PX, x1 = 0, y0 = PX;
+    weather_draw_frame(&w, 0);
+    for (int i = 0; i < PX * PX; i++) {
+        if (abs(w.out[i * 3] - background[i * 3]) + abs(w.out[i * 3 + 1] - background[i * 3 + 1]) +
+            abs(w.out[i * 3 + 2] - background[i * 3 + 2]) > 40) {
+            int x = i % PX, y = i / PX;
+            x0 = x < x0 ? x : x0;
+            x1 = x > x1 ? x : x1;
+            y0 = y < y0 ? y : y0;
+        }
+    }
+    printf("large %2d: %d wide, from %d, %d\n", kind, x1 - x0 + 1, x0, y0);
+    fflush(stdout);
+    assert(abs(x1 - x0 + 1 - want_w) <= 3);
+    assert(abs(x0 - want_x) <= 1);
+    memory_free(m, PX);
+}
+
 /* The still pictures stand next to each other: every cloud in them must be equally large, and nothing may be cut off. */
 static void check_still_sizes(int px)
 {
@@ -139,8 +177,8 @@ int main(void)
         assert(step < 1.25f);
         assert((weather_draw_interval((weather_glyph_t)k) == 0) == (k == WEATHER_GLYPH_OVERCAST));
 
-        static const int sizes[] = {48, 80, 112};
-        for (int i = 0; i < 3; i++) {
+        static const int sizes[] = {32, 48, 80, 112};
+        for (int i = 0; i < 4; i++) {
             int px = sizes[i];
             uint8_t *m = memory_new(px), pixels[PX * PX * 3];
             memcpy(pixels, background, sizeof pixels);
@@ -151,6 +189,20 @@ int main(void)
         }
     }
 
+    memset(background, 0, sizeof background);
+    check_large_size(WEATHER_GLYPH_CLEAR_DAY, 120, 0);
+    check_large_size(WEATHER_GLYPH_CLEAR_NIGHT, 108, 4);
+    check_large_size(WEATHER_GLYPH_PARTLY_DAY, 116, 0);
+    check_large_size(WEATHER_GLYPH_PARTLY_NIGHT, 111, 4);
+    check_large_size(WEATHER_GLYPH_OVERCAST, 110, 4);
+    check_large_size(WEATHER_GLYPH_FOG, 95, 0);
+    check_large_size(WEATHER_GLYPH_DRIZZLE, 88, 4);
+    check_large_size(WEATHER_GLYPH_RAIN, 86, 4);
+    check_large_size(WEATHER_GLYPH_STORM, 71, 4);
+    check_large_size(WEATHER_GLYPH_SNOW, 91, 4);
+    check_large_size(WEATHER_GLYPH_SLEET, 86, 4);
+
+    check_still_sizes(32);
     check_still_sizes(48);
     check_still_sizes(80);
 

@@ -99,7 +99,7 @@ int main(void)
 
     assert(strcmp(weather_condition(v(0), v(1)), "Sunny") == 0);
     assert(strcmp(weather_condition(v(0), v(0)), "Clear night") == 0);
-    assert(strcmp(weather_condition(v(57), v(1)), "Sleet") == 0);   /* never "Freezing drizzle" */
+    assert(strcmp(weather_condition(v(57), v(1)), "Freezing drizzle") == 0 && strcmp(weather_condition(v(66), v(1)), "Freezing rain") == 0);
     assert(strcmp(weather_condition(v(95), v(1)), "Thunderstorm") == 0);
     for (int code = 0; code < 100; code++) {   /* every known code has a word */
         if (weather_glyph(v(code), v(1)) != WEATHER_GLYPH_NONE) {

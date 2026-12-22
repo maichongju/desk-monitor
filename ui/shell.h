@@ -53,6 +53,10 @@ void shell_bar_subpage(const char *title, shell_back_fn_t back);
  * back with `on` false. */
 lv_obj_t *shell_bar_takeover(bool on);
 
+/* The name in the bar while swipe page `page` is on screen, in place of its own ("Toronto" for Weather). Empty gives the
+ * page's own name back. Cheap to call every tick. */
+void shell_bar_name(int page, const char *name);
+
 /* A short note in the centre of the bar (the Flights page's "11 in range"). It shows only while swipe page `page` is on
  * screen and the bar is in its normal mode; `warn` marks it as old data. An empty `text` clears it. Cheap to call every
  * tick: nothing is redrawn when nothing changed. */

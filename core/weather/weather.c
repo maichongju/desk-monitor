@@ -81,9 +81,9 @@ const char *weather_condition(opt_i16_t code, opt_i16_t is_day)
     case 53:
     case 55: return "Drizzle";
     case 56:
-    case 57:
+    case 57: return "Freezing drizzle";
     case 66:
-    case 67: return "Sleet";   /* "Freezing drizzle" would be cut at 152 px */
+    case 67: return "Freezing rain";
     case 61: return "Light rain";
     case 63: return "Rain";
     case 65: return "Heavy rain";

@@ -23,6 +23,11 @@ static void add(home_row_t *row, home_block_t block, home_data_t data)
     }
 }
 
+bool home_hot(bool was_hot, int degrees, int limit)
+{
+    return was_hot ? degrees > limit - HOME_HOT_MARGIN : degrees >= limit;
+}
+
 /* Whether the PC is too hot; fills the hot fields when it is. A warning that is on stays on until the PC is clearly
  * cooler. */
 static bool pc_hot(const sys_rec_t *sys, int limit, bool was_hot, home_rows_t *out)
@@ -30,7 +35,7 @@ static bool pc_hot(const sys_rec_t *sys, int limit, bool was_hot, home_rows_t *o
     int cpu = sys->cpu_temp.valid ? (int)lroundf(sys->cpu_temp.v) : INT16_MIN;
     int gpu = sys->gpu_temp.valid ? (int)lroundf(sys->gpu_temp.v) : INT16_MIN;
     int hottest = gpu >= cpu ? gpu : cpu;
-    if (was_hot ? hottest <= limit - HOME_HOT_MARGIN : hottest < limit) {
+    if (!home_hot(was_hot, hottest, limit)) {
         return false;
     }
     out->hot_gpu = gpu >= cpu;

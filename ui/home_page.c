@@ -11,6 +11,7 @@
 #include "shell.h"
 #include "state_view.h"
 #include "text.h"
+#include "weather/weather_view.h"
 #include "weather_picture.h"
 
 /* The left block, measured from its top left corner. */
@@ -26,7 +27,7 @@ constexpr int FEELS_GAP = 16;
 constexpr int FEELS_Y = 281;
 constexpr int FEELS_VALUE_Y = 328;
 constexpr int LINE_Y = 383;
-constexpr int PICTURE = 112;
+constexpr int PICTURE = WEATHER_PICTURE - 2 * WEATHER_PICTURE_MARGIN;   /* what is seen of it at rest */
 constexpr int PICTURE_X = 345;
 constexpr int PICTURE_Y = 275;
 constexpr int PULL_FROM = 80;         /* a pull down that starts above this opens the menu: there is no title bar here */
@@ -87,9 +88,7 @@ home_ink_t home_ink(home_data_t data, lv_color_t quiet)
 
 lv_obj_t *home_words(home_canvas_t *c, int x, int baseline, lv_text_align_t align, style_text_t style, lv_color_t color)
 {
-    lv_obj_t *label = text_create(c->page, style, color, "");
-    text_place(label, x, baseline, align);
-    return label;
+    return text_at(c->page, x, baseline, align, style, color);
 }
 
 /* ---- the left block ---- */
@@ -120,7 +119,8 @@ static void build_now(home_canvas_t *c)
         hp.feels = home_words(c, 0, at.y + FEELS_VALUE_Y, LV_TEXT_ALIGN_LEFT, STYLE_LARGE, words);
         hp.line = home_words(c, at.x + WORDS_X, at.y + LINE_Y, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, words);
         text_limit(hp.line, PICTURE_X - WORDS_X - 10);
-        hp.picture = weather_picture_create(c->page, at.x + PICTURE_X, at.y + PICTURE_Y, PICTURE, WEATHER_ALIGN_RIGHT);
+        hp.picture = weather_picture_create(c->page, at.x + PICTURE_X + PICTURE + WEATHER_PICTURE_MARGIN - WEATHER_PICTURE,
+                                            at.y + PICTURE_Y - WEATHER_PICTURE_MARGIN, WEATHER_PICTURE, WEATHER_ALIGN_RIGHT);
     }
     hp.minute = -2;
 }
@@ -146,14 +146,11 @@ static void set_date(int room)
 static void refresh_clock(void)
 {
     bool use24 = hp.settings->v.time_fmt != TIME_FMT_12H;
-    char time[16], half[4], age[16], note[40] = "";
+    char time[16], half[4], note[40] = "";
     clockfmt_time(time, sizeof time, half, sizeof half, hp.have[STORE_TIME] ? hp.time.hour : -1, hp.time.minute, use24);
     text_set(hp.clock, time);
-    clockfmt_age(age, sizeof age, hp.rows.note_age_ms);
-    if (hp.rows.note == HOME_NOTE_NO_WIFI) {
-        snprintf(note, sizeof note, age[0] != '\0' ? "No Wi-Fi, %s" : "No Wi-Fi", age);
-    } else if (hp.rows.note == HOME_NOTE_OLD) {
-        snprintf(note, sizeof note, "Updated %s ago", age);
+    if (hp.rows.note != HOME_NOTE_NONE) {
+        clockfmt_old_note(note, sizeof note, hp.rows.note_age_ms, hp.rows.note == HOME_NOTE_NO_WIFI);
     }
     state_view_old_set(hp.note, note[0] != '\0' ? note : nullptr);
     text_set(hp.half, note[0] != '\0' ? "" : half);
@@ -165,10 +162,8 @@ static void refresh_clock(void)
 
 static void set_degrees(lv_obj_t *label, opt_i16_t tenths)
 {
-    char words[12] = "--";
-    if (tenths.valid) {
-        snprintf(words, sizeof words, "%d\xC2\xB0", weather_degrees(tenths.v, weather_use_fahrenheit(hp.settings)));
-    }
+    char words[12];
+    weather_degrees_text(words, sizeof words, tenths, weather_use_fahrenheit(hp.settings));
     text_set(label, words);
 }
 
@@ -279,7 +274,7 @@ static void refresh_block(home_block_t block)
     bool use24 = s->v.time_fmt != TIME_FMT_12H;
     switch (block) {
     case HOME_BLOCK_PC:
-        home_pc_refresh(&hp.sys, &hp.rows);
+        home_pc_refresh(&hp.sys, &hp.rows, weather_use_fahrenheit(hp.settings));
         break;
     case HOME_BLOCK_DAYS:
         home_days_refresh(&hp.weather, weather_use_fahrenheit(s));

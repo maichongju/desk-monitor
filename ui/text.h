@@ -19,6 +19,9 @@ void text_set_color(lv_obj_t *label, lv_color_t color);
  * (LV_TEXT_ALIGN_LEFT, _CENTER or _RIGHT); it stays there when the text changes. Different sizes on one baseline line up. */
 void text_place(lv_obj_t *label, int x, int baseline, lv_text_align_t align);
 
+/* Both at once: an empty text at its place, for a page that fills it later. */
+lv_obj_t *text_at(lv_obj_t *parent, int x, int baseline, lv_text_align_t align, style_text_t style, lv_color_t color);
+
 /* Text that can be long: at most `w` pixels wide, cut with an ellipsis. Call it once, right after text_create(); it uses
  * the label's user data. */
 void text_limit(lv_obj_t *label, int w);

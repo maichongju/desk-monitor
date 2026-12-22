@@ -41,12 +41,14 @@ typedef struct {
     int           star_count;
     const fall_t *falls;
     int           fall_count;
+    float         fall_rest;                    /* what falls ends here in the mockup's resting picture, which sets the size */
     uint8_t       interval;
 } scene_t;
 
 /* Parts fall from FALL_TOP (behind the cloud, whose base is at 44) to FALL_END. */
 #define FALL_TOP 40.0f
-#define FALL_END 59.5f
+#define FALL_END 55.5f
+#define FALL_STILL .69f   /* where a still picture shows it, a share of the way */
 
 static const fall_t RAIN[] = {
     {FALL_DROP, 28.0f, 1.10f, .55f, 1500, 300},  {FALL_DROP, 38.0f, 1.10f, .55f, 1430, 1000},
@@ -85,13 +87,17 @@ static const scene_t SCENES[WEATHER_GLYPH_COUNT] = {
     [WEATHER_GLYPH_OVERCAST] = {CLOUD_LIGHT, .cloud_k = 1},
     [WEATHER_GLYPH_FOG] = {CLOUD_MID, .cloud_y = -9, .cloud_k = 1, .fog = true, .interval = 50},
     [WEATHER_GLYPH_DRIZZLE] = {CLOUD_MID, .cloud_y = -6, .cloud_k = 1, .falls = DRIZZLE, .fall_count = LEN(DRIZZLE),
+                               .fall_rest = 54.1f,
                                .interval = 33},
     [WEATHER_GLYPH_RAIN] = {CLOUD_MID, .cloud_y = -6, .cloud_k = 1, .falls = RAIN, .fall_count = LEN(RAIN),
+                            .fall_rest = 55.5f,
                             .interval = 33},
     [WEATHER_GLYPH_STORM] = {CLOUD_DARK, .cloud_y = -10, .cloud_k = 1, .bolt = true, .interval = 33},
     [WEATHER_GLYPH_SNOW] = {CLOUD_MID, .cloud_y = -6, .cloud_k = 1, .falls = SNOW, .fall_count = LEN(SNOW),
+                            .fall_rest = 52.4f,
                             .interval = 50},
     [WEATHER_GLYPH_SLEET] = {CLOUD_MID, .cloud_y = -6, .cloud_k = 1, .falls = SLEET, .fall_count = LEN(SLEET),
+                             .fall_rest = 55.5f,
                              .interval = 33},
 };
 
@@ -377,7 +383,7 @@ static int parts_at(const weather_draw_t *w, const scene_t *s, uint32_t ms, bool
             still ? 1 : .25f + .75f * wave(ms, 3600, t->shift));
     }
     if (s->fog) {
-        float a = still ? 0 : 5 * wave(ms, 7000, 0) - 2.5f, b = still ? 0 : 5 * wave(ms, 8600, 5000) - 2.5f;
+        float a = still ? 0 : 4 * wave(ms, 7000, 0) - 2, b = still ? 0 : 4 * wave(ms, 8600, 5000) - 2;
         add(list, &n, w, 14 + a, still ? STILL_FOG_1 : 48, 50 + a, still ? STILL_FOG_1 : 48, still ? 2.2f : 1.6f, FOG, 1);
         add(list, &n, w, 20 + b, still ? STILL_FOG_2 : 55, 54 + b, still ? STILL_FOG_2 : 55, still ? 2.2f : 1.6f, FOG, 1);
     }
@@ -386,7 +392,7 @@ static int parts_at(const weather_draw_t *w, const scene_t *s, uint32_t ms, bool
         if (still && f->opa < .7f) {
             continue;   /* no room for the far ones */
         }
-        float v = still ? .55f : phase(ms, f->period, f->shift);
+        float v = still ? FALL_STILL : phase(ms, f->period, f->shift);
         float y = FALL_TOP + (FALL_END - FALL_TOP) * v;
         float opa = f->opa * clamp01((1 - v) / .3f), size = f->size * (still ? 1.5f : 1);
         if (f->kind == FALL_DROP) {
@@ -431,12 +437,13 @@ static void grow(extent_t *e, float x0, float y0, float x1, float y1)
 }
 
 /* Scales the drawing until its longer side fills the picture, so every kind ends on the same edge. The still ones with
- * a cloud all have one scale instead. */
+ * a cloud all have one scale instead. The large one is measured at rest and without the round ends of the rays, as the
+ * mockup does; WEATHER_DRAW_MARGIN around it is for those ends, and the rest below it for what falls. */
 static void fit(weather_draw_t *w, const scene_t *s, weather_align_t align, bool still)
 {
     extent_t e = {1e9f, 1e9f, -1e9f, -1e9f};
     if (s->sun_r > 0) {
-        float r = s->sun_r + 5 + s->sun_ray + (still ? 2.3f : 1.6f);
+        float r = s->sun_r + 5 + s->sun_ray + (still ? 2.3f : 0);
         grow(&e, s->sun_x - r, s->sun_y - r, s->sun_x + r, s->sun_y + r);
     }
     if (s->moon) {   /* circle at (37, 32), radius 22, open to the right */
@@ -452,19 +459,20 @@ static void fit(weather_draw_t *w, const scene_t *s, weather_align_t align, bool
              s->cloud_y + 50 * s->cloud_k);
     }
     if (s->fog) {
-        grow(&e, still ? 11.8f : 9.9f, 46, still ? 56.2f : 58.1f, still ? STILL_FOG_2 + 2.2f : 57.2f);
+        grow(&e, still ? 11.8f : 12.4f, 46, still ? 56.2f : 55.6f, still ? STILL_FOG_2 + 2.2f : 56.6f);
     }
     if (s->fall_count > 0) {
-        grow(&e, 20, 44, 48, still ? 56 : 61);
+        grow(&e, 20, 44, 48, still ? 56 : s->fall_rest);
     }
     if (s->bolt) {
         grow(&e, 27, 44, 41, still ? STILL_BOLT_BOTTOM : BOLT_BOTTOM);
     }
-    float side = (float)w->px, width = e.x1 - e.x0, height = e.y1 - e.y0;
+    float edge = still ? 0 : (float)WEATHER_DRAW_MARGIN(w->px);
+    float side = still ? (float)w->px : (float)WEATHER_DRAW_CONTENT(w->px), width = e.x1 - e.x0, height = e.y1 - e.y0;
     w->k = side / (still && s->cloud ? STILL_UNITS : fmaxf(width, height));
     float free_x = side - width * w->k;
-    w->tx = (align == WEATHER_ALIGN_LEFT ? 0 : align == WEATHER_ALIGN_RIGHT ? free_x : free_x / 2) - e.x0 * w->k;
-    w->ty = (side - height * w->k) / 2 - e.y0 * w->k;
+    w->tx = edge + (align == WEATHER_ALIGN_LEFT ? 0 : align == WEATHER_ALIGN_RIGHT ? free_x : free_x / 2) - e.x0 * w->k;
+    w->ty = edge + (side - height * w->k) / 2 - e.y0 * w->k;
 }
 
 /* ---------------------------------------------------------------- public */

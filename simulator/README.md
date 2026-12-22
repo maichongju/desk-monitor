@@ -38,7 +38,7 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb), and the Flights radar makes its map once from OpenStreetMap tiles and keeps it in `sim_flights_map.bin` next to the exe (delete the file to make it again). Long-press the lower left zone of Weather to edit its blocks with the slot picker, or a Stocks row to edit the watchlist. The web page is served at `http://localhost:8080`. The controls window is described below.
+Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb), and the Flights radar makes its map once from OpenStreetMap tiles and keeps it in `sim_flights_map.bin` next to the exe (delete the file to make it again). Tap a day on Weather to see its hours in the chart. Long-press a Stocks row to edit the watchlist. The web page is served at `http://localhost:8080`. The controls window is described below.
 
 ### Controls window
 
@@ -110,7 +110,6 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--offline` | Every HTTP request fails at once (loading, then the offline state) |
 | `--offline-after ms` | Go offline `ms` after start (with a short `--weather-max-age` this shows the stale state) |
 | `--weather-max-age ms` | Override how old weather may get before it counts as stale (default 30 minutes) |
-| `--weather-edit row col` | Start the Weather page in edit mode with that slot selected (row 0..2, column 0..3) |
 | `--stocks-mock 0..4` | Canned Stocks data for each market state (open, pre-market, after hours, overnight, closed); turns the live fetch off |
 | `--stock-select n` | Select that stock in the list |
 | `--flights-mock 0..4` | Canned Flights data (eleven planes, none, stale, a plane leaving, one squawking 7700); turns the live fetch off |

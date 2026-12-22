@@ -84,7 +84,7 @@ opt_i16_t weather_code_with_precip(opt_i16_t code, opt_i16_t precip_tenths, opt_
 /* An unknown `is_day` is treated as day. */
 weather_glyph_t weather_glyph(opt_i16_t code, opt_i16_t is_day);
 
-/* The condition word, at most 151 px wide at 24 px (design.md); "--" for an unknown code. */
+/* The condition word, "Freezing drizzle" at the longest; "--" for an unknown code. */
 const char *weather_condition(opt_i16_t code, opt_i16_t is_day);
 
 /* Compass point for a wind direction, 16 points ("N", "NNE", ...). */

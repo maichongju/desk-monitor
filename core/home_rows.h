@@ -114,6 +114,10 @@ typedef struct {
  * A lost Wi-Fi connection is told at once; what is shown is dimmed only when it is old by its own limit. */
 void home_rows_decide(const home_input_t *in, home_rows_t *out);
 
+/* The heat rule of one temperature, in whole degrees C: on at the limit, and then on until HOME_HOT_MARGIN below it.
+ * Home asks it for the hotter of the two parts, the System page for each. */
+[[nodiscard]] bool home_hot(bool was_hot, int degrees, int limit);
+
 /* A tap on the failed print: it leaves Home until another print fails. `printer` is the record that is shown. */
 void home_dismiss_failure(home_memory_t *memory, const printer_rec_t *printer);
 

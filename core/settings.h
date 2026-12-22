@@ -41,7 +41,7 @@ typedef struct {
     int32_t home_layout;  /* of the first version's Home, no longer used */
     int32_t home_cols;    /* of the first version's Home, no longer used */
     int32_t focus_mins;   /* the Focus timer's chosen length in minutes (focus.h) */
-    int32_t wx_row0, wx_row1, wx_row2;   /* weather blocks, one word per row (weather_layout.h) */
+    int32_t wx_row0, wx_row1, wx_row2;   /* of the first version's Weather page, no longer used */
     int32_t auto_off;     /* 0/1: screen off between off_from and off_to every day */
     int32_t off_from, off_to;       /* minutes after midnight, 0..1439 */
     int32_t wx_bg;        /* 0/1: of the first version's Home, no longer used */

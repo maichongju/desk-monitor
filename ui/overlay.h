@@ -46,6 +46,13 @@ static inline float overlay_cover(float distance)
     return LV_CLAMP(0.0f, 0.5f - distance, 1.0f);
 }
 
+/* A line known by its height at the middle of every column (`w` of them, NAN where there is no line), for charts. The rows
+ * that column `x` of a picture `h` high has to look at when the line reaches `reach` pixels to all sides; y0 > y1 for none. */
+void overlay_line_rows(const float *line, int w, int h, int x, float reach, int *y0, int *y1);
+
+/* How far the middle of a pixel is from that line; INFINITY when no part of it is within `reach` columns. */
+float overlay_line_distance(const float *line, int w, int x, int y, float reach);
+
 /* The distance from a point to a box of `w` x `h` at 0, 0 with round corners; negative inside. */
 static inline float overlay_box_distance(float x, float y, float w, float h, float radius)
 {

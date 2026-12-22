@@ -37,7 +37,7 @@ lv_obj_t  *home_words(home_canvas_t *c, int x, int baseline, lv_text_align_t ali
 /* CPU and GPU side by side; without a graphics card, CPU and memory. */
 void home_pc_build(home_canvas_t *c, layout_rect_t at, home_data_t data, bool has_gpu);
 void home_pc_build_hot(home_canvas_t *c, layout_rect_t at, home_data_t data, const home_rows_t *rows, bool has_gpu);
-void home_pc_refresh(const sys_rec_t *sys, const home_rows_t *rows);
+void home_pc_refresh(const sys_rec_t *sys, const home_rows_t *rows, bool fahrenheit);
 
 /* The next four days. */
 void home_days_build(home_canvas_t *c, layout_rect_t at, home_data_t data);
