@@ -65,6 +65,18 @@ int main(void)
     check_precip_stops();
     constexpr opt_i16_t NIL = {};
 
+    /* night by today's sun, and by the record's own word when that is missing */
+    static weather_rec_t sky;
+    sky = (weather_rec_t){.is_day = v(1), .sunrise = v(468), .sunset = v(1002)};
+    assert(weather_is_dark(&sky, v(467)) && !weather_is_dark(&sky, v(468)) && !weather_is_dark(&sky, v(1001)));
+    assert(weather_is_dark(&sky, v(1002)) && !weather_is_dark(&sky, NIL));
+    sky.sunset = NIL;
+    assert(!weather_is_dark(&sky, v(1300)));
+    sky.is_day = v(0);
+    assert(weather_is_dark(&sky, v(700)));
+    sky.is_day = NIL;
+    assert(!weather_is_dark(&sky, v(700)));
+
     /* every glyph in design.md's table, by WMO code */
     assert(weather_glyph(v(0), v(1)) == WEATHER_GLYPH_CLEAR_DAY);
     assert(weather_glyph(v(1), v(1)) == WEATHER_GLYPH_CLEAR_DAY);

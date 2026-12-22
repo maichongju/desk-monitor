@@ -6,7 +6,6 @@
 #include "lvgl.h"
 
 #define COL_BG      lv_color_hex(0x0E1116)
-#define COL_TRACK   lv_color_hex(0x2C3440)
 #define COL_TEXT    lv_color_hex(0xE6EAF0)
 #define COL_DIM     lv_color_hex(0x8A94A3)
 #define COL_ACCENT  lv_color_hex(0x4FC3F7)
@@ -22,8 +21,6 @@
 
 /* The font budget of docs/design.md, and the only sizes any page may use: 206 and 176 (clock), 112 and 56 light, 30, 24 and 20
  * regular. A new size is a decision for design.md first, not a line in a page. */
-#define FONT_CLOCK  (&font_light_206)   /* the Home clock: digits and the colon */
-#define FONT_CLOCK3 (&font_light_176)   /* the Home clock with Columns = 3: the same digits, narrower */
 #define FONT_HERO   (&font_light_112)
 #define FONT_DATE   (&font_regular_30)  /* the Home date line and AM or PM */
 #define FONT_VALUE  (&font_regular_30)  /* the same 30 px font as FONT_DATE: one weight, so one file */

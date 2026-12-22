@@ -1,6 +1,6 @@
-/* The Focus timer of the Home slot (Columns = 3, docs/design.md, Home): one countdown with a chosen length, started,
- * paused and resumed by a tap. Pure C, no LVGL, no platform headers. The state lives only in memory; the chosen length
- * is the setting "focus.mins". When the countdown ends the timer goes back to ready at the chosen length. */
+/* The Focus timer: one countdown with a chosen length, started, paused and stopped from the pull-down menu and shown on
+ * Home. Pure C, no LVGL, no platform headers. The state lives only in memory. When the countdown ends the timer goes
+ * back to ready at the chosen length. */
 #ifndef FOCUS_H
 #define FOCUS_H
 
@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-constexpr int FOCUS_PRESET_COUNT = 4;   /* the quick-set row: 15, 25, 45 and 60 minutes */
+constexpr int FOCUS_PRESET_COUNT = 4;   /* the buttons of the menu: 15, 25, 45 and 60 minutes */
 constexpr int FOCUS_MIN_MINUTES = 5;
 constexpr int FOCUS_MAX_MINUTES = 120;
 
@@ -23,6 +23,7 @@ typedef struct {
     int32_t       minutes;        /* the chosen length */
     uint32_t      remaining_ms;   /* valid while running or paused */
     uint32_t      last_ms;        /* the time of the last tick, while running */
+    int16_t       end_minute;     /* when it ends, minutes after midnight: focus_track_end(); -1 = unknown or not running */
     bool          done;           /* a countdown ended and nobody has tapped since: "Time is up" */
 } focus_t;
 
@@ -38,11 +39,21 @@ void focus_set_minutes(focus_t *f, int minutes);
 /* A tap on the timer: ready starts it, running pauses it, paused resumes it. */
 void focus_toggle(focus_t *f, uint32_t now_ms);
 
+/* Stops a running or paused countdown: ready again at the chosen length, without "Time is up". */
+void focus_stop(focus_t *f);
+
 /* Clears `done` (a tap on the "Time is up" block). A new countdown clears it too. */
 void focus_dismiss(focus_t *f);
 
 /* Advances a running timer to `now_ms`. True when it has just reached zero (it is then ready again). */
 bool focus_tick(focus_t *f, uint32_t now_ms);
+
+/* Keeps `end_minute` for a running timer, from the time of day now (negative = unknown). The clock has no seconds, so
+ * the first answer is kept while it is right to a minute; the shown time does not jump back and forth. */
+void focus_track_end(focus_t *f, int now_minute);
+
+/* Minutes left as Home shows them, rounded up. */
+[[nodiscard]] int focus_minutes_left(const focus_t *f);
 
 [[nodiscard]] bool focus_running(const focus_t *f);
 

@@ -1,6 +1,8 @@
 #include "home_rows.h"
 
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
 static home_data_t data_of(const void *rec, rec_freshness_t age)
 {
@@ -21,19 +23,33 @@ static void add(home_row_t *row, home_block_t block, home_data_t data)
     }
 }
 
-/* Whether the PC is at or past the warning temperature; fills the hot fields when it is. */
-static bool pc_hot(const sys_rec_t *sys, int limit, home_rows_t *out)
+/* Whether the PC is too hot; fills the hot fields when it is. A warning that is on stays on until the PC is clearly
+ * cooler. */
+static bool pc_hot(const sys_rec_t *sys, int limit, bool was_hot, home_rows_t *out)
 {
     int cpu = sys->cpu_temp.valid ? (int)lroundf(sys->cpu_temp.v) : INT16_MIN;
     int gpu = sys->gpu_temp.valid ? (int)lroundf(sys->gpu_temp.v) : INT16_MIN;
     int hottest = gpu >= cpu ? gpu : cpu;
-    if (hottest < limit) {
+    if (was_hot ? hottest <= limit - HOME_HOT_MARGIN : hottest < limit) {
         return false;
     }
     out->hot_gpu = gpu >= cpu;
     out->hot_temp = hottest;
     out->hot_limit = limit;
     return true;
+}
+
+/* Whether the failure of `p` is the one that was tapped away. */
+static bool dismissed(const home_memory_t *m, const printer_rec_t *p)
+{
+    return m->failure_dismissed && strcmp(m->failed_task, p->task_id) == 0 && strcmp(m->failed_file, p->file) == 0;
+}
+
+void home_dismiss_failure(home_memory_t *memory, const printer_rec_t *printer)
+{
+    memory->failure_dismissed = true;
+    snprintf(memory->failed_task, sizeof memory->failed_task, "%s", printer->task_id);
+    snprintf(memory->failed_file, sizeof memory->failed_file, "%s", printer->file);
 }
 
 static home_lit_t print_alert(const printer_rec_t *p)
@@ -54,6 +70,9 @@ void home_rows_decide(const home_input_t *in, home_rows_t *out)
 {
     const settings_t *s = in->settings;
     *out = (home_rows_t){};
+    if (in->memory != nullptr) {
+        out->memory = *in->memory;
+    }
 
     out->weather = data_of(in->weather, in->weather_age);
     if (out->weather == HOME_DATA_READY) {
@@ -65,9 +84,16 @@ void home_rows_decide(const home_input_t *in, home_rows_t *out)
     }
 
     bool pc = s->v.home_pc_on != 0 && heard(in->sys, in->sys_age);
+    if (in->printer != nullptr && in->printer->state != PRINTER_FAILED &&
+        in->printer->state != PRINTER_STATE_UNKNOWN) {
+        out->memory.failure_dismissed = false;   /* it went on to something else: the next failure is a new one */
+    }
+    bool failed = in->printer != nullptr && in->printer->state == PRINTER_FAILED &&
+                  !dismissed(&out->memory, in->printer);
     bool print = s->v.home_printer_on != 0 && heard(in->printer, in->printer_age) &&
-                 (printer_active(in->printer) || in->printer->state == PRINTER_FAILED);
+                 (printer_active(in->printer) || failed);
     bool plane = s->v.home_plane_on != 0 && heard(in->flights, in->flights_age) && in->flights->count > 0;
+    bool waiting = s->v.home_plane_on != 0 && in->flights == nullptr && out->weather == HOME_DATA_LOADING;
     bool focus = in->focus != nullptr && in->focus->state != FOCUS_IDLE;
 
     int watched = settings_watch_count(s);
@@ -99,7 +125,7 @@ void home_rows_decide(const home_input_t *in, home_rows_t *out)
         if (focus) {
             add(bottom, HOME_BLOCK_FOCUS, HOME_DATA_READY);
         }
-        if (plane) {
+        if (plane || waiting) {
             add(bottom, HOME_BLOCK_PLANE, plane_data);   /* dropped when the row is already full */
         }
     }
@@ -107,7 +133,8 @@ void home_rows_decide(const home_input_t *in, home_rows_t *out)
 
     /* The top row, and what fills an empty bottom row. */
     home_row_t *top = &out->top;
-    bool hot = pc && pc_hot(in->sys, settings_pc_hot_degrees(s), out);
+    bool hot = pc && pc_hot(in->sys, settings_pc_hot_degrees(s), out->memory.hot, out);
+    out->memory.hot = hot;
     if (hot) {
         add(top, HOME_BLOCK_PC, data_of(in->sys, in->sys_age));
         top->lit = HOME_LIT_PC_HOT;
@@ -124,5 +151,15 @@ void home_rows_decide(const home_input_t *in, home_rows_t *out)
         out->stock_count = stocks;
     } else if (pc && bottom->count == 0) {
         add(bottom, HOME_BLOCK_DAYS, out->weather);
+    }
+
+    bool old_stocks = out->stock_count > 0 && stocks_data == HOME_DATA_OLD;
+    out->note = in->wifi_lost                                 ? HOME_NOTE_NO_WIFI
+                : out->weather == HOME_DATA_OLD || old_stocks ? HOME_NOTE_OLD
+                                                              : HOME_NOTE_NONE;
+    if (out->note != HOME_NOTE_NONE) {
+        uint32_t weather_age = in->weather != nullptr ? in->weather_age_ms : 0;
+        uint32_t stocks_age = out->stock_count > 0 && in->stocks != nullptr ? in->stocks_age_ms : 0;
+        out->note_age_ms = weather_age > stocks_age ? weather_age : stocks_age;
     }
 }

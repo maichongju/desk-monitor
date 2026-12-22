@@ -49,7 +49,7 @@ target_include_directories(sim_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(sim_agent PUBLIC dash_core)
 
 file(GLOB DASH_ASSET_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/ui/assets/*.c)
-add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/home_page.c ${REPO_ROOT}/ui/weather_page.c ${REPO_ROOT}/ui/stocks_page.c ${REPO_ROOT}/ui/flights_page.c ${REPO_ROOT}/ui/printer_page.c ${REPO_ROOT}/ui/printer_setup_page.c ${REPO_ROOT}/ui/system_page.c ${REPO_ROOT}/ui/stock_add_screen.c ${REPO_ROOT}/ui/settings_page.c ${REPO_ROOT}/ui/city_screen.c ${REPO_ROOT}/ui/wifi_page.c ${REPO_ROOT}/ui/pair_page.c ${REPO_ROOT}/ui/wifi_screen.c ${REPO_ROOT}/ui/keyboard.c
+add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/title_bar.c ${REPO_ROOT}/ui/menu.c ${REPO_ROOT}/ui/cover.c ${REPO_ROOT}/ui/home_page.c ${REPO_ROOT}/ui/home_pc.c ${REPO_ROOT}/ui/home_lists.c ${REPO_ROOT}/ui/home_activity.c ${REPO_ROOT}/ui/weather_page.c ${REPO_ROOT}/ui/stocks_page.c ${REPO_ROOT}/ui/flights_page.c ${REPO_ROOT}/ui/printer_page.c ${REPO_ROOT}/ui/printer_setup_page.c ${REPO_ROOT}/ui/system_page.c ${REPO_ROOT}/ui/stock_add_screen.c ${REPO_ROOT}/ui/settings_page.c ${REPO_ROOT}/ui/city_screen.c ${REPO_ROOT}/ui/wifi_page.c ${REPO_ROOT}/ui/pair_page.c ${REPO_ROOT}/ui/wifi_screen.c ${REPO_ROOT}/ui/keyboard.c
             ${REPO_ROOT}/ui/glyph.c ${REPO_ROOT}/ui/weather_picture.c ${REPO_ROOT}/ui/overlay.c ${REPO_ROOT}/ui/block.c ${REPO_ROOT}/ui/chart.c ${REPO_ROOT}/ui/ring.c
             ${REPO_ROOT}/ui/text.c ${REPO_ROOT}/ui/controls.c ${REPO_ROOT}/ui/state_view.c ${DASH_ASSET_SOURCES})
 target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui ${REPO_ROOT}/ui/assets)

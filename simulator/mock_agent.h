@@ -16,7 +16,8 @@ typedef enum : uint8_t {
     AGENT_BAD,       /* some out-of-range values, as protocol/samples/sys-bad-values.json */
     AGENT_SLOW,      /* ignores the interval and sends every 8 s, so the record goes stale between samples */
     AGENT_SILENT,    /* connects and says hello, then sends nothing */
-    AGENT_ABSENT     /* never connects: the PC is off */
+    AGENT_ABSENT,    /* never connects: the PC is off */
+    AGENT_HOT        /* everything, with a GPU at 84 to 92 degrees */
 } agent_mode_t;
 
 typedef struct {
@@ -35,7 +36,7 @@ typedef struct {
 
 void mock_agent_init(mock_agent_t *a, const hal_clock_t *clock, agent_mode_t mode);
 
-#define MOCK_AGENT_MODE_COUNT (AGENT_ABSENT + 1)
+#define MOCK_AGENT_MODE_COUNT (AGENT_HOT + 1)
 
 /* The label of a mode for the controls window ("Live", "No GPU", ...). */
 const char *mock_agent_mode_label(agent_mode_t mode);

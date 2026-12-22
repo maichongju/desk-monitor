@@ -25,6 +25,20 @@ void clockfmt_time(char *buf, size_t n, char *suffix, size_t suffix_n, int hour,
     }
 }
 
+void clockfmt_age(char *buf, size_t n, uint32_t age_ms)
+{
+    unsigned minutes = (unsigned)(age_ms / 60'000), hours = minutes / 60, days = hours / 24;
+    if (minutes == 0) {
+        snprintf(buf, n, "%s", "");
+    } else if (hours == 0) {
+        snprintf(buf, n, "%u min", minutes);
+    } else if (days == 0) {
+        snprintf(buf, n, "%u h", hours);
+    } else {
+        snprintf(buf, n, days == 1 ? "%u day" : "%u days", days);
+    }
+}
+
 const char *clockfmt_weekday(int weekday)
 {
     static const char *const NAMES[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};

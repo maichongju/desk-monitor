@@ -38,7 +38,7 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. Drag down from the top bar to pull out the shade (brightness slider and the gear for Settings). Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb), and the Flights radar makes its map once from OpenStreetMap tiles and keeps it in `sim_flights_map.bin` next to the exe (delete the file to make it again). Long-press the lower left zone of Weather to edit its blocks with the slot picker, or a Stocks row to edit the watchlist. The web page is served at `http://localhost:8080`. The controls window is described below.
+Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb), and the Flights radar makes its map once from OpenStreetMap tiles and keeps it in `sim_flights_map.bin` next to the exe (delete the file to make it again). Long-press the lower left zone of Weather to edit its blocks with the slot picker, or a Stocks row to edit the watchlist. The web page is served at `http://localhost:8080`. The controls window is described below.
 
 ### Controls window
 
@@ -81,15 +81,20 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | --- | --- |
 | `--page 0..5` | Start on that page (Home, System, Stocks, Weather, Flights, Printer) |
 | `--parts 0..13` | The parts screen instead of the dashboard: every shared part of version 2 in every look (see below) |
-| `--shade` | Start with the pull-down shade open (`--popup` still works) |
+| `--shade` | Start with the pull-down menu open (`--popup` still works) |
+| `--focus run\|paused\|done` | Start with a Focus timer that runs, is paused, or is up |
+| `--bedside` | Start with the bedside clock (it stays only inside its hours, see `--manual-time`) |
+| `--pc-mock 0..7` | What the mock PC does (live, no GPU, no sensors, bad values, slow, silent, absent, hot GPU) |
+| `--data-age min` | The canned weather and stocks arrived this many minutes ago, for the old-data look; Refresh brings them anew |
 | `--settings` | Start in Settings |
 | `--settings-wifi-join ssid` | Open the Wi-Fi password screen for a listed network (screenshots) |
 | `--settings-wifi-other` | Open the Wi-Fi "Join other" screen for a hidden network (screenshots; the fake radio accepts the name `MyHiddenNet`) |
 | `--wifi-off` | The fake radio starts without a connection (it starts connected to Home-WiFi otherwise) |
 | `--settings-city text` | Open Settings > Time & place > City search with `text` typed and its live search started (screenshots) |
-| `--tap ms x y` | A short touch at that time and window position, up to 8 times, to check a flow without a mouse (for example open the City row, type on the keyboard, pick a chip) |
+| `--tap ms x y` | A short touch at that time and window position, to check a flow without a mouse (for example open the City row, type on the keyboard, pick a chip) |
 | `--longtap ms x y` | Like `--tap`, held for 0.9 s: a long press (for example a Stocks row, to enter edit mode) |
-| `--drag ms x y dx` | A drag that starts at that time and place and moves `dx` pixels sideways (negative is left) in about 0.25 s, for checking a swipe inside a page, such as the Home slot, without a mouse |
+| `--drag ms x y dx` | A drag that starts at that time and place and moves `dx` pixels sideways (negative is left) in about 0.25 s, for checking a swipe inside a page, without a mouse |
+| `--pull ms x y dy` | The same up or down, for example `--pull 1500 640 10 200` to open the menu |
 | `--stocks-edit` | Open the Stocks page in edit mode |
 | `--stocks-add [text]` | Open the Add stock screen; with text, it is typed and searched |
 | `--swipe-test` | Drag left and right with synthetic mouse events and check the page followed; prints PASS or FAIL and exits 0 or 1 |
@@ -100,7 +105,7 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--no-panel` | Do not open the controls window |
 | `--weather-mock n` | Start with mock preset `n` (0 = first in the dropdown) |
 | `--weather-place n` | Start with live place `n` (0 = Toronto) and skip the network-address lookup. Without it, Settings > Time & place > Location (Auto by default) finds the place from the network address (ipwho.is) and the weather waits for the result; any controls-window change looks again, like a Wi-Fi join |
-| `--screenshot file.bmp [--shot-after ms]` | Save a 32-bit BMP of the UI after `ms` (default 1500) and exit; the controls window goes to `file.bmp.panel.bmp` |
+| `--screenshot file.bmp [--shot-after ms]` | Save a 32-bit BMP of the UI, dimmed as the screen would be, after `ms` (default 1500) and exit; the controls window goes to `file.bmp.panel.bmp` |
 | `--exit-after ms` | Quit after `ms` |
 | `--offline` | Every HTTP request fails at once (loading, then the offline state) |
 | `--offline-after ms` | Go offline `ms` after start (with a short `--weather-max-age` this shows the stale state) |

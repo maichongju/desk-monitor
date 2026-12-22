@@ -30,6 +30,14 @@
 #define STYLE_TRACK         lv_color_hex(0x343746)   /* the rest of a bar */
 #define STYLE_CHART_BASE    lv_color_hex(0xA9AFC0)   /* the dashed line a price is measured from */
 
+/* The small radar on Home. */
+#define STYLE_RADAR         lv_color_hex(0x0F1117)
+#define STYLE_RADAR_EDGE    lv_color_hex(0x565C70)
+#define STYLE_RADAR_RING    lv_color_hex(0x3D4252)
+
+/* What the weather blocks look like behind their words; old words are mixed with it. */
+#define STYLE_WEATHER_UNDER lv_color_hex(0x2C3850)
+
 /* The bedside clock: warm brown on black. */
 #define STYLE_BEDSIDE_BACK  lv_color_hex(0x000000)
 #define STYLE_BEDSIDE_CLOCK lv_color_hex(0x9A5B28)

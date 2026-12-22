@@ -52,6 +52,8 @@ Every column on a page starts at the same top edge and ends at the same bottom e
 | Settings | names 16,60,300,376; controls 330,60,934,376 |
 | Pull-down menu | 16,12,1248,292 |
 
+Home's top row without stocks is CPU and GPU at 367 wide each, or the days at 748. With nothing for the bottom row and nothing to move down to it, the top row is 420 high.
+
 ## 3. Colour
 
 All colours live in one header, `ui/style.h` (section 8). A page never writes a colour number.
@@ -120,7 +122,7 @@ About 533 KB, measured with the project's own generator at 4 bits per pixel. Sto
 
 **Icons** are single-colour masks at 24, 36 and 72 px from `tools/gen_assets.py`. Version 2 adds screen off, pause and stop. Use an icon in place of a word only when nobody has to guess. A plane on the radar turns to its heading.
 
-**Weather pictures** are drawn by code, never stored. The large one (112 px, Home and Weather) is `ui/weather_picture.h`; the still ones (48 and 80 px) are `weather_draw_still()` in `core/weather/weather_draw.h`. The large picture needs the pixels behind it, so the page must keep them (section 6). It ends on the same edge for every kind of weather: right on Home, left on Weather.
+**Weather pictures** are drawn by code, never stored. The large one (112 px, Home and Weather) is `ui/weather_picture.h`; the still ones (48 and 80 px) are `weather_draw_still()` in `core/weather/weather_draw.h`. The large picture needs the pixels behind it, so the page must keep them (section 6). It ends on the same edge for every kind of weather: right on Home, left on Weather. In the still ones every cloud has the same size, whatever falls from it, because they stand side by side.
 
 **Charts answer a question.** Each has a plain sentence or a value with it, and labelled times when time matters.
 
@@ -174,20 +176,32 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 | Focus timer runs, not printing | same | focus, closest plane |
 | PC off | next four days, four stocks | the same rules; one block alone takes the row |
 | Nothing going on | next four days, wide | four stock tiles |
-| PC too hot | lit row: temperature, CPU, GPU | unchanged |
+| PC too hot | lit row: temperature, CPU, GPU | unchanged; with nothing going on the stocks |
 | Print nearly done | unchanged | lit row: time left |
+| Print paused **(proposed)** | unchanged | lit row until it goes on |
+| Print failed **(proposed)** | unchanged | lit row until tapped |
 | Focus time is up | unchanged | lit row until tapped |
+| No stocks, nothing going on **(proposed)** | CPU, GPU | next four days. With the PC off the days take the whole height |
+| No graphics card **(proposed)** | CPU, memory | the same rules |
 
 - A PC that is off is left out, never shown as offline.
 - When two things want the bottom row, the order is: focus time is up, print failed, print paused, print nearly done **(proposed)**. Nearly done means five minutes or less **(proposed)**.
-- This choice is logic, so it belongs in `core/home.c` with tests, not in the page.
+- **The heat warning does not flicker.** It comes on at the limit and goes off only when the PC is 3 degrees below it.
+- **A failed print can be tapped away**, like "Time is up". It lights up again only when another print fails. A restart forgets this.
+- **The orange clock beside the date** tells that something shown is old ("Updated 35 min ago") or that the Wi-Fi is lost ("No Wi-Fi, 35 min"). A lost connection is told after 5 seconds; what is shown is dimmed only when it is old by its own limit. The date is shortened until at least 24 px are free between the two.
+- At the very first start, before any data came, the place of the closest plane is kept with grey shapes.
+- With the 12-hour clock a small AM or PM stands at the right end of the date line, unless the orange clock is there **(proposed)**.
+- This choice is logic, so it belongs in `core/home_rows.c` with tests, not in the page. How the lines read is in `core/home_text.c`.
 
 ### Moving around **(proposed where the mockup shows no gesture)**
 
 - Tap a block on Home to open its page. The back arrow returns to Home.
 - Swipe left and right to change page, as today. Pages has their order.
-- Swipe down from the top for the menu: brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings.
-- Nothing returns or closes by itself, except the menu.
+- Swipe down from the top for the menu: brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings. It closes on a tap beside it, a swipe up, or after 8 seconds without a touch. It appears at once instead of sliding, so a pull costs one drawing.
+- A tap on a lit "Time is up" or "Print failed" only sends it away. A tap on the running Focus timer opens the menu, where its buttons are.
+- After sunset every page is about 20% dimmer.
+- The bedside clock comes during its hours after one minute without a touch, but not over Settings, an edit screen or a Focus timer. A touch goes back to Home.
+- Nothing else returns or closes by itself.
 
 ### States
 
@@ -213,11 +227,13 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | --- | --- |
   | `ui/style.h` | every colour, font and icon size of this guide |
   | `ui/layout.h` | the grid numbers of section 2 |
-  | `ui/block.*` | blocks and tiles, lit and normal, drawn into the still picture |
+  | `ui/block.*` | blocks and tiles, lit and normal, drawn into the still picture; `block_create()` is one that draws itself, for the menu |
   | `ui/chart.*`, `ui/ring.*` | line charts and rings |
   | `ui/controls.*` | button, switch, choice bar, slider, settings row |
   | `ui/state_view.*` | loading shapes, old-data note, full-width message |
-  | `ui/weather_picture.*` | the moving weather picture (done) |
+  | `ui/weather_picture.*` | the moving weather picture, the still ones, and which block a weather lies on |
+  | `ui/title_bar.*`, `ui/menu.*`, `ui/cover.*` | the title bar; the pull-down menu; the black screen and the bedside clock. `ui/shell.c` decides when each is there |
+  | `ui/home_page.c` | Home: its left block, where the rows go, touches. Its blocks are in `ui/home_pc.c`, `ui/home_lists.c` and `ui/home_activity.c` |
 
 - **A page only places parts and fills them.** Aim for 500 lines or fewer. No colour numbers, font names or grid numbers in a page.
 - **Decisions live in `core/`** (what to show, which warning wins, how a number reads) with a test. `ui/` has no rules about data.
@@ -234,7 +250,7 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
 | Keep the daily closes of the selected stock (about 1 KB) | the 5 days to 52 weeks charts. The reply is already fetched and thrown away |
 | New Home settings: show PC, stocks, printer, plane; PC heat warning at 80, 85 or 90 degrees | Settings, Home |
 | Page order and hidden pages | Settings, Pages. Not in the settings table today |
-| Remove `home.layout`, `home.cols`, `home.wxbg`, `wx.row0` to `wx.row2`, `sys.view`, `sys.c0` to `sys.c3`, `sys.t2`, `sys.t3` when their old pages go | version 2 has one layout. Only after the list in section 10 is confirmed |
+| Remove `home.layout`, `home.cols`, `home.wxbg` (nothing uses these three any more), `wx.row0` to `wx.row2`, `sys.view`, `sys.c0` to `sys.c3`, `sys.t2`, `sys.t3` when their old pages go | version 2 has one layout. Only after the list in section 10 is confirmed |
 | Home's choice of blocks and warnings | section 7 |
 
 The PC agent reads and writes settings by name, so a changed key also means `protocol/README.md` and the agent. A saved file that still has an old key must load without trouble; test it.
@@ -246,7 +262,7 @@ These exist in version 1 but have no version 2 mockup. Draw and approve each bef
 - Stocks: removing and reordering the list; the Add stock search
 - Printer: warnings, their list and the detail with its QR code; the external spool while it prints; the setup window
 - Settings: city search; the time pickers and Set time; joining a hidden Wi-Fi network; the PC pairing code
-- Home: a failed or paused print; a print with no plane; stocks switched off or an empty list
+- Home: a failed or paused print; a print with no plane; stocks switched off or an empty list; no graphics card; AM and PM. All are built from the same parts and wait for approval
 
 **Version 1 choices the new design leaves out** (the owner has not confirmed this list): Home's two and three column choices, the Simple layout, the weather background switch, the Weather page's block editor, and the System page's views and slots. The radar map is out too; that one is approved.
 
@@ -254,7 +270,7 @@ These exist in version 1 but have no version 2 mockup. Draw and approve each bef
 
 1. **Foundation:** fonts and icons, `style.h`, `layout.h`, blocks, chart, ring, controls, and one simulator screen that shows every part.
 2. **Data:** the changes in section 9, with tests.
-3. **Home, title bar and pull-down menu.**
+3. **Home, title bar, pull-down menu and bedside clock** (built; the pages of step 4 are still the old ones, under the new title bar).
 4. **Weather**, then **Stocks**, **System**, **Printer**, **Flights**.
 5. **Settings**, keyboard and the smaller screens.
 6. **Clean up:** delete the old theme, glyphs, images and settings; rewrite the version 1 parts of design.md.

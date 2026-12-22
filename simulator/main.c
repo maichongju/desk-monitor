@@ -291,8 +291,8 @@ typedef struct {
     int      x, y;
     uint32_t hold_ms;   /* how long the touch lasts; a long press is about 800 */
     uint8_t  phase;   /* 0 waiting, 1 pressed, 2 done */
-    int      dx;      /* a drag: how far the touch moves sideways while it lasts (--drag); 0 for a tap */
-    int      last_x;
+    int      dx, dy;   /* a drag: how far the touch moves while it lasts (--drag, --pull); 0 for a tap */
+    int      last_k;
 } tap_t;
 
 static void tap_step(tap_t *taps, int count, uint32_t now)
@@ -303,14 +303,14 @@ static void tap_step(tap_t *taps, int count, uint32_t now)
             push_mouse(SDL_MOUSEBUTTONDOWN, t->x, t->y);
             t->phase = 1;
         } else if (t->phase == 1 && now >= t->ms + t->hold_ms) {
-            push_mouse(SDL_MOUSEBUTTONUP, t->x + t->dx, t->y);
+            push_mouse(SDL_MOUSEBUTTONUP, t->x + t->dx, t->y + t->dy);
             t->phase = 2;
-        } else if (t->phase == 1 && t->dx != 0) {   /* a drag: 15 steps of 16 ms, as the swipe test does */
+        } else if (t->phase == 1 && (t->dx != 0 || t->dy != 0)) {   /* a drag: 15 steps of 16 ms, as the swipe test does */
             int k = (int)((now - t->ms) / 16);
-            int x = t->x + t->dx * (k < 15 ? k : 15) / 15;
-            if (x != t->last_x) {
-                push_mouse(SDL_MOUSEMOTION, x, t->y);
-                t->last_x = x;
+            k = k < 15 ? k : 15;
+            if (k != t->last_k) {
+                push_mouse(SDL_MOUSEMOTION, t->x + t->dx * k / 15, t->y + t->dy * k / 15);
+                t->last_k = k;
             }
         }
     }
@@ -371,6 +371,8 @@ static int SDLCALL event_watch(void *userdata, SDL_Event *e)
 
 /* ---- test controls: apply what the control panel (or the command line) selected ---- */
 
+static uint32_t g_data_age_ms;   /* --data-age: the canned weather and stocks arrived this long ago */
+
 /* Live: the weather job fetches for the chosen place. Mock: the job is off and the chosen preset is
  * published as if it were a fresh fetch. */
 static void publish_mock(store_t *store, int preset)
@@ -381,7 +383,7 @@ static void publish_mock(store_t *store, int preset)
         return;
     }
     p->fill(&rec);
-    if (store_publish(store, STORE_WEATHER, &rec, sizeof rec, SRC_LIVE, sim_now())) {
+    if (store_publish(store, STORE_WEATHER, &rec, sizeof rec, SRC_LIVE, sim_now() - g_data_age_ms)) {
         LOG_I("mock weather: %s", p->name);
     }
 }
@@ -547,8 +549,59 @@ static void apply_ctl(const sim_ctl_t *ctl, sched_t *sched, int weather_job, wea
     sched_enable(sched, weather_job, true, sim_now());
 }
 
-/* Save an LVGL snapshot as a 32-bit BMP (converted to PNG outside the repo). */
-static int save_screenshot(lv_obj_t *screen, const char *path)
+static void publish_mock_stocks(store_t *store, int preset)
+{
+    static stocks_rec_t demo;
+    if (stocks_preset_fill(preset, &demo)) {
+        (void)store_publish(store, STORE_STOCKS, &demo, sizeof demo, SRC_LIVE, sim_now() - g_data_age_ms);
+    }
+}
+
+/* Refresh in the pull-down menu: every feed at once; canned data arrives anew. */
+typedef struct {
+    sched_t         *net;
+    store_t         *store;
+    const sim_ctl_t *ctl;
+    int              jobs[4];
+    int              stocks_mock;
+} refresh_link_t;
+
+static void on_refresh(void *user)
+{
+    refresh_link_t *link = user;
+    g_data_age_ms = 0;
+    for (size_t i = 0; i < sizeof link->jobs / sizeof link->jobs[0]; i++) {
+        (void)sched_trigger(link->net, link->jobs[i], sim_now());
+    }
+    if (link->ctl->mock) {
+        publish_mock(link->store, link->ctl->preset);
+    }
+    if (link->stocks_mock >= 0) {
+        publish_mock_stocks(link->store, link->stocks_mock);
+    }
+}
+
+/* --focus: the timer as it is some time after it was started. */
+static bool start_focus(focus_t *f, const char *how)
+{
+    if (strcmp(how, "run") != 0 && strcmp(how, "paused") != 0 && strcmp(how, "done") != 0) {
+        return false;
+    }
+    if (!strcmp(how, "done")) {
+        f->done = true;
+        return true;
+    }
+    focus_toggle(f, lv_tick_get());
+    f->remaining_ms = f->remaining_ms * 7 / 10;
+    if (!strcmp(how, "paused")) {
+        focus_toggle(f, lv_tick_get());
+    }
+    return true;
+}
+
+/* Save an LVGL snapshot as a 32-bit BMP. `dark` is how strong the shell's black overlay is, which lies on a layer the
+ * snapshot leaves out. */
+static int save_screenshot(lv_obj_t *screen, const char *path, lv_opa_t dark)
 {
     lv_draw_buf_t *snap = lv_snapshot_take(screen, LV_COLOR_FORMAT_ARGB8888);
     if (!snap) {
@@ -563,6 +616,11 @@ static int save_screenshot(lv_obj_t *screen, const char *path)
         return -1;
     }
     uint32_t data_size = w * h * 4;
+    for (size_t i = 0; dark > 0 && i < (size_t)stride * h; i++) {
+        if (i % 4 != 3) {
+            snap->data[i] = (uint8_t)(snap->data[i] * (255 - dark) / 255);
+        }
+    }
     uint8_t hdr[54] = {'B', 'M'};
     uint32_t file_size = 54 + data_size, off = 54, dib = 40;
     int32_t bw = (int32_t)w, bh = -(int32_t)h; /* top-down */
@@ -641,7 +699,7 @@ static int run_parts(int sheet, const char *shot_path, uint32_t shot_after_ms, u
         SDL_Delay(LV_CLAMP(2, wait, 16));
         if (shot_path != nullptr && now - start >= shot_after_ms) {
             lv_refr_now(nullptr);
-            result = save_screenshot(lv_screen_active(), shot_path) == 0 ? 0 : 1;
+            result = save_screenshot(lv_screen_active(), shot_path, 0) == 0 ? 0 : 1;
             g_quit = 1;
         }
         if (exit_after_ms != 0 && now >= exit_after_ms) {
@@ -681,6 +739,8 @@ int main(int argc, char **argv)
     const char *flight_select = nullptr;
     bool stocks_edit = false, stocks_add = false;
     const char *stocks_add_text = nullptr;
+    const char *focus_how = nullptr;   /* --focus run, paused or done */
+    bool bedside = false;              /* --bedside: start with the bedside clock, inside its hours */
     bool show_popup = false, show_settings = false, swipe_test = false;
     int settings_cat = -1;
     const char *settings_picker = nullptr;
@@ -737,8 +797,24 @@ int main(int argc, char **argv)
             i += 3;
         } else if (!strcmp(argv[i], "--drag") && i + 4 < argc && tap_count < 16) {
             taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 300,
-                                        .dx = atoi(argv[i + 4]), .last_x = atoi(argv[i + 2])};
+                                        .dx = atoi(argv[i + 4])};
             i += 4;
+        } else if (!strcmp(argv[i], "--pull") && i + 4 < argc && tap_count < 16) {   /* the same up or down */
+            taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 300,
+                                        .dy = atoi(argv[i + 4])};
+            i += 4;
+        } else if (!strcmp(argv[i], "--data-age") && i + 1 < argc) {
+            g_data_age_ms = (uint32_t)atoi(argv[++i]) * 60'000;
+        } else if (!strcmp(argv[i], "--pc-mock") && i + 1 < argc) {
+            ctl.pc_mode = atoi(argv[++i]);
+            if (ctl.pc_mode < 0 || ctl.pc_mode >= MOCK_AGENT_MODE_COUNT) {
+                fprintf(stderr, "--pc-mock wants 0..%d\n", MOCK_AGENT_MODE_COUNT - 1);
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--focus") && i + 1 < argc) {
+            focus_how = argv[++i];
+        } else if (!strcmp(argv[i], "--bedside")) {
+            bedside = true;
         } else if (!strcmp(argv[i], "--longtap") && i + 3 < argc && tap_count < 16) {
             taps[tap_count++] = (tap_t){.ms = (uint32_t)atoi(argv[i + 1]), .x = atoi(argv[i + 2]), .y = atoi(argv[i + 3]), .hold_ms = 900};
             i += 3;
@@ -815,6 +891,8 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
+                   "          [--pc-mock 0..7] [--data-age min] [--focus run|paused|done] [--bedside]\n"
+                   "          [--tap ms x y] [--longtap ms x y] [--drag ms x y dx] [--pull ms x y dy]\n"
                    "          [--weather-edit row col] [--stocks-mock 0..4] [--stock-select n] [--flights-mock 0..4] [--printer-mock 0..17] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
@@ -989,13 +1067,12 @@ int main(int argc, char **argv)
     }
 
     if (stocks_mock >= 0) {   /* a canned market state instead of the live feed */
-        static stocks_rec_t demo;
-        if (!stocks_preset_fill(stocks_mock, &demo)) {
+        if (stocks_mock >= STOCKS_PRESET_COUNT) {
             fprintf(stderr, "--stocks-mock wants 0..%d\n", STOCKS_PRESET_COUNT - 1);
             return 1;
         }
         sched_enable(&net, stocks_job, false, sim_now());
-        (void)store_publish(&store, STORE_STOCKS, &demo, sizeof demo, SRC_LIVE, sim_now());
+        publish_mock_stocks(&store, stocks_mock);
         LOG_I("mock stocks: %s", stocks_preset_name(stocks_mock));
     }
     if (flights_mock >= FLIGHTS_PRESET_COUNT || flights_mock < -1) {
@@ -1105,6 +1182,15 @@ int main(int argc, char **argv)
     wifi_init(&wifi, hal_sim_wifi(hal_sim_clock(), !wifi_off), &kv.kv);
     (void)wifi_restore(&wifi);
     settings_page_set_wifi(&wifi);
+    shell_set_wifi(&wifi);
+    static refresh_link_t refresh_link;
+    refresh_link = (refresh_link_t){.net = &net, .store = &store, .ctl = &ctl, .stocks_mock = stocks_mock,
+                                    .jobs = {weather_job, stocks_job, flights_job, flights_details_job}};
+    shell_on_refresh(on_refresh, &refresh_link);
+    if (focus_how != nullptr && !start_focus(shell_focus(), focus_how)) {
+        fprintf(stderr, "--focus wants run, paused or done\n");
+        return 2;
+    }
     settings_page_set_pairing(&pairing, &pc_link);
     char setup_url[96];
     snprintf(setup_url, sizeof setup_url, "http://localhost:%d/printer-setup", web_port);   /* the device shows its LAN address */
@@ -1126,7 +1212,10 @@ int main(int argc, char **argv)
         stocks_page_open_add(stocks_add_text);
     }
     if (show_popup) {
-        shell_show_shade(true);
+        shell_show_menu(true);
+    }
+    if (bedside) {
+        shell_show_cover(COVER_BEDSIDE);
     }
     if (show_settings) {
         shell_show_settings(true);
@@ -1159,6 +1248,7 @@ int main(int argc, char **argv)
     if (printer_mock >= 0) {
         (void)printer_preset_fill(printer_mock, &printer_pub);
     }
+    bool fetch_flights = false;   /* planes were wanted then; the Home switch changes it without a page change */
     int fetch_page = -1;       /* the page the fetch jobs were last set up for */
     uint32_t page_since = 0;   /* when that page came on screen */
     bool page_settled = false; /* its jobs were resumed (leaving a page pauses at once, arriving waits PAGE_SETTLE_MS) */
@@ -1235,16 +1325,18 @@ int main(int argc, char **argv)
         }
         geo_poll(&geo);
         int shown = shell_page();
-        /* Fetch only for the page on screen; Home shows weather and stocks. Leaving a page pauses its jobs at once (a
+        /* Fetch only for the page on screen; Home shows weather, stocks and the closest plane. Leaving a page pauses its jobs at once (a
          * request in flight is dropped); arriving resumes them only after the page has stayed for PAGE_SETTLE_MS, so
          * swiping through pages starts no request nobody looks at. The first page of the run starts at once. */
         bool want_weather = shown == PAGE_HOME || shown == PAGE_WEATHER;
         bool want_stocks = shown == PAGE_HOME || shown == PAGE_STOCKS;
-        bool want_flights = shown == PAGE_FLIGHTS;
+        bool want_map = shown == PAGE_FLIGHTS;
+        bool want_flights = want_map || (shown == PAGE_HOME && settings.v.home_plane_on != 0);
         bool first_page = fetch_page < 0;
         uint32_t fetch_now = sim_now();   /* the clock shell_tick() gets: the warning dot follows what is fetched */
-        if (shown != fetch_page) {
+        if (shown != fetch_page || want_flights != fetch_flights) {
             fetch_page = shown;
+            fetch_flights = want_flights;
             page_since = now;
             page_settled = false;
             if (!want_weather) {
@@ -1258,8 +1350,10 @@ int main(int argc, char **argv)
             if (!want_flights) {
                 sched_pause(&net, flights_job, true);
                 sched_pause(&net, flights_details_job, true);
-                sched_pause(&net, flights_map_job, true);
                 pages_set_fetching(PAGES_FEED_FLIGHTS, false, fetch_now);
+            }
+            if (!want_map) {
+                sched_pause(&net, flights_map_job, true);
             }
         }
         if (!page_settled && (first_page || now - page_since >= PAGE_SETTLE_MS)) {
@@ -1268,7 +1362,7 @@ int main(int argc, char **argv)
             sched_pause(&net, stocks_job, !want_stocks);
             sched_pause(&net, flights_job, !want_flights);
             sched_pause(&net, flights_details_job, !want_flights);
-            sched_pause(&net, flights_map_job, !want_flights);
+            sched_pause(&net, flights_map_job, !want_map);
             pages_set_fetching(PAGES_FEED_WEATHER, want_weather, fetch_now);
             pages_set_fetching(PAGES_FEED_STOCKS, want_stocks, fetch_now);
             pages_set_fetching(PAGES_FEED_FLIGHTS, want_flights, fetch_now);
@@ -1306,12 +1400,13 @@ int main(int argc, char **argv)
 
         if (shot_path && !shot_done && now >= shot_after_ms) {
             lv_refr_now(nullptr);
-            save_screenshot(lv_screen_active(), shot_path);
+            lv_obj_t *overlay = lv_obj_get_child(lv_layer_top(), 0);
+            save_screenshot(lv_screen_active(), shot_path, overlay != nullptr ? lv_obj_get_style_bg_opa(overlay, 0) : 0);
             if (panel_disp) {   /* the controls window goes next to it as <file>.panel.bmp */
                 char panel_path[600];
                 snprintf(panel_path, sizeof panel_path, "%s.panel.bmp", shot_path);
                 lv_refr_now(panel_disp);
-                save_screenshot(lv_display_get_screen_active(panel_disp), panel_path);
+                save_screenshot(lv_display_get_screen_active(panel_disp), panel_path, 0);
             }
             shot_done = 1;
             if (!exit_after_ms) {

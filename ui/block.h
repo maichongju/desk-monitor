@@ -47,6 +47,11 @@ lv_obj_t *block_page_create(lv_obj_t *parent);
  * only the blocks that changed; charts, rings and weather pictures on them follow by themselves. */
 void block_page_set(lv_obj_t *page, const block_t *blocks, size_t count);
 
+/* The look of a block for something that lies over a page and not on it: the pull-down menu. A plain LVGL object that LVGL
+ * shades itself, so it costs no picture; only for what is drawn seldom. */
+lv_obj_t *block_create(lv_obj_t *parent, layout_rect_t at, block_look_t look, int radius);
+void block_set_look(lv_obj_t *block, block_look_t look);
+
 /* Copies what the blocks look like under `obj` (`w` x `h` pixels, 3 bytes each, no gap between rows). `obj` lies on a block
  * page, at any depth. For the parts that compose their own picture. */
 void block_copy_under(lv_obj_t *obj, int w, int h, uint8_t *out);

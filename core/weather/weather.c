@@ -125,6 +125,14 @@ bool weather_is_wet(opt_i16_t code)
     }
 }
 
+bool weather_is_dark(const weather_rec_t *w, opt_i16_t now_minute)
+{
+    if (now_minute.valid && w->sunrise.valid && w->sunset.valid && w->sunrise.v < w->sunset.v) {
+        return now_minute.v < w->sunrise.v || now_minute.v >= w->sunset.v;
+    }
+    return w->is_day.valid && w->is_day.v == 0;
+}
+
 bool weather_day_hours(const weather_rec_t *w, int day, int *first, int *count)
 {
     int current = 0, last_minute = -1, from = -1, to = -1;

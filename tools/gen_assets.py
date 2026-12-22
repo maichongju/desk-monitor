@@ -39,10 +39,6 @@ TNUM = ["tnum"]
 FONTS_V1 = [
     # Hero numbers, and the Flights callsign (so it also has the capital letters); the colon is for the Focus timer.
     ("font_light_112", 112, 200, [ord(c) for c in "-.:0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"] + [0xB0], 4),
-    # The Home clock: digits and the colon only (docs/design.md, Home).
-    ("font_light_206", 206, 200, [ord(c) for c in "-0123456789:"], 4),
-    # The clock of the Home page with Columns = 3: the same digits at 176 px, so it fits a 440 px column.
-    ("font_light_176", 176, 200, [ord(c) for c in "-0123456789:"], 4),
     # The middle row of the time picker drums: digits only.
     ("font_light_56", 56, 300, [ord(c) for c in "0123456789"], 4),
     # 30 px, one weight for the Home date line, AM or PM, and the medium values (prices, percentages, callsigns).

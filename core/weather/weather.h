@@ -103,6 +103,10 @@ weather_aqi_band_t weather_aqi_band(int aqi);
 /* True for a code under which something falls: drizzle, rain, sleet, snow or a storm. */
 [[nodiscard]] bool weather_is_wet(opt_i16_t code);
 
+/* Whether the sun is down at `now_minute` (minutes after midnight): by today's sunrise and sunset when they are known, so
+ * it also holds for a record that is some hours old, else by the record's own `is_day`. Unknown is day. */
+[[nodiscard]] bool weather_is_dark(const weather_rec_t *w, opt_i16_t now_minute);
+
 /* The hours of one day, `day` days after the day of hours[0] (0 = today, from the current hour on):
  * hours[*first] .. hours[*first + *count - 1]. A day starts where the local time goes back past midnight. False when
  * the record holds no hour of that day. */

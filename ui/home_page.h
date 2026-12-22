@@ -1,21 +1,21 @@
-/* The Home page (design.md, Home page row; the home mockup): the clock, the date, a PC line and the
- * top stocks on the left, the weather on the right, in the Detail or the Simple layout. It reads STORE_TIME,
- * STORE_WEATHER, STORE_STOCKS and STORE_SYS and leaves out whatever has no data. Only the "ui" task may call these. */
+/* The Home page (docs/v2-guide.md, section 7): a block with the clock and the weather at the left, two rows at the right.
+ * core/home_rows.h decides what the rows hold. Only the "ui" task may call these (LVGL is single threaded). */
 #ifndef HOME_PAGE_H
 #define HOME_PAGE_H
 
+#include "base/store.h"
 #include "lvgl.h"
 #include "settings.h"
-#include "base/store.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* Builds the page into `tile` (1280 x 452, the bar sits on top of it). `settings` must outlive the UI. */
+/* Builds the page into `tile`. `settings` must outlive the UI; the page only reads it. */
 void home_page_build(lv_obj_t *tile, settings_t *settings);
 
-/* Redraws what changed; cheap when nothing did. Call about 4 times a second. */
+/* Shows the records; call about 4 times a second. Only what differs is drawn again, and nothing but the clock while the
+ * page is not on screen. */
 void home_page_refresh(const store_t *store, uint32_t now_ms);
 
 #ifdef __cplusplus

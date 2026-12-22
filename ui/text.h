@@ -23,6 +23,9 @@ void text_place(lv_obj_t *label, int x, int baseline, lv_text_align_t align);
  * the label's user data. */
 void text_limit(lv_obj_t *label, int w);
 
+/* How wide `text` is in this style, before there is a label. Plain letters only. */
+int text_width(style_text_t style, const char *text);
+
 /* A single-colour icon, 24, 36 or 72 px. */
 lv_obj_t *icon_create(lv_obj_t *parent, icon_t icon, style_icon_t size, lv_color_t color);
 

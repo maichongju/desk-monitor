@@ -3,12 +3,16 @@
 #ifndef WEATHER_PICTURE_H
 #define WEATHER_PICTURE_H
 
+#include "block.h"
 #include "lvgl.h"
 #include "weather/weather_draw.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* The block a picture lies on. `dark`: the sun is down. What falls keeps its own colour at night. */
+block_look_t weather_block_look(weather_glyph_t kind, bool dark);
 
 /* ---- the large one (112 px, Home and Weather) ---- */
 

@@ -86,6 +86,46 @@ static int differs(const uint8_t *a, const uint8_t *b, size_t n)
     return d;
 }
 
+/* The still pictures stand next to each other: every cloud in them must be equally large, and nothing may be cut off. */
+static void check_still_sizes(int px)
+{
+    int width = 0, height = 0;
+    for (int k = WEATHER_GLYPH_CLEAR_DAY; k < WEATHER_GLYPH_COUNT; k++) {
+        const scene_t s = still_scene((weather_glyph_t)k);
+        uint8_t *m = memory_new(px), pixels[PX * PX * 3] = {};
+        weather_draw_still(m, px, (weather_glyph_t)k, pixels, (size_t)px * 3);
+
+        weather_draw_t w = {.kind = (weather_glyph_t)k, .px = px};
+        fit(&w, &s, WEATHER_ALIGN_CENTER, true);
+        part_t parts[PARTS_MAX];
+        int n = parts_at(&w, &s, 0, true, parts);
+        for (int i = 0; i < n; i++) {
+            const part_t *p = &parts[i];
+            assert(fminf(p->ax, p->bx) - p->r > -.5f && fmaxf(p->ax, p->bx) + p->r < (float)px + .5f);
+            assert(fminf(p->ay, p->by) - p->r > -.5f && fmaxf(p->ay, p->by) + p->r < (float)px + .5f);
+        }
+        if (s.cloud) {
+            int x0 = px, x1 = 0, y0 = px, y1 = 0;
+            for (int i = 0; i < px * px; i++) {   /* the cloud is the picture in front, at the start of the memory */
+                if (m[i * 4 + 3] >= 128) {
+                    int x = i % px, y = i / px;
+                    x0 = x < x0 ? x : x0;
+                    x1 = x > x1 ? x : x1;
+                    y0 = y < y0 ? y : y0;
+                    y1 = y > y1 ? y : y1;
+                }
+            }
+            int cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+            width = width == 0 ? cw : width;
+            height = height == 0 ? ch : height;
+            assert(abs(cw - width) <= 1 && abs(ch - height) <= 1);
+        }
+        memory_free(m, px);
+    }
+    printf("still %d px: every cloud %d x %d\n", px, width, height);
+    assert(width * 10 >= px * 7);
+}
+
 int main(void)
 {
     for (size_t i = 0; i < sizeof background; i++) {
@@ -110,6 +150,9 @@ int main(void)
             memory_free(m, px);
         }
     }
+
+    check_still_sizes(48);
+    check_still_sizes(80);
 
     /* An unknown code shows the background and nothing else. */
     uint8_t *m = memory_new(PX);

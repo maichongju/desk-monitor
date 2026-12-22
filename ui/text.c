@@ -64,6 +64,15 @@ void text_limit(lv_obj_t *label, int w)
     lv_obj_set_height(label, lv_font_get_line_height(lv_obj_get_style_text_font(label, 0)));
 }
 
+int text_width(style_text_t style, const char *text)
+{
+    int width = 0;
+    for (const char *p = text; *p != '\0'; p++) {
+        width += (int)lv_font_get_glyph_width(style.font, (uint8_t)p[0], (uint8_t)p[1]) + style.spacing;
+    }
+    return width;
+}
+
 static const lv_image_dsc_t *source(icon_t icon, style_icon_t size)
 {
     switch (size) {

@@ -8,6 +8,32 @@
 /* The moment a still picture shows: drops and flakes are spread out and the lightning is on. */
 #define STILL_MS 2590
 
+block_look_t weather_block_look(weather_glyph_t kind, bool dark)
+{
+    switch (kind) {
+    case WEATHER_GLYPH_NONE:
+    case WEATHER_GLYPH_COUNT:
+        return BLOCK_UNKNOWN;
+    case WEATHER_GLYPH_DRIZZLE:
+    case WEATHER_GLYPH_RAIN:
+    case WEATHER_GLYPH_STORM:
+        return BLOCK_RAIN;
+    case WEATHER_GLYPH_SNOW:
+    case WEATHER_GLYPH_SLEET:
+    case WEATHER_GLYPH_FOG:
+        return BLOCK_SNOW;
+    case WEATHER_GLYPH_CLEAR_NIGHT:
+    case WEATHER_GLYPH_PARTLY_NIGHT:
+        return BLOCK_NIGHT;
+    case WEATHER_GLYPH_OVERCAST:
+        return dark ? BLOCK_NIGHT : BLOCK_SNOW;
+    case WEATHER_GLYPH_CLEAR_DAY:
+    case WEATHER_GLYPH_PARTLY_DAY:
+        break;
+    }
+    return dark ? BLOCK_NIGHT : BLOCK_SUN;
+}
+
 /* Old data: half the picture, half what lies under it. */
 static void dim(uint8_t *pixels, const uint8_t *under, size_t bytes)
 {

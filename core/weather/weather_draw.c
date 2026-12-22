@@ -96,6 +96,16 @@ static const scene_t SCENES[WEATHER_GLYPH_COUNT] = {
 };
 
 static const float BOLT[6][2] = {{35, 40}, {27, 52}, {33, 52}, {29, 62}, {41, 48}, {34, 48}};
+#define BOLT_TOP    40.0f
+#define BOLT_BOTTOM 62.0f
+
+/* The still pictures stand side by side, so every cloud in them has the same size: STILL_UNITS units always fill the
+ * picture, and what is under the cloud is drawn a little shorter to fit. */
+#define STILL_UNITS       52.0f
+#define STILL_CLOUD_Y     -6.0f
+#define STILL_FOG_1       48.0f
+#define STILL_FOG_2       53.5f
+#define STILL_BOLT_BOTTOM 56.0f
 
 /* ---------------------------------------------------------------- pixels */
 
@@ -276,12 +286,14 @@ static void draw_moon(weather_draw_t *w, const scene_t *s, uint8_t *pixels, size
     }
 }
 
-static void draw_bolt(const weather_draw_t *w, uint8_t *pixels, size_t stride, weather_box_t b, int opa)
+static void draw_bolt(const weather_draw_t *w, uint8_t *pixels, size_t stride, const part_t *p)
 {
+    weather_box_t b = part_box(p, w->px);
+    float tall = (BOLT_BOTTOM - BOLT_TOP) / (p->by - p->ay);   /* the still one is shorter */
     for (int y = b.y0; y < b.y1; y++) {
         for (int x = b.x0; x < b.x1; x++) {
-            float d = polygon(((float)x + .5f - w->tx) / w->k, ((float)y + .5f - w->ty) / w->k, BOLT, 6);
-            blend(pixels + (size_t)y * stride + (size_t)x * 3, GOLD, cover(d, w->k) * opa / 256);
+            float d = polygon(((float)x + .5f - w->tx) / w->k, BOLT_TOP + ((float)y + .5f - p->ay) * tall, BOLT, 6);
+            blend(pixels + (size_t)y * stride + (size_t)x * 3, GOLD, cover(d, w->k) * p->opa / 256);
         }
     }
 }
@@ -366,8 +378,8 @@ static int parts_at(const weather_draw_t *w, const scene_t *s, uint32_t ms, bool
     }
     if (s->fog) {
         float a = still ? 0 : 5 * wave(ms, 7000, 0) - 2.5f, b = still ? 0 : 5 * wave(ms, 8600, 5000) - 2.5f;
-        add(list, &n, w, 14 + a, 48, 50 + a, 48, still ? 2.2f : 1.6f, FOG, 1);
-        add(list, &n, w, 20 + b, 55, 54 + b, 55, still ? 2.2f : 1.6f, FOG, 1);
+        add(list, &n, w, 14 + a, still ? STILL_FOG_1 : 48, 50 + a, still ? STILL_FOG_1 : 48, still ? 2.2f : 1.6f, FOG, 1);
+        add(list, &n, w, 20 + b, still ? STILL_FOG_2 : 55, 54 + b, still ? STILL_FOG_2 : 55, still ? 2.2f : 1.6f, FOG, 1);
     }
     for (int i = 0; i < s->fall_count; i++) {
         const fall_t *f = &s->falls[i];
@@ -387,7 +399,7 @@ static int parts_at(const weather_draw_t *w, const scene_t *s, uint32_t ms, bool
     }
     if (s->bolt) {
         float o = still ? 1 : flash(phase(ms, 3600, 0));
-        add(list, &n, w, 27, 40, 41, 62, 0, GOLD, o);
+        add(list, &n, w, 27, BOLT_TOP, 41, still ? STILL_BOLT_BOTTOM : BOLT_BOTTOM, 0, GOLD, o);
         if (o > 0) {
             list[n - 1].bolt = true;
         }
@@ -398,7 +410,7 @@ static int parts_at(const weather_draw_t *w, const scene_t *s, uint32_t ms, bool
 static void draw_part(const weather_draw_t *w, uint8_t *pixels, size_t stride, const part_t *p)
 {
     if (p->bolt) {
-        draw_bolt(w, pixels, stride, part_box(p, w->px), p->opa);
+        draw_bolt(w, pixels, stride, p);
     } else {
         draw_line(pixels, stride, w->px, p);
     }
@@ -418,7 +430,8 @@ static void grow(extent_t *e, float x0, float y0, float x1, float y1)
     e->y1 = fmaxf(e->y1, y1);
 }
 
-/* Scales the drawing until its longer side fills the picture, so every kind ends on the same edge. */
+/* Scales the drawing until its longer side fills the picture, so every kind ends on the same edge. The still ones with
+ * a cloud all have one scale instead. */
 static void fit(weather_draw_t *w, const scene_t *s, weather_align_t align, bool still)
 {
     extent_t e = {1e9f, 1e9f, -1e9f, -1e9f};
@@ -439,16 +452,16 @@ static void fit(weather_draw_t *w, const scene_t *s, weather_align_t align, bool
              s->cloud_y + 50 * s->cloud_k);
     }
     if (s->fog) {
-        grow(&e, 9.9f, 46, 58.1f, 57.2f);
+        grow(&e, still ? 11.8f : 9.9f, 46, still ? 56.2f : 58.1f, still ? STILL_FOG_2 + 2.2f : 57.2f);
     }
     if (s->fall_count > 0) {
-        grow(&e, 20, 44, 48, still ? 59 : 61);
+        grow(&e, 20, 44, 48, still ? 56 : 61);
     }
     if (s->bolt) {
-        grow(&e, 27, 44, 41, 62);
+        grow(&e, 27, 44, 41, still ? STILL_BOLT_BOTTOM : BOLT_BOTTOM);
     }
     float side = (float)w->px, width = e.x1 - e.x0, height = e.y1 - e.y0;
-    w->k = side / fmaxf(width, height);
+    w->k = side / (still && s->cloud ? STILL_UNITS : fmaxf(width, height));
     float free_x = side - width * w->k;
     w->tx = (align == WEATHER_ALIGN_LEFT ? 0 : align == WEATHER_ALIGN_RIGHT ? free_x : free_x / 2) - e.x0 * w->k;
     w->ty = (side - height * w->k) / 2 - e.y0 * w->k;
@@ -464,6 +477,21 @@ size_t weather_draw_memory(int px)
 static const scene_t *scene_of(weather_glyph_t kind)
 {
     return &SCENES[kind < WEATHER_GLYPH_COUNT ? kind : WEATHER_GLYPH_NONE];
+}
+
+/* The scene as the still picture draws it. */
+static scene_t still_scene(weather_glyph_t kind)
+{
+    scene_t s = *scene_of(kind);
+    if (s.cloud) {
+        s.cloud_k = 1;
+        s.cloud_y = STILL_CLOUD_Y;
+    }
+    if (s.cloud && (s.sun_r > 0 || s.moon)) {   /* to the right and down, to leave the sun or moon its corner */
+        s.cloud_x = 0;
+        s.cloud_y = 3;
+    }
+    return s;
 }
 
 uint32_t weather_draw_interval(weather_glyph_t kind)
@@ -530,7 +558,7 @@ void weather_draw_still(void *memory, int px, weather_glyph_t kind, uint8_t *pix
     if (kind == WEATHER_GLYPH_NONE || kind >= WEATHER_GLYPH_COUNT) {
         return;
     }
-    const scene_t *s = scene_of(kind);
+    const scene_t scene = still_scene(kind), *s = &scene;
     weather_draw_t w = {.kind = kind, .px = px, .front = memory};
     fit(&w, s, WEATHER_ALIGN_CENTER, true);
     if (s->moon) {

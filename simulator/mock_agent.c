@@ -61,7 +61,8 @@ static size_t make_sys(mock_agent_t *a, char *buf, size_t cap)
             snprintf(gpu_block, sizeof gpu_block,
                      "\"gpu\":{\"name\":\"RTX 4080\",\"load\":%.1f,\"temp\":%.1f,\"clock_ghz\":%.2f,"
                      "\"vram_used_gb\":%.1f,\"vram_total_gb\":16},",
-                     (double)gpu, (double)(61.0f + 16.0f * sinf(t * 0.21f + 1.2f)), (double)(2.0f + 0.5f * gpu / 100.0f),
+                     (double)gpu,
+                     (double)(a->mode == AGENT_HOT ? 88.0f + 4.0f * sinf(t * 0.21f) : 61.0f + 16.0f * sinf(t * 0.21f + 1.2f)), (double)(2.0f + 0.5f * gpu / 100.0f),
                      (double)vram);
         }
         n = snprintf(buf, cap,
@@ -181,6 +182,7 @@ const char *mock_agent_mode_label(agent_mode_t mode)
         [AGENT_SLOW] = "Slow (8 s)",
         [AGENT_SILENT] = "Silent",
         [AGENT_ABSENT] = "Absent (PC off)",
+        [AGENT_HOT] = "Hot GPU",
     };
     return (unsigned)mode < MOCK_AGENT_MODE_COUNT ? LABELS[mode] : "?";
 }

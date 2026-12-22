@@ -11,7 +11,7 @@ static const struct {
     const char *name;
     store_id_t  record;
 } PAGES[PAGE_COUNT] = {
-    [PAGE_HOME]    = {"Home", STORE_TIME},
+    [PAGE_HOME]    = {"Home", STORE_WEATHER},
     [PAGE_SYSTEM]  = {"System", STORE_SYS},
     [PAGE_STOCKS]  = {"Stocks", STORE_STOCKS},
     [PAGE_WEATHER] = {"Weather", STORE_WEATHER},

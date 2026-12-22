@@ -43,7 +43,7 @@ Inside `core/`, modules sit in folders by what they are about, and include each 
 | `stocks/` | `stocks`, `yahoo`, `stocks_fetch`, `stock_search` | `base/`, `place/` |
 | `system/` | `telemetry`, `pclink`, `sysview` | `base/` |
 | `weather/` | `weather`, `openmeteo`, `weather_layout`, `weather_fetch` | `base/`, `place/`, `settings` |
-| top level | `settings`, `records`, `clockfmt`, `home`, `wifi` | any folder |
+| top level | `settings`, `records`, `clockfmt`, `home_rows`, `home_text`, `bedside`, `focus`, `wifi` | any folder |
 
 `settings` and `records` sit at the top level because they gather types from several folders (`settings` holds a place and the watchlist, `records` holds the telemetry record). A new module goes in the folder of its subject; a folder needs two or more modules.
 
@@ -122,7 +122,7 @@ One **settings struct** is the source of truth, kept in NVS (small values) with 
 | `place` | location mode and name, lat/lon, zone mode and IANA name, time format, clock mode | |
 | `units` | temperature, wind (each Auto or fixed) | thresholds are stored in km/h |
 | `display` | brightness, sleep after, auto turn-off window, bedside window and mode | |
-| `home` | layout, weather background, auto bedside | |
+| `home` | PC, stocks, printer and closest plane on or off, heat limit, auto bedside | layout, columns and weather background are left from version 1 and unused |
 | `stocks` | watchlist[8], extended hours, refresh | |
 | `layout` | weather blocks, system view and slot contents | short lists; invalid falls back to defaults |
 | `pages` | order, hidden pages | |

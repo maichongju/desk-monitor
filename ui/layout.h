@@ -51,6 +51,7 @@ constexpr layout_rect_t GRID_PAGE = {16, 60, 1248, 376};            /* one block
 constexpr layout_rect_t GRID_HOME_NOW = {16, 16, 486, 420};
 constexpr layout_rect_t GRID_HOME_TOP_ROW = {516, 16, 748, 236};
 constexpr layout_rect_t GRID_HOME_BOTTOM_ROW = {516, 266, 748, 170};
+constexpr int GRID_HOME_TOP_FIRST_W = 440;  /* the PC or the next days, with the stocks beside them */
 
 constexpr layout_rect_t GRID_WEATHER_NOW = {16, 60, 300, 376};
 constexpr layout_rect_t GRID_WEATHER_CHART = {330, 60, 690, 236};

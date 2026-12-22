@@ -1,6 +1,6 @@
 /* What version 2's Home shows in its two rows and what is lit (docs/v2-guide.md section 7). The left block (clock,
- * date, temperature, picture) is always there and is not listed; only its "until" time is decided here. home.h is
- * the old Home page's. Pure C, no LVGL, no platform headers. */
+ * date, temperature, picture) is always there and is not listed; only its "until" time is decided here. Pure C, no
+ * LVGL, no platform headers. */
 #ifndef HOME_ROWS_H
 #define HOME_ROWS_H
 
@@ -22,6 +22,7 @@ extern "C" {
 
 constexpr int HOME_STOCKS_MAX = 4;       /* the first ones of the watchlist */
 constexpr int HOME_PRINT_NEAR_MIN = 5;   /* "nearly done": this many minutes left or fewer */
+constexpr int HOME_HOT_MARGIN = 3;       /* the heat warning goes off this many degrees below its limit */
 
 typedef enum : uint8_t {
     HOME_BLOCK_NONE = 0,
@@ -56,6 +57,22 @@ typedef struct {
     home_lit_t   lit;
 } home_row_t;
 
+/* What the decision has to remember from one time to the next. Zeroed at the start; the caller keeps it, passes it in
+ * and takes the new one from the result. */
+typedef struct {
+    bool hot;                            /* the heat warning was on */
+    bool failure_dismissed;              /* the owner tapped a failed print away: this one */
+    char failed_task[PRINTER_TASK_MAX];
+    char failed_file[PRINTER_FILE_MAX];
+} home_memory_t;
+
+/* The orange clock beside the date. */
+typedef enum : uint8_t {
+    HOME_NOTE_NONE = 0,
+    HOME_NOTE_OLD,        /* "Updated 35 min ago" */
+    HOME_NOTE_NO_WIFI     /* "No Wi-Fi, 35 min" */
+} home_note_t;
+
 typedef struct {
     home_row_t  top, bottom;
     int         stock_count;    /* how many stocks the stocks block shows, 0 without one */
@@ -64,10 +81,13 @@ typedef struct {
     int         hot_limit;      /* the setting */
     home_data_t weather;        /* the left block */
     opt_i16_t   precip_until;   /* "Snow until 22:00": minutes after midnight; missing = show the condition */
+    home_note_t note;
+    uint32_t    note_age_ms;    /* how old the oldest of the weather and the shown stocks is; 0 = nothing was heard */
+    home_memory_t memory;       /* to pass in the next time */
 } home_rows_t;
 
 /* A record that was never received is nullptr; its freshness is then not read. The freshness of a record is what
- * the store says of it (store_read). `focus` and `time` may be nullptr. */
+ * the store says of it (store_read). `focus`, `time` and `memory` may be nullptr. */
 typedef struct {
     const settings_t    *settings;
     const focus_t       *focus;
@@ -77,15 +97,25 @@ typedef struct {
     const stocks_rec_t  *stocks;
     const printer_rec_t *printer;
     const flights_rec_t *flights;
+    const home_memory_t *memory;
     rec_freshness_t      weather_age, sys_age, stocks_age, printer_age, flights_age;
+    uint32_t             weather_age_ms, stocks_age_ms;   /* how long ago they arrived */
+    bool                 wifi_lost;
 } home_input_t;
 
 /* The rules, in short: a PC that is off (or hidden) gives its place to the next days. A hot PC takes the top row.
  * The bottom row is, in this order: time is up, print failed, print paused, print nearly done (each alone and lit);
  * otherwise the print and the running Focus timer, or what there is of the print or Focus and the closest plane.
+ * At the very first start, before the weather and any plane was heard, the plane's place is kept with grey shapes.
  * With nothing for the bottom row the stocks move down to it, and without stocks the next days do, unless they are
- * already on top. A switch turned off in the settings hides the block and its warning. */
+ * already on top. A switch turned off in the settings hides the block and its warning.
+ * The heat warning comes on at the limit and goes off HOME_HOT_MARGIN below it, so it does not flicker. A failed print
+ * that was dismissed leaves, until another print fails.
+ * A lost Wi-Fi connection is told at once; what is shown is dimmed only when it is old by its own limit. */
 void home_rows_decide(const home_input_t *in, home_rows_t *out);
+
+/* A tap on the failed print: it leaves Home until another print fails. `printer` is the record that is shown. */
+void home_dismiss_failure(home_memory_t *memory, const printer_rec_t *printer);
 
 #ifdef __cplusplus
 }

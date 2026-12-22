@@ -245,6 +245,30 @@ void block_page_set(lv_obj_t *obj, const block_t *blocks, size_t count)
     }
 }
 
+lv_obj_t *block_create(lv_obj_t *parent, layout_rect_t at, block_look_t look, int radius)
+{
+    lv_obj_t *obj = lv_obj_create(parent);
+    lv_obj_remove_style_all(obj);
+    lv_obj_set_scrollable(obj, false);
+    lv_obj_set_pos(obj, at.x, at.y);
+    lv_obj_set_size(obj, at.w, at.h);
+    lv_obj_set_style_radius(obj, radius, 0);
+    block_set_look(obj, look);
+    return obj;
+}
+
+void block_set_look(lv_obj_t *obj, block_look_t look)
+{
+    const look_t *k = &LOOKS[look];
+    lv_obj_set_style_bg_color(obj, lv_color_hex(k->top), 0);
+    lv_obj_set_style_bg_grad_color(obj, lv_color_hex(k->bottom), 0);
+    lv_obj_set_style_bg_grad_dir(obj, k->top == k->bottom ? LV_GRAD_DIR_NONE : LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_opa(obj, k->fill_opa, 0);
+    lv_obj_set_style_outline_color(obj, lv_color_hex(k->edge), 0);   /* inside the edge: an outline does not move the children */
+    lv_obj_set_style_outline_pad(obj, -1, 0);
+    lv_obj_set_style_outline_width(obj, k->edge_opa > 0 ? 1 : 0, 0);
+}
+
 void block_copy_under(lv_obj_t *obj, int w, int h, uint8_t *out)
 {
     lv_obj_t *page = lv_obj_get_parent(obj);
