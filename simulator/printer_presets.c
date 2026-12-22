@@ -16,6 +16,13 @@
 #define UNIT_D     "{\"id\":\"3\",\"humidity_raw\":\"19\",\"tray\":[" TRAY("0", "PLA", "PLA Basic", "3949AB", BAMBU, "70") "," EMPTY("1") ","     TRAY("2", "PETG", "PETG", "00897B", PLAIN, "100") "," TRAY("3", "PLA", "PLA Basic", "F4511E", BAMBU, "5") "]}"
 #define HT_A "{\"id\":\"128\",\"humidity_raw\":\"12\",\"tray\":[" TRAY("0", "PA-CF", "PA-CF", "111111", BAMBU, "80") "]}"
 #define HT_B "{\"id\":\"129\",\"humidity_raw\":\"14\",\"tray\":[" TRAY("0", "TPU", "TPU", "E0E0E0", PLAIN, "45") "]}"
+#define HT_C "{\"id\":\"130\",\"humidity_raw\":\"15\",\"tray\":[" TRAY("0", "PETG", "PETG", "3C8CF0", PLAIN, "40") "]}"
+#define HT_D "{\"id\":\"131\",\"humidity_raw\":\"11\",\"tray\":[" TRAY("0", "PLA", "PLA", "F08A3C", PLAIN, "83") "]}"
+#define UNIT_UNKNOWN "{\"id\":\"1\",\"humidity_raw\":\"24\",\"tray\":[" TRAY("0", "PETG-CF", "PETG-CF", "161616", PLAIN, "-1") "," \
+    TRAY("1", "ABS-GF", "ABS-GF", "D9D9D9", PLAIN, "-1") "," EMPTY("2") "," TRAY("3", "PLA", "PLA", "1FA05A", BAMBU, "100") "]}"
+#define UNIT_LONG "{\"id\":\"0\",\"humidity_raw\":\"22\",\"tray\":[" TRAY("0", "PETG-CF", "PETG-CF", "161616", BAMBU, "10") "," \
+    TRAY("1", "PETG-CF", "PETG-CF", "D9D9D9", BAMBU, "8") "," TRAY("2", "PETG-CF", "PETG-CF", "8E24AA", BAMBU, "5") "," \
+    TRAY("3", "PETG-CF", "PETG-CF", "1FA05A", BAMBU, "9") "]}"
 #define EXT_SPOOL "\"vt_tray\":{\"id\":\"254\",\"tray_type\":\"PETG\",\"tray_sub_brands\":\"PETG\",\"tray_color\":\"9E9E9EFF\","                   "\"tray_uuid\":\"" PLAIN "\",\"remain\":0}"
 #define AMS(now, units) "\"ams\":{\"tray_now\":\"" now "\",\"ams\":[" units "]}"
 #define MACHINE "\"stg_cur\":0,\"spd_lvl\":2,\"cooling_fan_speed\":\"15\",\"nozzle_diameter\":\"0.4\""
@@ -32,6 +39,8 @@ static const char *const NAMES[PRINTER_PRESET_COUNT] = {
     "printing", "idle", "paused", "finished", "failed, door open", "printing, stale", "printing, progressing", "bare minimum",
     "changing filament", "three units", "back spool", "no AMS", "ready, six units",
     "one warning", "three warnings", "seven warnings", "one notice", "undescribed (skipped)",
+    "getting ready", "paused, spool ran out, three units", "printing from an AMS HT", "ready, all nine units",
+    "a long sentence", "nothing known but the state", "four long spools, all low", "seven warnings, going away",
 };
 
 const char *printer_preset_name(int index)
@@ -81,6 +90,7 @@ bool printer_preset_fill(int index, printer_rec_t *rec)
         apply(rec, "{\"print\":{\"hms\":[{\"attr\":83887104,\"code\":196616},{\"attr\":50338304,\"code\":131074},"
                    "{\"attr\":117449216,\"code\":131073}]}}");
         break;
+    case 25:
     case 15:  /* seven: more than the list shows at once */
         apply(rec, "{\"print\":{\"hms\":[{\"attr\":50338304,\"code\":131074},{\"attr\":117449216,\"code\":131073},"
                    "{\"attr\":50334976,\"code\":65543},{\"attr\":50339840,\"code\":65540},"
@@ -116,10 +126,47 @@ bool printer_preset_fill(int index, printer_rec_t *rec)
                    "\"bed_target_temper\":0,\"chamber_temper\":27,\"subtask_name\":\"benchy_demo\",\"cooling_fan_speed\":\"0\","
                    EXT_SPOOL "," AMS("255", UNIT_A "," UNIT_B "," UNIT_C "," UNIT_D "," HT_A "," HT_B) "}}");
         break;
+    case 18:  /* getting ready: the bed heats up */
+        apply(rec, "{\"print\":{\"gcode_state\":\"PREPARE\",\"stg_cur\":2,\"mc_percent\":0,\"layer_num\":0,\"nozzle_temper\":38,"
+                   "\"bed_temper\":41,\"ams\":{\"tray_now\":\"255\"}}}");
+        break;
+    case 19:  /* paused by an empty spool: a long name, 12 hours to go, amounts nobody knows, no chamber sensor */
+        printer_rec_init(rec);
+        apply(rec, "{\"print\":{\"gcode_state\":\"PAUSE\",\"stg_cur\":6,\"mc_percent\":48,\"mc_remaining_time\":750,"
+                   "\"layer_num\":1184,\"total_layer_num\":2450,\"nozzle_temper\":255,\"nozzle_target_temper\":255,"
+                   "\"bed_temper\":100,\"bed_target_temper\":100,\"subtask_name\":\"bracket_v12_final_really_final_PETG\","
+                   AMS("4", UNIT_A "," UNIT_UNKNOWN "," UNIT_C) "}}");
+        break;
+    case 20:
+        apply(rec, "{\"print\":{" AMS("128", UNIT_A "," UNIT_B "," HT_A) "}}");
+        break;
+    case 21:  /* the most units there can be: four AMS, four AMS HT and the back spool */
+        apply(rec, "{\"print\":{\"gcode_state\":\"IDLE\",\"nozzle_temper\":24,\"nozzle_target_temper\":0,\"bed_temper\":23,"
+                   "\"bed_target_temper\":0,\"chamber_temper\":24," EXT_SPOOL ","
+                   AMS("255", UNIT_A "," UNIT_B "," UNIT_C "," UNIT_D "," HT_A "," HT_B "," HT_C "," HT_D) "}}");
+        break;
+    case 22:  /* 0701-2200-0002-0005: a long sentence of Bambu's */
+        apply(rec, "{\"print\":{\"hms\":[{\"attr\":117514752,\"code\":131077}]}}");
+        break;
+    case 23:
+        printer_rec_init(rec);
+        apply(rec, "{\"print\":{\"gcode_state\":\"RUNNING\"}}");
+        break;
+    case 24:  /* the widest four slots */
+        apply(rec, "{\"print\":{\"mc_percent\":100,\"mc_remaining_time\":1439," AMS("0", UNIT_LONG) "}}");
+        break;
     default:
         break;
     }
     return true;
+}
+
+void printer_preset_clear_one(printer_rec_t *rec)
+{
+    if (rec->hms_count > 0) {
+        rec->hms_count--;
+        memmove(rec->hms, rec->hms + 1, rec->hms_count * sizeof rec->hms[0]);
+    }
 }
 
 void printer_preset_advance(printer_rec_t *rec)

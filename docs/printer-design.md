@@ -145,6 +145,8 @@ The simulator needs the same code path testable without a printer or an account.
 
 ## 5. Page layout (1280x452)
 
+**Replaced by version 2: see [v2-guide.md](v2-guide.md), section 7. What follows is version 1, and its page is gone; the pane in Settings is still there.**
+
 The Printer page is built from the printer mockup (built 2026-11-14). It follows the 20 px floor and "icon over word", flat and calm, in the style of the Weather and Stocks pages.
 
 - **Left:** the space for a picture of the plate being printed (230 x 230), and under it three quiet facts: speed, nozzle size, part fan. The picture is the plate of the current job (see below); when it is not there the space stays empty.

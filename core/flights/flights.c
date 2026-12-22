@@ -42,11 +42,6 @@ size_t flights_fmt_alt(char *buf, size_t cap, int32_t feet)
     return fmt_grouped(buf, cap, feet);
 }
 
-size_t flights_fmt_vrate(char *buf, size_t cap, int32_t fpm)
-{
-    return fmt_grouped(buf, cap, fpm < 0 ? -fpm : fpm);
-}
-
 size_t flights_fmt_dist(char *buf, size_t cap, int32_t tenths)
 {
     if (tenths < 0) {
@@ -56,14 +51,6 @@ size_t flights_fmt_dist(char *buf, size_t cap, int32_t tenths)
         return (size_t)snprintf(buf, cap, "%d", (int)(tenths / 10));
     }
     return (size_t)snprintf(buf, cap, "%d.%d", (int)(tenths / 10), (int)(tenths % 10));
-}
-
-size_t flights_fmt_heading(char *buf, size_t cap, int32_t degrees)
-{
-    if (degrees < 0) {
-        return (size_t)snprintf(buf, cap, "-");
-    }
-    return (size_t)snprintf(buf, cap, "%03d", (int)(degrees % 360));
 }
 
 /* ---- units and radius ---- */
@@ -128,11 +115,6 @@ const char *flights_unit_dist(int units)
     return metric(units) ? "km" : "nm";
 }
 
-const char *flights_unit_vrate(int units)
-{
-    return metric(units) ? "m/s" : "ft/min";
-}
-
 size_t flights_fmt_alt_u(char *buf, size_t cap, int32_t feet, int units)
 {
     if (!metric(units)) {
@@ -157,15 +139,6 @@ size_t flights_fmt_dist_u(char *buf, size_t cap, int32_t tenths_nm, int units)
     }
     long tenths = lround(km * 10.0);
     return (size_t)(tenths % 10 == 0 ? snprintf(buf, cap, "%ld", tenths / 10) : snprintf(buf, cap, "%ld.%ld", tenths / 10, tenths % 10));
-}
-
-size_t flights_fmt_vrate_u(char *buf, size_t cap, int32_t fpm, int units)
-{
-    if (!metric(units)) {
-        return flights_fmt_vrate(buf, cap, fpm);
-    }
-    long tenths = lround(labs(fpm) * 0.00508 * 10.0);
-    return (size_t)snprintf(buf, cap, "%ld.%ld", tenths / 10, tenths % 10);
 }
 
 const char *flights_compass(int32_t degrees)

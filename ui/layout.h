@@ -73,6 +73,12 @@ constexpr layout_rect_t GRID_PRINTER_PICTURE = {16, 60, 300, 376};
 constexpr layout_rect_t GRID_PRINTER_PROGRESS = {330, 60, 690, 223};
 constexpr layout_rect_t GRID_PRINTER_FILAMENT = {330, 297, 690, 139};
 constexpr layout_rect_t GRID_PRINTER_TEMPERATURES = {1034, 60, 230, 376};
+constexpr layout_rect_t GRID_PRINTER_READY = {16, 60, 290, 376};      /* nothing printing and several units: these two */
+constexpr layout_rect_t GRID_PRINTER_UNITS = {320, 60, 944, 376};     /* the room of their tiles */
+constexpr layout_rect_t GRID_PRINTER_WARNING = {16, 60, 908, 376};
+constexpr layout_rect_t GRID_PRINTER_WARNING_QR = {938, 60, 326, 376};
+constexpr layout_rect_t GRID_PRINTER_SETUP_QR = {16, 60, 326, 376};
+constexpr layout_rect_t GRID_PRINTER_SETUP = {356, 60, 908, 376};
 
 constexpr layout_rect_t GRID_FLIGHTS_RADAR = {16, 60, 374, 376};
 constexpr layout_rect_t GRID_FLIGHTS_PLANE = {404, 60, 860, 150};

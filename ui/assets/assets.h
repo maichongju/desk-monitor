@@ -50,15 +50,12 @@ typedef enum : uint8_t {
     ICON_DISK,
     ICON_POWER,
     ICON_PING,
-    ICON_SPEED,
     ICON_NET,
     ICON_PC,
     ICON_PLANE,
     ICON_PRINTER,
     ICON_NOZZLE,
     ICON_BED,
-    ICON_FAN,
-    ICON_BAMBU,
     ICON_FOCUS,
     ICON_PLAY,
     ICON_LAYERS,
@@ -248,10 +245,6 @@ extern const lv_image_dsc_t icon_ping_20;
 extern const lv_image_dsc_t icon_ping_24;
 extern const lv_image_dsc_t icon_ping_36;
 extern const lv_image_dsc_t icon_ping_72;
-extern const lv_image_dsc_t icon_speed_20;
-extern const lv_image_dsc_t icon_speed_24;
-extern const lv_image_dsc_t icon_speed_36;
-extern const lv_image_dsc_t icon_speed_72;
 extern const lv_image_dsc_t icon_net_20;
 extern const lv_image_dsc_t icon_net_24;
 extern const lv_image_dsc_t icon_net_36;
@@ -276,14 +269,6 @@ extern const lv_image_dsc_t icon_bed_20;
 extern const lv_image_dsc_t icon_bed_24;
 extern const lv_image_dsc_t icon_bed_36;
 extern const lv_image_dsc_t icon_bed_72;
-extern const lv_image_dsc_t icon_fan_20;
-extern const lv_image_dsc_t icon_fan_24;
-extern const lv_image_dsc_t icon_fan_36;
-extern const lv_image_dsc_t icon_fan_72;
-extern const lv_image_dsc_t icon_bambu_20;
-extern const lv_image_dsc_t icon_bambu_24;
-extern const lv_image_dsc_t icon_bambu_36;
-extern const lv_image_dsc_t icon_bambu_72;
 extern const lv_image_dsc_t icon_focus_20;
 extern const lv_image_dsc_t icon_focus_24;
 extern const lv_image_dsc_t icon_focus_36;

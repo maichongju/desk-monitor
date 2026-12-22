@@ -8,7 +8,7 @@ MSYS2 with the UCRT64 toolchain, plus git on the PATH (needed to fetch LVGL):
 
 ```sh
 pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake \
-                   mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-curl mingw-w64-ucrt-x86_64-zlib
+                   mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-SDL2 mingw-w64-ucrt-x86_64-curl
 ```
 
 Any other platform with a C23-capable compiler, CMake >= 3.20, Ninja and SDL2 development files should also work, but only the setup above has been tried.
@@ -38,7 +38,7 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb), and the Flights radar makes its map once from OpenStreetMap tiles and keeps it in `sim_flights_map.bin` next to the exe (delete the file to make it again). Tap a day on Weather to see its hours in the chart. Hold a stock on Stocks to edit the list. The web page is served at `http://localhost:8080`. The controls window is described below.
+Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb). Tap a day on Weather to see its hours in the chart. Hold a stock on Stocks to edit the list. The web page is served at `http://localhost:8080`. The controls window is described below.
 
 ### Controls window
 
@@ -85,7 +85,7 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--focus run\|paused\|done` | Start with a Focus timer that runs, is paused, or is up |
 | `--bedside` | Start with the bedside clock (it stays only inside its hours, see `--manual-time`) |
 | `--pc-mock 0..7` | What the mock PC does (live, no GPU, no sensors, bad values, slow, silent, absent, hot GPU) |
-| `--data-age min` | The canned weather and stocks arrived this many minutes ago, for the old-data look; Refresh brings them anew |
+| `--data-age min` | The canned weather and stocks, and the stale printer of `--printer-mock 5`, arrived this many minutes ago, for the old-data look; Refresh brings them anew |
 | `--settings` | Start in Settings |
 | `--settings-wifi-join ssid` | Open the Wi-Fi password screen for a listed network (screenshots) |
 | `--settings-wifi-other` | Open the Wi-Fi "Join other" screen for a hidden network (screenshots; the fake radio accepts the name `MyHiddenNet`) |
@@ -112,12 +112,13 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--weather-max-age ms` | Override how old weather may get before it counts as stale (default 30 minutes) |
 | `--stocks-mock 0..7` | Canned Stocks data for the stocks in the settings: each market state (open, pre-market, after hours, overnight, closed), long numbers (put `BRK.A` and `SHOP.TO` on the list), missing values, a stock that is new on the market. Turns the live fetch off, and the symbol search answers without the network too (try `SHOP`, `QWXZ`, `BAD`, or the check key on `ZZZ`); with `--offline` it says there is no connection |
 | `--stock-select n` | Select that stock in the list |
-| `--flights-mock 0..4` | Canned Flights data (eleven planes, none, stale, a plane leaving, one squawking 7700); turns the live fetch off |
+| `--flights-mock 0..8` | Canned Flights data (eleven planes, none, old, a plane that leaves and returns, planes that sent little with one squawking 7700, one plane, twenty-four that move every 8 seconds, planes on top of each other, the longest texts); turns the live fetch off |
 | `--printer-setup-open` | Start with the printer setup window open (its code is logged); the setup page is at `http://localhost:8080/printer-setup` |
-| `--printer-mock 0..17` | Canned Printer states (printing, idle, paused, finished, failed, stale, progressing, bare minimum, changing filament, three units, back spool, no AMS, ready with six units, one warning, three warnings, seven warnings, one notice, a message Bambu has no description for, which is skipped), replayed through the report parser. Without it, a printer set up in Settings connects live (see "A real printer" below) |
+| `--printer-mock 0..25` | Canned Printer states (printing, idle, paused, finished, failed, stale, progressing, bare minimum, changing filament, three units, back spool, no AMS, ready with six units, one warning, three warnings, seven warnings, one notice, a message Bambu has no description for, which is skipped, getting ready, paused by an empty spool with unknown amounts and no chamber sensor, printing from an AMS HT, ready with all nine units, a long sentence of Bambu's, nothing known but the state, four long spools that are low, seven warnings that go away one by one), replayed through the report parser. Without it, a printer set up in Settings connects live (see "A real printer" below) |
 | `--printer-link-mock 0..6` | A canned state of the printer link for pictures of Settings, Printer and the Printer page (looking for the printer, choose from three, no printer on the account, cannot reach Bambu, sign in again, one printer, not set up); the real link does not run and nothing is saved |
 | `--printer-pic file.png` | Show a PNG as the picture of the plate on the Printer page (nothing is fetched from Bambu Cloud then); without it the page fetches the picture for the job the printer reports, when a printer is set up |
-| `--flight-select callsign` | Open that plane's card |
+| `--flight-select callsign` | Choose that plane on the Flights page |
+| `--drawn` | Log every second how many pixels were redrawn, for the page and for the title bar. A developer build redraws its own readout in the title bar |
 | `--settings-cat n` | Open Settings on that category |
 | `--settings-picker n` | Open that time picker in Settings |
 | `--manual-time 2026-11-04T14:07` | Start with the manual clock set to that time |

@@ -30,7 +30,7 @@ stock_view_state_t stock_view_state(int listed, bool quoted, rec_freshness_t fre
 const stock_t *stock_view_quote(const stocks_rec_t *rec, const char *symbol);
 
 /* The five period tiles, left to right. */
-typedef enum : uint8_t { STOCK_SPAN_DAY, STOCK_SPAN_5D, STOCK_SPAN_3M, STOCK_SPAN_YTD, STOCK_SPAN_52W, STOCK_SPAN_COUNT } stock_span_t;
+typedef enum : uint8_t { STOCK_SPAN_DAY, STOCK_SPAN_5D, STOCK_SPAN_3M, STOCK_SPAN_6M, STOCK_SPAN_52W, STOCK_SPAN_COUNT } stock_span_t;
 
 const char *stock_span_name(stock_span_t span);
 

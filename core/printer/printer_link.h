@@ -100,6 +100,7 @@ typedef struct {
     atomic_bool          cmd_retry;            /* "try again" on the screen */
     unsigned             seq;
     size_t               rx_len, skip;
+    bool                 said;   /* the state was published at least once */
     uint8_t              rx[PRINTER_LINK_RX_MAX];
     char                 profile[PRINTER_LINK_PROFILE_MAX];
     size_t               profile_len;

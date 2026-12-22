@@ -18,7 +18,7 @@ static void test_describe(void)
     /* a code with words */
     a = hms_describe(0x03001A00, 0x00020002);
     assert(a.sev == HMS_SERIOUS && a.text != nullptr && strcmp(a.text, "Nozzle clogged") == 0);
-    assert(strcmp(a.part, "Printer") == 0);
+    assert(strcmp(a.part, "Toolhead") == 0);
     hms_title(&a, t, sizeof t);
     assert(strcmp(t, "Nozzle clogged") == 0);
 }
@@ -70,6 +70,32 @@ static void test_detail(void)
     char tiny[6];
     a = hms_describe(0x05000400, 0x00030008);
     assert(hms_detail(&a, tiny, sizeof tiny) == sizeof tiny - 1 && tiny[5] == '\0');
+}
+
+static void test_words_without_a_name(void)
+{
+    char t[40];
+    printer_alert_t a = hms_describe(0x07012200, 0x00020099);   /* a code we have no words for, on AMS B */
+    assert(a.text == nullptr);
+    hms_title(&a, t, sizeof t);
+    assert(strcmp(t, "AMS B warning") == 0);
+    hms_where(&a, t, sizeof t);
+    assert(strcmp(t, "AMS B, serious") == 0);
+
+    a = hms_describe(0x03000100, 0x00010002);
+    hms_where(&a, t, sizeof t);
+    assert(strcmp(t, "Heatbed, fatal") == 0);
+    a = hms_describe(0x03000300, 0x00020002);
+    hms_where(&a, t, sizeof t);
+    assert(strcmp(t, "Toolhead, serious") == 0);
+    a = hms_describe(0x03002000, 0x00010004);   /* a belt */
+    hms_where(&a, t, sizeof t);
+    assert(strcmp(t, "Printer, fatal") == 0);
+    a = print_error_describe(0x05004003);
+    hms_where(&a, t, sizeof t);
+    assert(strcmp(t, "Main board, print error") == 0);
+    char tiny[4];
+    assert(hms_where(&a, tiny, sizeof tiny) == 3 && tiny[3] == '\0');
 }
 
 static void test_severity(void)
@@ -145,9 +171,14 @@ static void test_alerts_and_count(void)
     assert(out[2].sev == HMS_SERIOUS);
     assert(out[3].sev == HMS_COMMON);
     assert(printer_warning_count(&r) == 3 && printer_attention(&r));
+    printer_alert_t first;
+    assert(printer_alerts_worst(&r, &first) && first.is_error);
 
     /* the output limit holds */
     assert(printer_alerts(&r, out, 2) == 2);
+
+    printer_rec_init(&r);
+    assert(!printer_alerts_worst(&r, &first));
 
     /* a cancelled job alone is a notice, and a print error is always shown */
     printer_rec_init(&r);
@@ -170,6 +201,7 @@ int main(void)
     test_describe();
     test_ams_unit_and_slot_ignored();
     test_detail();
+    test_words_without_a_name();
     test_severity();
     test_print_error();
     test_url();

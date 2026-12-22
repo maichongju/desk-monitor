@@ -66,6 +66,10 @@ void shell_bar_name(int page, const char *name);
  * tick: nothing is redrawn when nothing changed. */
 void shell_bar_note(int page, const char *text, bool warn);
 
+/* The same place for something wrong with the thing the page is about (the Printer page's warnings), with a warning sign;
+ * `notice` is quiet, else it is orange. `on_tap` runs when it is tapped. A note of the page takes its place. Empty clears it. */
+void shell_bar_alert(int page, const char *text, bool notice, void (*on_tap)(void));
+
 /* Open or close the pull-down menu and the Settings screen without a touch (screenshots and tests). */
 void shell_show_menu(bool on);
 void shell_show_settings(bool on);

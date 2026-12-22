@@ -34,7 +34,7 @@ typedef struct {
     bool        is_error;              /* the print error, not a health message */
     const char *text;                  /* a few words of ours, or nullptr when there are none for this code */
     const char *detail;                /* Bambu's sentence for the code, or nullptr; use hms_detail() to read it */
-    char        part[HMS_PART_MAX];    /* where it comes from: "Main board", "AMS A", "Printer" */
+    char        part[HMS_PART_MAX];    /* where it comes from: "Main board", "AMS A", "Toolhead", "Printer" */
     char        code[HMS_CODE_MAX];    /* as the printer's own screen writes it */
     uint32_t    attr, num;             /* the raw numbers (for an error: attr 0, num = the error) */
 } printer_alert_t;
@@ -53,8 +53,11 @@ typedef struct {
  * Bambu has none for the code. The text is generated into hms_table.c by tools/gen_hms_table.py. */
 size_t hms_detail(const printer_alert_t *a, char *buf, size_t cap);
 
-/* What to show for an alert: its text, or "<part> <severity>" when there is none ("Main board notice"). */
+/* What to show for an alert: its text, or "<part> warning" when there is none ("AMS B warning", "Main board notice"). */
 size_t hms_title(const printer_alert_t *a, char *buf, size_t cap);
+
+/* Where it comes from and how bad it is: "AMS A, serious", "Main board, print error". */
+size_t hms_where(const printer_alert_t *a, char *buf, size_t cap);
 
 /* The address behind the QR code: Bambu's own redirect, which opens the wiki page of the code when it has one and its
  * list of codes when it has not. At most HMS_URL_MAX bytes. */
@@ -65,8 +68,11 @@ size_t hms_url(const printer_alert_t *a, char *buf, size_t cap);
  * Bambu's own screens show nothing for them either). Returns how many were written (at most `cap`). */
 size_t printer_alerts(const printer_rec_t *r, printer_alert_t *out, size_t cap);
 
+/* The first of them, without room for all; false when there is none. */
+[[nodiscard]] bool printer_alerts_worst(const printer_rec_t *r, printer_alert_t *out);
+
 /* How many of them are warnings (not notices): a print error that is fatal or serious, and the health messages that
- * are fatal, serious or unknown and shown. This is the number the page's red chip shows. */
+ * are fatal, serious or unknown and shown. */
 [[nodiscard]] int printer_warning_count(const printer_rec_t *r);
 
 #ifdef __cplusplus

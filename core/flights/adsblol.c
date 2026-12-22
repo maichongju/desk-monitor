@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "base/json.h"
@@ -68,6 +69,7 @@ static bool read_plane(json_t a, adsb_plane_t *p)
 
     if (json_str(json_get(a, "hex"), p->hex, sizeof p->hex)) {
         upper(p->hex);
+        p->f.id = (uint32_t)strtoul(p->hex, nullptr, 16);   /* 0 for one that is not an ICAO address ("~...") */
     }
     (void)json_str(json_get(a, "t"), p->type_code, sizeof p->type_code);
     (void)json_str(json_get(a, "r"), p->f.reg, sizeof p->f.reg);
@@ -79,7 +81,8 @@ static bool read_plane(json_t a, adsb_plane_t *p)
     }
     upper(p->f.callsign);
 
-    p->f.speed_kt = num(a, "gs", &v) ? (int16_t)lround(v) : 0;
+    p->f.no_speed = !num(a, "gs", &v);
+    p->f.speed_kt = p->f.no_speed ? 0 : (int16_t)lround(v);
     p->f.heading = -1;
     static const char *const HEADINGS[] = {"track", "true_heading", "mag_heading"};
     for (size_t i = 0; i < sizeof HEADINGS / sizeof HEADINGS[0]; i++) {
@@ -88,7 +91,8 @@ static bool read_plane(json_t a, adsb_plane_t *p)
             break;
         }
     }
-    if (num(a, "baro_rate", &v) || num(a, "geom_rate", &v)) {
+    p->f.no_vrate = !num(a, "baro_rate", &v) && !num(a, "geom_rate", &v);
+    if (!p->f.no_vrate) {
         p->f.vrate_fpm = (int16_t)lround(v);
     }
     /* The squawk is text of four digits, each 0 to 7; anything else is ignored. */

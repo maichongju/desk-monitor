@@ -99,8 +99,8 @@ static void test_periods(void)
 
     stock_chart(&s, &h, STOCK_SPAN_3M, true, &c);
     assert(c.labels == 3 && strcmp(c.label[0].text, "Jul") == 0 && strcmp(c.label[2].text, "Sep") == 0);
-    stock_chart(&s, &h, STOCK_SPAN_YTD, true, &c);
-    assert(c.labels == 3 && strcmp(c.label[0].text, "Jan") == 0 && strcmp(c.label[2].text, "Jul") == 0);
+    stock_chart(&s, &h, STOCK_SPAN_6M, true, &c);
+    assert(c.labels == 6 && strcmp(c.label[0].text, "Apr") == 0);
     stock_chart(&s, &h, STOCK_SPAN_52W, true, &c);
     assert(c.labels == 4 && strcmp(c.label[0].text, "Oct") == 0 && strcmp(c.label[1].text, "Jan") == 0 &&
            strcmp(c.label[3].text, "Jul") == 0);
@@ -116,28 +116,6 @@ static void test_periods(void)
     assert(c.values[5] == 30000);
 }
 
-/* This year runs from the last close of the year before. */
-static void test_this_year(void)
-{
-    s = (stock_t){.symbol = "AAPL", .have = true, .price = v(30500)};
-    fill_history(2026, 2, 6, 200);
-    size_t from = h.count - 1u;
-    while (h.day[from] >= yahoo_days_from_civil(2026, 1, 1)) {
-        from--;
-    }
-    stock_chart(&s, &h, STOCK_SPAN_YTD, true, &c);
-    assert(c.count == h.count - from && c.values[0] == (float)h.close[from]);
-    assert(c.labels == 2 && strcmp(c.label[0].text, "Jan") == 0 && strcmp(c.label[1].text, "Feb") == 0);
-    assert(stock_span_change(&s, &h, STOCK_SPAN_YTD).v == stocks_pct_of(30500, h.close[from]).v);
-
-    /* The first trading day of a year, with closes that still end in the old one. */
-    fill_history(2026, 12, 31, 264);
-    s.close_day = (typeof(s.close_day))yahoo_days_from_civil(2027, 1, 4);
-    stock_chart(&s, &h, STOCK_SPAN_YTD, true, &c);
-    assert(c.count == 2 && c.values[0] == 30000 && c.values[1] == 30500 && strcmp(c.label[0].text, "31 Dec") == 0);
-    assert(stock_span_change(&s, &h, STOCK_SPAN_YTD).v == stocks_pct_of(30500, 30000).v);
-}
-
 static void test_short_history(void)
 {
     s = (stock_t){.symbol = "AAPL", .have = true, .price = v(30100)};
@@ -148,7 +126,7 @@ static void test_short_history(void)
     assert(stock_span_change(&s, &h, STOCK_SPAN_5D).valid);
 
     strcpy(s.symbol, "MSFT");   /* the closes of another stock */
-    stock_chart(&s, &h, STOCK_SPAN_YTD, true, &c);
+    stock_chart(&s, &h, STOCK_SPAN_6M, true, &c);
     assert(c.count == 0 && strcmp(c.note, "No past prices yet") == 0 && !stock_span_change(&s, &h, STOCK_SPAN_5D).valid);
 }
 
@@ -179,7 +157,6 @@ int main(void)
     test_state();
     test_day();
     test_periods();
-    test_this_year();
     test_short_history();
     test_ranges();
     printf("test_stock_view: ok\n");

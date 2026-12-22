@@ -66,11 +66,11 @@ typedef struct {
     int32_t  close[STOCK_HISTORY_MAX];   /* cents */
 } stock_history_t;
 
-typedef enum : uint8_t { STOCK_PERIOD_5D, STOCK_PERIOD_3M, STOCK_PERIOD_YTD, STOCK_PERIOD_52W } stock_period_t;
+typedef enum : uint8_t { STOCK_PERIOD_5D, STOCK_PERIOD_3M, STOCK_PERIOD_6M, STOCK_PERIOD_52W } stock_period_t;
 
 /* The part of the history a chart of `period` draws: close[*first] .. close[*first + *count - 1], ending at the
- * newest. 5D is six closes (five changes); 3M starts at the last close on or before that date, YTD at the last close
- * of the year before the newest one; 52W holds the closes of the last 364 days. `full` is false when the history starts too late for the period (a new listing),
+ * newest. 5D is six closes (five changes); 3M and 6M start at the last close on or before that date; 52W holds the
+ * closes of the last 364 days. `full` is false when the history starts too late for the period (a new listing),
  * and the window then holds all there is. False, with nothing written, when there is no history. */
 [[nodiscard]] bool stocks_history_window(const stock_history_t *h, stock_period_t period, size_t *first,
                                          size_t *count, bool *full);

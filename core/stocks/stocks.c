@@ -121,15 +121,12 @@ bool stocks_history_window(const stock_history_t *h, stock_period_t period, size
     } else {
         int y, m, d;
         yahoo_civil_from_days(last, &y, &m, &d);
-        int32_t start = yahoo_days_from_civil(y, 1, 1) - 1;
-        if (period == STOCK_PERIOD_3M) {
-            m -= 3;
-            if (m < 1) {
-                m += 12;
-                y--;
-            }
-            start = yahoo_days_from_civil(y, m, d < 28 ? d : 28);
+        m -= period == STOCK_PERIOD_3M ? 3 : 6;
+        if (m < 1) {
+            m += 12;
+            y--;
         }
+        int32_t start = yahoo_days_from_civil(y, m, d < 28 ? d : 28);
         for (size_t i = 0; i < n && h->day[i] <= start; i++) {
             from = i;
             whole = true;

@@ -48,7 +48,8 @@ Every column on a page starts at the same top edge and ends at the same bottom e
 | Stocks | detail 16,60,762,270; five period tiles y 344 height 92; stock tiles x 792 to 1264, two columns (one column for three stocks or fewer) |
 | Edit stocks, Add stock | the whole width from y 60. Edit: one column for four rows or fewer, "Add stock" counted, otherwise two |
 | System | CPU, GPU, memory 319 x 376; disks 1014,60,250,240; network 1014,314,250,122. With no GPU the other two are 485 wide |
-| Printer | picture 16,60,300,376; progress 330,60,690,223; filament 330,297,690,139; temperatures x 1034, 230 wide |
+| Printer | picture 16,60,300,376; progress 330,60,690,223; filament 330,297,690,139; temperatures x 1034, 230 wide. Ready with two AMS or more: "Ready" 16,60,290,376 and the units from x 320 in two columns |
+| Warning, Set up printer | warning 16,60,908,376 with its QR code 938,60,326,376; setup the other way round. The list of warnings is rows of 88, eight apart |
 | Flights | radar 16,60,374,376; plane 404,60,860,150; list 404,224,860,212 with 48 px rows |
 | Settings | names 16,60,300,376; controls 330,60,934,376 |
 | Pull-down menu | 16,12,1248,292 |
@@ -114,6 +115,8 @@ One typeface, Archivo, as bitmap fonts made by `tools/gen_assets.py`. The letter
 | 320 semibold | digits and colon | -18 | bedside clock | 212 KB |
 
 About 533 KB, measured with the project's own generator at 4 bits per pixel. Storing the 320 px digits at 2 bits should halve them; look at the result first.
+
+The number of the printer's setup window is the 104 px font with a spacing of 5 (`STYLE_CODE`).
 
 - **Values lead, labels are quiet.** One main value to a block.
 - A percent sign beside an 80 or 104 px number is 30 px.
@@ -217,7 +220,7 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 
 ### The Stocks page **(proposed where the mockup shows nothing)**
 
-- The tiles are today, 5 days, 3 months, this year (from the last close of the year before) and 52 weeks. The first and the last show a range, the others a change. Today opens first; a chosen period stays when the stock changes.
+- The tiles are today, 5 days, 3 months, 6 months and 52 weeks. The first and the last show a range, the others a change. Today opens first; a chosen period stays when the stock changes.
 - A period's change runs from its first close to the live price, so the tile, the line and its colour always agree.
 - A stock without past prices says so in the chart: "No past prices yet", or "No prices for today yet" on today.
 - A symbol too long to stand beside the small day line loses the line, not letters.
@@ -227,6 +230,33 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 - Its messages are quiet, except a lost connection and a failed search, which take the warning colour.
 - Without any data: grey shapes, "No Wi-Fi" when there is none, and "No prices yet" after 20 seconds without an answer.
 - What a period shows, the reference close and the range positions are in `core/stocks/stock_view.c`; moving, removing and Undo in `core/stocks/stock_edit.c`.
+
+### The Flights page **(proposed where the mockup shows nothing)**
+
+- Until a plane is tapped, the page follows the closest one. A tapped plane stays chosen while it is in range. When it leaves, the closest stands in; when it is back within a minute it is the chosen one again, after that it is forgotten.
+- A tap on the radar takes the closest plane within 30 px and scrolls the list to its row. Where planes lie on top of each other, each tap takes the next.
+- A plane past the outer ring stands on the ring. One that sent no direction is a dot. One with an emergency code is in the warning colour, and its row and block say the code.
+- The list has all planes in range, up to 24, closest first. Four rows show, the rest by scrolling. A plane on the ground is not shown.
+- A missing speed reads `--`, and the lines for climbing and direction are left out. Without a route the big line is the callsign, without a callsign the registration, without both "No callsign".
+- In metric units the speed column starts further left, because "1204 km/h" is wider than any speed in knots.
+- Old data says its age in the title bar in seconds, because planes are old after 30 of them.
+- Without any data: grey shapes, "No Wi-Fi" when there is none, a block that asks for the location when none is set, and "No planes yet" after 20 seconds without an answer.
+- All of this is in `core/flights/flights_view.c`, except the drawing.
+
+### The Printer page **(proposed where the mockup shows nothing)**
+
+- The filament block shows the unit that feeds the printer, and the last one that did when nothing is fed. A tap on it steps through the other units; after 15 seconds it is back. A printer without spools has no filament block, and the progress takes its room.
+- Ready with two AMS or more, the page shows them all, up to four AMS, four AMS HT (together in one tile) and the back spool.
+- A spool at 10% or less is "low". An amount nobody measured reads `--`. Speed, nozzle size and fan are no longer on the page.
+- With no chamber sensor the two other temperatures share the column.
+- Paused says why and what to do. Failed says the layer and the code.
+- One warning shows its name in the title bar, several show how many. Notices alone are quiet, and their list is called "Notices". The whole width of the name is the target, and the menu can be pulled down over it.
+- A warning that is over while its detail is open stays readable, with "no longer reported" after its code. The list drops it, and closes when it is empty.
+- The setup window says why it closed: "Time is up", "Wrong number" (three times) or "It is closed", with "Start again". Leaving the page closes it. After a sign-in the page says "Looking for it" for up to ten seconds.
+- A report older than 90 seconds is "Offline", dimmed, with "Last heard 2 h ago" in the title bar.
+- Without any data: grey shapes, "No Wi-Fi" when there is none, and "Printer is offline" after 20 seconds without a report.
+- The picture of the print is decoded once, when it arrives, and kept at 264 x 264.
+- What is shown, the names of the steps and all wording are in `core/printer/printer_view.c`; what counts as a warning is in `core/printer/hms.c`.
 
 ### Moving around **(proposed where the mockup shows no gesture)**
 
@@ -269,6 +299,8 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | `ui/weather_picture.*` | the moving weather picture, the still ones, and which block a weather lies on |
   | `ui/weather_page.c` | Weather: its left block, the day tiles, touches. The chart is in `ui/weather_chart.c`, the three instruments in `ui/weather_side.c` |
   | `ui/stocks_page.c` | Stocks: which of its screens shows, the period tiles, touches. The big block is in `ui/stocks_detail.c`, the stock tiles in `ui/stocks_list.c`, "Edit stocks" in `ui/stock_edit_screen.c`, "Add stock" in `ui/stock_add_screen.c`; they share `ui/stocks_blocks.h` |
+  | `ui/flights_page.c` | Flights: the chosen plane's block, the states, touches. The radar is in `ui/flights_radar.c`, the list in `ui/flights_list.c`; they share `ui/flights_blocks.h` |
+  | `ui/printer_page.c` | Printer: which of its screens shows, the states, touches. The picture and progress are in `ui/printer_picture.c` and `ui/printer_print.c`, the spools in `ui/printer_filament.c`, `ui/printer_temperatures.c`, the warnings in `ui/printer_warnings.c`, the setup in `ui/printer_setup_screen.c`; they share `ui/printer_blocks.*`. `ui/printer_setup_page.*` is still the version 1 pane of Settings |
   | `ui/stock_line.*` | the small day line and the colour of a change, for Home and Stocks |
   | `ui/keyboard.*`, `ui/keyboard_look.c` | the keyboard. It has the version 1 look unless the caller passes the one from `keyboard_look.c`; with `.capitals` it has capital letters only, for symbols |
   | `ui/title_bar.*`, `ui/menu.*`, `ui/cover.*` | the title bar; the pull-down menu; the black screen and the bedside clock. `ui/shell.c` decides when each is there |
@@ -298,7 +330,6 @@ The PC agent reads and writes settings by name, so a changed key also means `pro
 
 These exist in version 1 but have no version 2 mockup. Draw and approve each before its page is built, so that no feature is lost by accident.
 
-- Printer: warnings, their list and the detail with its QR code; the external spool while it prints; the setup window
 - Settings: city search; the time pickers and Set time; joining a hidden Wi-Fi network; the PC pairing code
 - Home: a failed or paused print; a print with no plane; stocks switched off or an empty list; no graphics card; AM and PM. All are built from the same parts and wait for approval
 
@@ -309,7 +340,7 @@ These exist in version 1 but have no version 2 mockup. Draw and approve each bef
 1. **Foundation:** fonts and icons, `style.h`, `layout.h`, blocks, chart, ring, controls, and one simulator screen that shows every part.
 2. **Data:** the changes in section 9, with tests.
 3. **Home, title bar, pull-down menu and bedside clock** (built; the pages of step 4 are still the old ones, under the new title bar).
-4. **Weather**, **Stocks** and **System** (built), then **Printer** and **Flights**.
+4. **Weather**, **Stocks**, **System**, **Flights** and **Printer** (built).
 5. **Settings**, keyboard and the smaller screens.
 6. **Clean up:** delete the old theme, glyphs, images and settings; rewrite the version 1 parts of design.md.
 

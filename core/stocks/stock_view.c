@@ -32,7 +32,7 @@ const stock_t *stock_view_quote(const stocks_rec_t *rec, const char *symbol)
 
 const char *stock_span_name(stock_span_t span)
 {
-    static const char *const NAMES[STOCK_SPAN_COUNT] = {"Today", "5 days", "3 months", "This year", "52 weeks"};
+    static const char *const NAMES[STOCK_SPAN_COUNT] = {"Today", "5 days", "3 months", "6 months", "52 weeks"};
     return NAMES[span];
 }
 
@@ -123,13 +123,6 @@ typedef struct {
     bool   today;          /* the closes end before the day of the price, which is one more point */
 } window_t;
 
-static int year_of(int32_t day)
-{
-    int y, m, d;
-    yahoo_civil_from_days(day, &y, &m, &d);
-    return y;
-}
-
 static bool window_of(const stock_t *s, const stock_history_t *h, stock_span_t span, window_t *w)
 {
     if (span == STOCK_SPAN_DAY || strcmp(h->symbol, s->symbol) != 0 ||
@@ -140,11 +133,6 @@ static bool window_of(const stock_t *s, const stock_history_t *h, stock_span_t s
     if (w->today && w->full && span == STOCK_SPAN_5D) {   /* counted in days of trading, so it moves on with them */
         w->first++;
         w->count--;
-    }
-    if (w->today && span == STOCK_SPAN_YTD && year_of(s->close_day) != year_of(h->day[h->count - 1])) {
-        w->first = h->count - 1u;   /* the new year began after the closes came: it starts at the newest of them */
-        w->count = 1;
-        w->full = true;
     }
     return w->count + w->today > 1;
 }
@@ -172,8 +160,6 @@ static stock_chart_label_t *add_words(stock_chart_t *c, float at)
     *l = (stock_chart_label_t){.at = at, .minute = -1};
     return l;
 }
-
-constexpr size_t HALF_YEAR = 126;   /* trading days; a longer line names every third month */
 
 /* The first trading day of every month, or of every third one. */
 static void label_months(stock_chart_t *c, const uint16_t *day, int days, int step)
@@ -220,7 +206,7 @@ void stock_chart(const stock_t *s, const stock_history_t *h, stock_span_t span, 
     c->direction = last < start ? -1 : 1;
     const uint16_t *day = &h->day[w.first];
     if (span != STOCK_SPAN_5D) {
-        label_months(c, day, (int)w.count, w.count > HALF_YEAR ? 3 : 1);
+        label_months(c, day, (int)w.count, span == STOCK_SPAN_52W ? 3 : 1);
     }
     if (c->labels < 2) {   /* five days, or a history too short to tell its months apart */
         label_ends(c, day);

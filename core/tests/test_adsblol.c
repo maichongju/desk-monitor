@@ -35,6 +35,7 @@ int main(void)
 
     assert(strcmp(p[1].f.callsign, "ACA854") == 0);  /* trailing spaces trimmed */
     assert(strcmp(p[1].hex, "C0123A") == 0);         /* upper case */
+    assert(p[1].f.id == 0xC0123A);
     assert(p[1].f.dist_dnm == 92 && p[1].f.bearing == 300);
     assert(p[1].f.alt_ft == 14200 && p[1].f.speed_kt == 372);
     assert(p[1].f.heading == 55);                    /* the track wins */
@@ -43,7 +44,8 @@ int main(void)
 
     assert(strcmp(p[2].f.callsign, "CGLVK") == 0);
     assert(p[2].f.heading == -1);                    /* no heading sent */
-    assert(p[2].f.vrate_fpm == 0);
+    assert(p[2].f.vrate_fpm == 0 && p[2].f.no_vrate);
+    assert(!p[1].f.no_vrate && !p[1].f.no_speed);
 
     assert(strcmp(p[3].f.callsign, "N123AB") == 0);  /* no callsign: the registration stands in */
     assert(p[3].f.heading == 95);                    /* the magnetic heading as a last resort */
@@ -66,6 +68,7 @@ int main(void)
     assert(p[1].f.squawk == 7600 && flight_emergency(&p[1].f));
     assert(p[2].f.squawk == 7500 && flight_emergency(&p[2].f));
     assert(p[3].f.squawk == 0 && !flight_emergency(&p[3].f));   /* 7800 holds an 8: not an octal code */
+    assert(p[0].f.no_speed && p[0].f.speed_kt == 0);             /* no speed sent */
     assert(p[4].f.squawk == 0);                                  /* too short */
     assert(p[5].f.squawk == 0 && !flight_emergency(&p[5].f));
 

@@ -424,7 +424,6 @@ ICONS = {
              ("stroke", "M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3")],
     "power": [("stroke", "M13 3L5 14h6l-1 7 8-11h-6z")],
     "ping": [("stroke", "M3 12h4l2-6 4 12 2-6h6")],
-    "speed": [("stroke", "M4 17a8 8 0 1 1 16 0M12 17l4-5")],
     "net": [("stroke", "M7 17V7M4 10l3-3 3 3M17 7v10M14 14l3 3 3-3")],
     "pc": [("stroke", "M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"), ("stroke", "M9 20h6M12 16v4")],
     # The Flights page (the flights mockup): a plane seen from above, nose up, rotated to its heading.
@@ -433,12 +432,6 @@ ICONS = {
     "printer": [("stroke", "M4 3h16v18H4z"), ("stroke", "M9 7h6v3l-3 3-3-3z"), ("stroke", "M7 18h10")],
     "nozzle": [("stroke", "M8 4h8v5l-4 5-4-5z"), ("stroke", "M12 17v3")],
     "bed": [("stroke", "M3 14h18v4H3z"), ("stroke", "M8 10V6M12 10V6M16 10V6")],
-    "fan": [("dot", (12, 12, 1.8)),
-            ("stroke", "M12 10.2C12 6 10 3.5 7.5 4.5 5.5 5.5 7 9 10.3 10.8M13.8 12c4.2 0 6.7 2 5.7 4.5-1 2-4.5.5-6.3-2.8"
-                       "M12 13.8c0 4.2 2 6.7 4.5 5.7 2-1 .5-4.5-2.8-6.3M10.2 12c-4.2 0-6.7-2-5.7-4.5 1-2 4.5-.5 6.3 2.8")],
-    # The Bambu Lab mark (Simple Icons), shown before the material of a spool with a Bambu RFID tag.
-    "bambu": [("fill", "M12.662 24V8.959l8.535 3.369V24zm-9.859-.003v-7.521l8.534-3.371-.001 10.892zM2.803 0h8.533l.001 "
-                       "11.672-8.534 3.369zm9.859 0h8.535v10.892l-8.535-3.371z")],
     # The Home slot: Focus (a target), play (outlined), and the layer count of a print.
     "focus": [("ring", (12, 12, 9)), ("ring", (12, 12, 4))],
     "play": [("stroke", "M8 5l11 7-11 7z")],

@@ -40,6 +40,11 @@ static struct {
         char text[40];
         bool warn;
     } note[PAGE_COUNT];                   /* shell_bar_note(): shown while its page is on screen */
+    struct {
+        char text[40];
+        bool notice;
+        void (*on_tap)(void);
+    } alert[PAGE_COUNT];                  /* shell_bar_alert(): the same */
     char           name[PAGE_COUNT][48];  /* shell_bar_name(); empty: the page's own */
     focus_t        focus;
     bool           wifi_lost;
@@ -67,6 +72,7 @@ static void update_bar(void)
     } else {
         title_bar_set_note(ui.note[ui.page].text, ui.note[ui.page].warn);
     }
+    title_bar_set_alert(busy ? "" : ui.alert[ui.page].text, ui.alert[ui.page].notice, ui.alert[ui.page].on_tap);
     lv_obj_set_scrollable(ui.tv, !busy);
 }
 
@@ -92,6 +98,20 @@ void shell_bar_note(int page, const char *text, bool warn)
     }
     ui.note[page].warn = warn;
     snprintf(ui.note[page].text, sizeof ui.note[page].text, "%s", text);
+    update_bar();
+}
+
+void shell_bar_alert(int page, const char *text, bool notice, void (*on_tap)(void))
+{
+    if (page < 0 || page >= PAGE_COUNT) {
+        return;
+    }
+    ui.alert[page].on_tap = on_tap;
+    if (notice == ui.alert[page].notice && strcmp(text, ui.alert[page].text) == 0) {
+        return;
+    }
+    ui.alert[page].notice = notice;
+    snprintf(ui.alert[page].text, sizeof ui.alert[page].text, "%s", text);
     update_bar();
 }
 

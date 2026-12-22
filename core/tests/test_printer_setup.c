@@ -52,7 +52,7 @@ static void test_window(void)
     g_now = 1000 + PRINTER_SETUP_WINDOW_MS - 1;
     assert(printer_setup_is_open(&s));
     g_now = 1000 + PRINTER_SETUP_WINDOW_MS;
-    assert(!printer_setup_is_open(&s) && printer_setup_code(&s)[0] == '\0');
+    assert(!printer_setup_is_open(&s) && printer_setup_code(&s)[0] == '\0' && s.ended == PRINTER_SETUP_ENDED_TIME);
     assert(printer_setup_submit(&s, "123456", TOKEN, SERIAL, 0) == PRINTER_SETUP_CLOSED);   /* timed out */
 
     g_rng_fails = true;
@@ -61,7 +61,7 @@ static void test_window(void)
     g_rng_fails = false;
     assert(printer_setup_open(&s));
     printer_setup_close(&s);
-    assert(!printer_setup_is_open(&s));
+    assert(!printer_setup_is_open(&s) && s.ended == PRINTER_SETUP_ENDED_CLOSED);
 }
 
 static void test_good_setup_saves_and_closes(void)
@@ -72,7 +72,7 @@ static void test_good_setup_saves_and_closes(void)
     assert(printer_setup_open(&s));
     uint32_t rev = s.revision;
     assert(printer_setup_submit(&s, "123456", TOKEN, SERIAL, PRINTER_REGION_CN) == PRINTER_SETUP_OK);
-    assert(!printer_setup_is_open(&s) && s.revision != rev);
+    assert(!printer_setup_is_open(&s) && s.revision != rev && s.ended == PRINTER_SETUP_ENDED_SAVED);
     assert(s.creds.set && strcmp(s.creds.serial, SERIAL) == 0 && s.creds.region == PRINTER_REGION_CN);
     assert(strcmp(s.creds.user, "u_1234567890") == 0);
 
@@ -91,7 +91,7 @@ static void test_wrong_code_counts_and_closes(void)
     assert(printer_setup_submit(&s, "000000", TOKEN, SERIAL, 0) == PRINTER_SETUP_WRONG_CODE && s.tries_left == 2);
     assert(printer_setup_submit(&s, "12345", TOKEN, SERIAL, 0) == PRINTER_SETUP_WRONG_CODE && s.tries_left == 1);   /* short */
     assert(printer_setup_submit(&s, nullptr, TOKEN, SERIAL, 0) == PRINTER_SETUP_WRONG_CODE);   /* the third */
-    assert(!printer_setup_is_open(&s));                                                         /* closed by it */
+    assert(!printer_setup_is_open(&s) && s.ended == PRINTER_SETUP_ENDED_TRIES);                 /* closed by it */
     assert(printer_setup_submit(&s, "123456", TOKEN, SERIAL, 0) == PRINTER_SETUP_CLOSED);      /* even the right code is refused now */
     assert(!s.creds.set);
 

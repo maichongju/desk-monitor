@@ -1477,42 +1477,6 @@ const lv_image_dsc_t icon_ping_72 = {
     .data = icon_ping_72_map,
 };
 
-alignas(4) static const uint8_t icon_speed_20_map[] = {
-#embed "icon_speed_20.bin"
-};
-const lv_image_dsc_t icon_speed_20 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
-    .data_size = 400,
-    .data = icon_speed_20_map,
-};
-
-alignas(4) static const uint8_t icon_speed_24_map[] = {
-#embed "icon_speed_24.bin"
-};
-const lv_image_dsc_t icon_speed_24 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
-    .data_size = 576,
-    .data = icon_speed_24_map,
-};
-
-alignas(4) static const uint8_t icon_speed_36_map[] = {
-#embed "icon_speed_36.bin"
-};
-const lv_image_dsc_t icon_speed_36 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 36, .h = 36, .stride = 36},
-    .data_size = 1296,
-    .data = icon_speed_36_map,
-};
-
-alignas(4) static const uint8_t icon_speed_72_map[] = {
-#embed "icon_speed_72.bin"
-};
-const lv_image_dsc_t icon_speed_72 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 72, .h = 72, .stride = 72},
-    .data_size = 5184,
-    .data = icon_speed_72_map,
-};
-
 alignas(4) static const uint8_t icon_net_20_map[] = {
 #embed "icon_net_20.bin"
 };
@@ -1727,78 +1691,6 @@ const lv_image_dsc_t icon_bed_72 = {
     .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 72, .h = 72, .stride = 72},
     .data_size = 5184,
     .data = icon_bed_72_map,
-};
-
-alignas(4) static const uint8_t icon_fan_20_map[] = {
-#embed "icon_fan_20.bin"
-};
-const lv_image_dsc_t icon_fan_20 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
-    .data_size = 400,
-    .data = icon_fan_20_map,
-};
-
-alignas(4) static const uint8_t icon_fan_24_map[] = {
-#embed "icon_fan_24.bin"
-};
-const lv_image_dsc_t icon_fan_24 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
-    .data_size = 576,
-    .data = icon_fan_24_map,
-};
-
-alignas(4) static const uint8_t icon_fan_36_map[] = {
-#embed "icon_fan_36.bin"
-};
-const lv_image_dsc_t icon_fan_36 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 36, .h = 36, .stride = 36},
-    .data_size = 1296,
-    .data = icon_fan_36_map,
-};
-
-alignas(4) static const uint8_t icon_fan_72_map[] = {
-#embed "icon_fan_72.bin"
-};
-const lv_image_dsc_t icon_fan_72 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 72, .h = 72, .stride = 72},
-    .data_size = 5184,
-    .data = icon_fan_72_map,
-};
-
-alignas(4) static const uint8_t icon_bambu_20_map[] = {
-#embed "icon_bambu_20.bin"
-};
-const lv_image_dsc_t icon_bambu_20 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 20, .h = 20, .stride = 20},
-    .data_size = 400,
-    .data = icon_bambu_20_map,
-};
-
-alignas(4) static const uint8_t icon_bambu_24_map[] = {
-#embed "icon_bambu_24.bin"
-};
-const lv_image_dsc_t icon_bambu_24 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
-    .data_size = 576,
-    .data = icon_bambu_24_map,
-};
-
-alignas(4) static const uint8_t icon_bambu_36_map[] = {
-#embed "icon_bambu_36.bin"
-};
-const lv_image_dsc_t icon_bambu_36 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 36, .h = 36, .stride = 36},
-    .data_size = 1296,
-    .data = icon_bambu_36_map,
-};
-
-alignas(4) static const uint8_t icon_bambu_72_map[] = {
-#embed "icon_bambu_72.bin"
-};
-const lv_image_dsc_t icon_bambu_72 = {
-    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 72, .h = 72, .stride = 72},
-    .data_size = 5184,
-    .data = icon_bambu_72_map,
 };
 
 alignas(4) static const uint8_t icon_focus_20_map[] = {

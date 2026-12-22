@@ -19,6 +19,10 @@ void title_bar_set_clock(const char *time);
 /* "" for no note; `warn` gives it the orange clock of old data. */
 void title_bar_set_note(const char *text, bool warn);
 
+/* A printer warning in the centre, in place of a note: "" for none. `notice` is quiet, else it is orange. `on_tap` runs when
+ * it is tapped. */
+void title_bar_set_alert(const char *text, bool notice, void (*on_tap)(void));
+
 /* Hides all of it, the bar itself stays: an edit mode puts its own controls there. */
 void title_bar_clear(bool on);
 

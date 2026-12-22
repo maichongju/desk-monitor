@@ -24,7 +24,7 @@ if(NOT MSVC)
 endif()
 
 add_library(dash_core STATIC base/rec.c base/store.c base/net_status.c base/scheduler.c settings.c clockfmt.c home_rows.c home_text.c bedside.c focus.c base/logger.c
-            base/json.c base/sha256.c system/pairing.c system/pclink.c system/sysview.c weather/weather.c weather/weather_draw.c weather/openmeteo.c weather/weather_view.c weather/weather_fetch.c place/ipgeo.c place/geocode.c place/place.c place/city_search.c stocks/stocks.c stocks/yahoo.c stocks/stocks_fetch.c stocks/stock_search.c stocks/stock_view.c stocks/stock_edit.c flights/flights.c flights/adsblol.c flights/adsbdb.c flights/flights_fetch.c flights/flights_map.c flights/png_tile.c printer/printer.c printer/hms.c printer/hms_table.c printer/bambu_report.c printer/printer_creds.c printer/printer_setup.c printer/printer_setup_api.c printer/plate_pic.c printer/mqtt.c printer/printer_link.c wifi.c manual_clock.c settings_api.c webapi.c)
+            base/json.c base/sha256.c system/pairing.c system/pclink.c system/sysview.c weather/weather.c weather/weather_draw.c weather/openmeteo.c weather/weather_view.c weather/weather_fetch.c place/ipgeo.c place/geocode.c place/place.c place/city_search.c stocks/stocks.c stocks/yahoo.c stocks/stocks_fetch.c stocks/stock_search.c stocks/stock_view.c stocks/stock_edit.c flights/flights.c flights/adsblol.c flights/adsbdb.c flights/flights_fetch.c flights/flights_view.c printer/printer.c printer/printer_view.c printer/hms.c printer/hms_table.c printer/bambu_report.c printer/printer_creds.c printer/printer_setup.c printer/printer_setup_api.c printer/plate_pic.c printer/mqtt.c printer/printer_link.c wifi.c manual_clock.c settings_api.c webapi.c)
 target_include_directories(dash_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../platform
                            ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(dash_core PUBLIC telemetry)
@@ -49,19 +49,11 @@ add_test(NAME telemetry COMMAND test_telemetry)
 
 foreach(t test_rec test_store test_scheduler test_settings test_clockfmt test_logger
          test_json test_weather test_weather_draw test_openmeteo test_weather_view test_weather_fetch test_ipgeo test_geocode test_city_search
-         test_pclink test_stocks test_yahoo test_stocks_fetch test_stock_search test_stock_view test_stock_edit test_wifi test_home_rows test_home_text test_bedside test_focus test_sysview test_manual_clock test_version test_webapi test_ws_proto test_sha256 test_pairing test_settings_api test_flights test_adsblol test_adsbdb test_flights_fetch test_flights_map test_png_tile test_printer test_hms test_bambu_report test_printer_creds test_printer_setup test_printer_setup_api test_plate_pic test_mqtt test_printer_link test_net_status)
+         test_pclink test_stocks test_yahoo test_stocks_fetch test_stock_search test_stock_view test_stock_edit test_wifi test_home_rows test_home_text test_bedside test_focus test_sysview test_manual_clock test_version test_webapi test_ws_proto test_sha256 test_pairing test_settings_api test_flights test_adsblol test_adsbdb test_flights_fetch test_flights_view test_printer test_printer_view test_hms test_bambu_report test_printer_creds test_printer_setup test_printer_setup_api test_plate_pic test_mqtt test_printer_link test_net_status)
   add_executable(${t} tests/${t}.c)
   target_link_libraries(${t} PRIVATE dash_core dash_hal_sim)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
-
-# The tile reader on real PNG files, inflated by zlib where it is installed (the simulator's way).
-find_package(ZLIB QUIET)
-if(ZLIB_FOUND)
-  add_executable(test_png_tile_zlib tests/test_png_tile_zlib.c)
-  target_link_libraries(test_png_tile_zlib PRIVATE dash_core ZLIB::ZLIB)
-  add_test(NAME test_png_tile_zlib COMMAND test_png_tile_zlib)
-endif()
 
 if(DASH_DEV_BUILD)
   add_executable(test_devstats tests/test_devstats.c)

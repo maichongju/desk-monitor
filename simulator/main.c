@@ -38,8 +38,6 @@
 #include "stocks_page.h"
 #include "stocks_presets.h"
 #include "flights/flights_fetch.h"
-#include "flights/flights_map.h"
-#include "map_sim.h"
 #include "printer_page.h"
 #include "printer/plate_pic.h"
 #include "printer/printer_link.h"
@@ -381,7 +379,7 @@ static int SDLCALL event_watch(void *userdata, SDL_Event *e)
 
 /* ---- test controls: apply what the control panel (or the command line) selected ---- */
 
-static uint32_t g_data_age_ms;   /* --data-age: the canned weather and stocks arrived this long ago */
+static uint32_t g_data_age_ms;   /* --data-age: the canned weather, stocks and stale printer arrived this long ago */
 
 /* Live: the weather job fetches for the chosen place. Mock: the job is off and the chosen preset is
  * published as if it were a fresh fetch. */
@@ -679,6 +677,31 @@ static void parts_invalidated(lv_event_t *e)
     drawn->largest = LV_MAX(drawn->largest, size);
 }
 
+/* --drawn: every pixel counts once, however many of the marked areas it lies in. */
+static uint8_t g_drawn[SIM_H][SIM_W];
+
+static void page_invalidated(lv_event_t *e)
+{
+    const lv_area_t *a = lv_event_get_param(e);
+    for (int y = LV_MAX(a->y1, 0); y <= LV_MIN(a->y2, SIM_H - 1); y++) {
+        for (int x = LV_MAX(a->x1, 0); x <= LV_MIN(a->x2, SIM_W - 1); x++) {
+            g_drawn[y][x] = 1;
+        }
+    }
+}
+
+static void log_drawn_pixels(void)
+{
+    unsigned page = 0, bar = 0;
+    for (int y = 0; y < SIM_H; y++) {
+        for (int x = 0; x < SIM_W; x++) {
+            *(y < GRID_TOP ? &bar : &page) += g_drawn[y][x];
+        }
+    }
+    memset(g_drawn, 0, sizeof g_drawn);
+    LOG_I("drawn: %u pixels of the page and %u of the title bar in the last second", page, bar);
+}
+
 static int run_parts(int sheet, const char *shot_path, uint32_t shot_after_ms, uint32_t exit_after_ms, tap_t *taps,
                      int tap_count)
 {
@@ -758,6 +781,7 @@ int main(int argc, char **argv)
     const char *printer_pic_path = nullptr;
     int link_mock_n = -1;   /* --printer-link-mock: a canned state of the printer link, for screenshots */
     const char *flight_select = nullptr;
+    bool log_drawn = false;   /* --drawn: log every second how much was marked to be drawn again */
     bool stocks_edit = false, stocks_add = false;
     const char *stocks_add_text = nullptr;
     const char *focus_how = nullptr;   /* --focus run, paused or done */
@@ -855,6 +879,8 @@ int main(int argc, char **argv)
             link_mock_n = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--printer-mock") && i + 1 < argc) {
             printer_mock = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--drawn")) {
+            log_drawn = true;
         } else if (!strcmp(argv[i], "--flight-select") && i + 1 < argc) {
             flight_select = argv[++i];
         } else if (!strcmp(argv[i], "--weather-mock") && i + 1 < argc) {
@@ -911,7 +937,7 @@ int main(int argc, char **argv)
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
                    "          [--pc-mock 0..7] [--data-age min] [--focus run|paused|done] [--bedside]\n"
                    "          [--tap ms x y] [--longtap ms x y] [--drag ms x y dx] [--pull ms x y dy]\n"
-                   "          [--stocks-mock 0..7] [--stock-select n] [--flights-mock 0..4] [--printer-mock 0..17] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms]\n",
+                   "          [--stocks-mock 0..7] [--stock-select n] [--flights-mock 0..8] [--printer-mock 0..25] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms] [--drawn]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -1052,17 +1078,6 @@ int main(int argc, char **argv)
     int flights_details_job = sched_add(&net, &(sched_spec_t){.name = "flight-details", .run_net = flights_details_run,
                                                               .user = &flights, .period_ms = FLIGHTS_RUN_PERIOD_MS,
                                                               .priority = SCHED_PRIO_LOW}, sim_now());
-    /* The map under the radar: made once from OpenStreetMap tiles for the home point and radius, kept in a file, and made
-     * again after a week. Like the other flights jobs it runs only while the Flights page is on screen. */
-    static uint16_t map_work[FMAP_WORK_PX], map_staging[FMAP_IMAGE_PX], map_image[FMAP_IMAGE_PX];
-    static flights_map_t flights_map;
-    flights_map_init(&flights_map, hal_sim_http_pooled(), hal_sim_clock(), sim_map_inflate, nullptr,
-                     (fmap_buffers_t){.work = map_work, .staging = map_staging, .image = map_image},
-                     sim_map_storage("sim_flights_map.bin"));
-    flights_map.lock = hal_sim_lock_new();
-    int flights_map_job = sched_add(&net, &(sched_spec_t){.name = "flights-map", .run_net = flights_map_run, .user = &flights_map,
-                                                          .period_ms = 60'000, .priority = SCHED_PRIO_LOW}, sim_now());
-    flights_page_set_map(&flights_map, map_image);
     static flights_link_t flights_link;
     flights_link = (flights_link_t){.settings = &settings, .flights = &flights, .sched = &net, .positions_job = flights_job};
     apply_flights(&flights_link);
@@ -1073,7 +1088,7 @@ int main(int argc, char **argv)
     ipgeo_init(&ipgeo, hal_sim_http_pooled(), on_geo_place, &geo);
     geo.geo_job = sched_add(&net, &(sched_spec_t){.name = "ipgeo", .run_net = ipgeo_run, .user = &ipgeo,
                                                   .period_ms = IPGEO_FETCH_PERIOD_MS, .priority = SCHED_PRIO_NORMAL}, sim_now());
-    if (time_job < 0 || sys_job < 0 || weather_job < 0 || stocks_job < 0 || flights_job < 0 || flights_details_job < 0 || flights_map_job < 0 ||
+    if (time_job < 0 || sys_job < 0 || weather_job < 0 || stocks_job < 0 || flights_job < 0 || flights_details_job < 0 ||
         geo.geo_job < 0) {
         LOG_E("cannot add scheduler jobs");
         return 1;
@@ -1135,6 +1150,10 @@ int main(int argc, char **argv)
     lv_display_add_event_cb(disp, dev_refr_start, LV_EVENT_REFR_START, nullptr);
     lv_display_add_event_cb(disp, dev_refr_ready, LV_EVENT_REFR_READY, nullptr);
 #endif
+    uint32_t next_drawn = 1000;
+    if (log_drawn) {
+        lv_display_add_event_cb(disp, page_invalidated, LV_EVENT_INVALIDATE_AREA, nullptr);
+    }
     lv_sdl_mouse_create();
     SDL_AddEventWatch(event_watch, nullptr);
     lv_display_t *panel_disp = panel ? sim_panel_create(&ctl) : nullptr;
@@ -1215,6 +1234,7 @@ int main(int argc, char **argv)
     snprintf(setup_url, sizeof setup_url, "http://localhost:%d/printer-setup", web_port);   /* the device shows its LAN address */
     settings_page_set_printer_setup(&printer_setup, setup_url);
     settings_page_set_printer_link(&store, &printer_link);
+    printer_page_set_setup(&printer_setup, setup_url, &printer_link);
     static stock_search_t stock_find;
     stock_search_init(&stock_find, stocks_mock >= 0 && !offline ? stocks_preset_search() : hal_sim_http(), hal_sim_worker_runner());
     stocks_page_set_search(&stock_find);
@@ -1287,28 +1307,26 @@ int main(int argc, char **argv)
         if (flights_mock >= 0 && (g_flights_changed || (int32_t)(now - next_flights_pub) >= 0)) {
             g_flights_changed = false;   /* canned planes, kept fresh like a feed would */
             static flights_rec_t pub;
-            (void)flights_preset_fill(flights_mock, &pub);
-            pub.radius_nm = (uint8_t)flights_radius_nm((int)settings.v.fl_radius, (int)settings.v.fl_units);   /* the circle follows the setting */
-            if (flights_mock == 3 && now >= 2500) {
-                flights_preset_drop(&pub, "ACA854");   /* the selected plane leaves range */
-            }
-            if (flights_mock != 2 || !flights_cached_done) {   /* a stale preset is published once and left to age */
-                (void)store_publish(&store, STORE_FLIGHTS, &pub, sizeof pub, flights_mock == 2 ? SRC_CACHED : SRC_LIVE, sim_now());
+            (void)flights_preset_fill(flights_mock, flights_radius_nm((int)settings.v.fl_radius, (int)settings.v.fl_units), now, &pub);
+            if (flights_mock != FLIGHTS_PRESET_OLD || !flights_cached_done) {   /* a stale preset is published once and left to age */
+                (void)store_publish(&store, STORE_FLIGHTS, &pub, sizeof pub, flights_mock == FLIGHTS_PRESET_OLD ? SRC_CACHED : SRC_LIVE, sim_now());
                 flights_cached_done = true;
             }
-            next_flights_pub = now + (flights_mock == 3 ? 500 : 10'000);
+            next_flights_pub = now + flights_preset_period_ms(flights_mock);
         }
 
         if (printer_mock >= 0 && (int32_t)(now - next_printer_pub) >= 0) {
             if (printer_mock == 6) {
                 printer_preset_advance(&printer_pub);   /* a small report every second, merged into the record */
+            } else if (printer_mock == 25) {
+                printer_preset_clear_one(&printer_pub);
             }
             if (printer_mock != 5 || !printer_cached_done) {   /* a stale preset is published once and left to age */
                 (void)store_publish(&store, STORE_PRINTER, &printer_pub, sizeof printer_pub,
-                                    printer_mock == 5 ? SRC_CACHED : SRC_LIVE, sim_now());
+                                    printer_mock == 5 ? SRC_CACHED : SRC_LIVE, sim_now() - (printer_mock == 5 ? g_data_age_ms : 0));
                 printer_cached_done = true;
             }
-            next_printer_pub = now + (printer_mock == 6 ? 1000 : 10'000);
+            next_printer_pub = now + (printer_mock == 6 || printer_mock == 25 ? 1000 : 10'000);
         }
 
         if (offline_after_ms && now >= offline_after_ms) {
@@ -1332,12 +1350,9 @@ int main(int argc, char **argv)
         }
         place_t radar_home;
         weather_fetch_get_place(&weather, &radar_home);
-        if (flights_fetch_set_place(&flights, radar_home.latitude, radar_home.longitude)) {   /* the radar follows the weather place */
+        bool home_known = settings.have_place || !geo_active(&geo, &ctl);   /* no planes of the default place while home is looked up */
+        if (home_known && flights_fetch_set_place(&flights, radar_home.latitude, radar_home.longitude)) {   /* the radar follows the weather place */
             (void)sched_trigger(&net, flights_job, sim_now());
-        }
-        if (flights_map_set_place(&flights_map, radar_home.latitude, radar_home.longitude,
-                                  flights_radius_nm((int)settings.v.fl_radius, (int)settings.v.fl_units))) {   /* and so does its map */
-            (void)sched_trigger(&net, flights_map_job, sim_now());
         }
         geo_poll(&geo);
         int shown = shell_page();
@@ -1346,8 +1361,7 @@ int main(int argc, char **argv)
          * swiping through pages starts no request nobody looks at. The first page of the run starts at once. */
         bool want_weather = shown == PAGE_HOME || shown == PAGE_WEATHER;
         bool want_stocks = shown == PAGE_HOME || shown == PAGE_STOCKS;
-        bool want_map = shown == PAGE_FLIGHTS;
-        bool want_flights = want_map || (shown == PAGE_HOME && settings.v.home_plane_on != 0);
+        bool want_flights = shown == PAGE_FLIGHTS || (shown == PAGE_HOME && settings.v.home_plane_on != 0);
         bool first_page = fetch_page < 0;
         uint32_t fetch_now = sim_now();   /* the clock shell_tick() gets: the warning dot follows what is fetched */
         if (shown != fetch_page || want_flights != fetch_flights) {
@@ -1368,9 +1382,6 @@ int main(int argc, char **argv)
                 sched_pause(&net, flights_details_job, true);
                 pages_set_fetching(PAGES_FEED_FLIGHTS, false, fetch_now);
             }
-            if (!want_map) {
-                sched_pause(&net, flights_map_job, true);
-            }
         }
         if (!page_settled && (first_page || now - page_since >= PAGE_SETTLE_MS)) {
             page_settled = true;
@@ -1378,7 +1389,6 @@ int main(int argc, char **argv)
             sched_pause(&net, stocks_job, !want_stocks);
             sched_pause(&net, flights_job, !want_flights);
             sched_pause(&net, flights_details_job, !want_flights);
-            sched_pause(&net, flights_map_job, !want_map);
             pages_set_fetching(PAGES_FEED_WEATHER, want_weather, fetch_now);
             pages_set_fetching(PAGES_FEED_STOCKS, want_stocks, fetch_now);
             pages_set_fetching(PAGES_FEED_FLIGHTS, want_flights, fetch_now);
@@ -1399,6 +1409,10 @@ int main(int argc, char **argv)
 #ifdef DASH_DEV_BUILD
         devstats_tick(&g_dev, sim_now());
 #endif
+        if (log_drawn && (int32_t)(now - next_drawn) >= 0) {
+            log_drawn_pixels();
+            next_drawn = now + 1000;
+        }
         if ((int32_t)(now - next_wifi_poll) >= 0) {
             wifi_poll(&wifi);
             next_wifi_poll = now + 100;

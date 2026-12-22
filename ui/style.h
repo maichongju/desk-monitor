@@ -40,12 +40,25 @@
 #define STYLE_RADAR_EDGE    lv_color_hex(0x565C70)
 #define STYLE_RADAR_RING    lv_color_hex(0x3D4252)
 
+/* The radar on the Flights page. */
+#define STYLE_DIAL          lv_color_hex(0x12141B)
+#define STYLE_DIAL_INNER    lv_color_hex(0x1B1E28)   /* inside the inner ring */
+#define STYLE_DIAL_LINE     lv_color_hex(0x7D8498)
+#define STYLE_PLANE         lv_color_hex(0xB9BFCE)   /* a plane that is not the chosen one */
+
 /* The Weather page: the chance of rain and the wind's arrow, the sun and the moon, the chart. */
 #define STYLE_RAIN          lv_color_hex(0x8FD0FF)
 #define STYLE_SUN           lv_color_hex(0xFFE08A)
 #define STYLE_MOON          lv_color_hex(0x8A8FB8)
 #define STYLE_CHART_NIGHT   lv_color_hex(0x0C0D13)   /* the shade over the hours without sun, half as strong */
 #define STYLE_CHART_OUTLINE lv_color_hex(0x0F1117)   /* around the line, where it crosses the bars */
+
+/* The spools of the Printer page, and the QR codes: black on white, which every phone reads. */
+#define STYLE_SPOOL_EMPTY   lv_color_hex(0x23252F)
+#define STYLE_SPOOL_EDGE    lv_color_hex(0x4A4F60)
+#define STYLE_SPOOL_EDGE_SMALL lv_color_hex(0x565C70)   /* where all units show at once */
+#define STYLE_QR_DARK       lv_color_hex(0x000000)
+#define STYLE_QR_LIGHT      lv_color_hex(0xFFFFFF)
 
 /* What the weather blocks look like behind their words; old words are mixed with it. */
 #define STYLE_WEATHER_UNDER lv_color_hex(0x2C3850)
@@ -101,6 +114,7 @@ typedef struct {
 #define STYLE_SHORT   ((style_text_t){&font_semibold_56, -3})    /* printer temperatures, ring percent, short messages */
 #define STYLE_VALUE   ((style_text_t){&font_semibold_80, -4})    /* the main value or word of a block */
 #define STYLE_BIGGEST ((style_text_t){&font_semibold_104, -5})   /* the biggest number of a page: digits and - . : % and the degree sign */
+#define STYLE_CODE    ((style_text_t){&font_semibold_104, 4})    /* the digits of a setup code, further apart to read them one by one */
 #define STYLE_CLOCK   ((style_text_t){&font_semibold_172, -9})   /* the Home clock: digits, colon, dash */
 #define STYLE_BEDSIDE ((style_text_t){&font_semibold_320, -18})  /* the bedside clock: the same characters */
 

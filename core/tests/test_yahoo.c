@@ -255,8 +255,8 @@ static void check_year(void)
     assert(stocks_history_window(&h, STOCK_PERIOD_5D, &from, &len, &full) && from == (size_t)m - 6 && len == 6 && full);
     assert(stocks_history_window(&h, STOCK_PERIOD_3M, &from, &len, &full) && from == (size_t)j3 && from + len == (size_t)m && full);
     size_t three = from;
-    assert(stocks_history_window(&h, STOCK_PERIOD_YTD, &from, &len, &full) && from < three && full);
-    assert(h.day[from] < yahoo_days_from_civil(2026, 1, 1) && h.day[from + 1] >= yahoo_days_from_civil(2026, 1, 1));
+    assert(stocks_history_window(&h, STOCK_PERIOD_6M, &from, &len, &full) && from < three && full);
+    assert(h.day[from] <= yahoo_days_from_civil(2026, 5, 2) && h.day[from + 1] > yahoo_days_from_civil(2026, 5, 2));
     assert(stocks_history_window(&h, STOCK_PERIOD_52W, &from, &len, &full) && from == 0 && len == (size_t)m && full);
     static const stock_history_t NONE;
     assert(!stocks_history_window(&NONE, STOCK_PERIOD_5D, &from, &len, &full));

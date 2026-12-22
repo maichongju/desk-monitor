@@ -6,6 +6,7 @@
 
 #include "home_text.h"
 #include "clockfmt.h"
+#include "flights/flights_view.h"
 #include "ring.h"
 #include "text.h"
 
@@ -243,8 +244,7 @@ void home_plane_refresh(const flights_rec_t *flights, int units)
         return;
     }
     text_set(pl.distance, distance);
-    flights_fmt_speed_u(number, sizeof number, f->speed_kt, units);
-    snprintf(words, sizeof words, "%s %s", number, flights_unit_speed(units));
+    flights_speed_text(words, sizeof words, f, units);
     text_set(pl.speed, words);
     flights_fmt_alt_u(number, sizeof number, f->alt_ft, units);
     snprintf(words, sizeof words, "%s %s%s", number, flights_unit_alt(units),

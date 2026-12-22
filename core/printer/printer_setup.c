@@ -56,6 +56,7 @@ bool printer_setup_open(printer_setup_t *s)
     s->open = true;
     s->opened_ms = now_ms(s);
     s->tries_left = PRINTER_SETUP_TRIES;
+    s->ended = PRINTER_SETUP_ENDED_CLOSED;
     s->revision++;
     LOG_I("printer setup window open for %u s", (unsigned)(PRINTER_SETUP_WINDOW_MS / 1000));   /* the code is never logged */
     return true;
@@ -74,6 +75,7 @@ bool printer_setup_is_open(printer_setup_t *s)
 {
     if (s->open && now_ms(s) - s->opened_ms >= PRINTER_SETUP_WINDOW_MS) {
         printer_setup_close(s);
+        s->ended = PRINTER_SETUP_ENDED_TIME;
     }
     return s->open;
 }
@@ -102,6 +104,7 @@ printer_setup_result_t printer_setup_submit(printer_setup_t *s, const char *code
         if (--s->tries_left <= 0) {
             LOG_W("printer setup closed: too many wrong codes");
             printer_setup_close(s);
+            s->ended = PRINTER_SETUP_ENDED_TRIES;
         } else {
             s->revision++;
         }
@@ -122,6 +125,7 @@ printer_setup_result_t printer_setup_submit(printer_setup_t *s, const char *code
     }
     s->creds = c;
     printer_setup_close(s);
+    s->ended = PRINTER_SETUP_ENDED_SAVED;
     s->revision++;
     LOG_I("printer set up");
     return PRINTER_SETUP_OK;
