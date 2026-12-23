@@ -3,6 +3,7 @@
 #include "slide.h"
 
 #include "base/logger.h"
+#include "block.h"
 #include "layout.h"
 #include "lvgl_private.h"   /* lv_inv_area(): to drop areas not drawn yet */
 
@@ -102,6 +103,15 @@ static bool make(picture_t *pic, int page)
     return true;
 }
 
+/* One long piece of work a call, so that a touch is not kept waiting for two: a page without a background gets that
+ * first, its picture at the next call. */
+static void make_ahead(picture_t *pic, int page)
+{
+    if (!block_page_ready(sl.tiles[page])) {
+        make(pic, page);
+    }
+}
+
 /* Makes at most one picture: the pages beside the one on screen. */
 static void prepare(void)
 {
@@ -116,11 +126,11 @@ static void prepare(void)
             if (pic->page >= 0 && pic->page == want[1 - s]) {
                 pic = &sl.pics[1];
             }
-            make(pic, want[s]);
+            make_ahead(pic, want[s]);
             return;
         }
         if (pic->stale || (lv_tick_elaps(pic->made_at) >= REMAKE_MS && pic->stamp != stamp_of(want[s]))) {
-            make(pic, want[s]);
+            make_ahead(pic, want[s]);
             return;
         }
     }

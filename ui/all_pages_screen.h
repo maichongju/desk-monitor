@@ -20,6 +20,7 @@ typedef struct {
     void (*page)(page_id_t id);          /* a tile: put the page on screen; the screen then slides away */
     void (*settings)(void);              /* the Settings tile; the screen has gone already */
     void (*covering)(bool on);           /* true while it hides everything: the pages may be hidden */
+    void (*aim)(page_id_t id);           /* a finger on a tile: that page may be next (PAGE_COUNT: Settings) */
 } all_pages_actions_t;
 
 /* The tiles with an amber dot. */

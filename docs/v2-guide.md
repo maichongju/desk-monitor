@@ -171,7 +171,7 @@ The graphics hardware copies **solid pictures**, turns them by quarter turns and
 - Animating a gradient, a full block or the whole screen.
 - Allocating memory on every refresh.
 
-**Memory.** One full-screen picture is 1.7 MB. All seven still pages may be kept: about 12 MB, and with everything built about 8 MB of PSRAM stays free. Flash is 16 MB.
+**Memory.** One full-screen picture is 1.7 MB, too much for one for every page. The pages share three (`ui/block.c`, `core/page_pool.c`): the page on screen and the two beside it. A page keeps its list of blocks and draws its picture from that when it is about to be shown, which takes 14 to 55 ms on the board; a page on screen never loses its own. Where a tap or a slide can be foreseen, the picture is drawn just before (`block_page_ready()`). Parts on a page that holds no picture still mix with the right colours: they are drawn from the blocks. With everything opened about 11 MB of PSRAM stays free; decoding the print picture takes about 3 MB of it for a moment. Flash is 16 MB.
 
 **How often things change**
 

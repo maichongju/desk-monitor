@@ -1,6 +1,10 @@
+#define LOG_TAG "block"
+
 #include "block.h"
 
+#include "base/logger.h"
 #include "overlay.h"
+#include "page_pool.h"
 #include "style.h"
 
 #include <string.h>
@@ -37,13 +41,23 @@ static const look_t LOOKS[BLOCK_LOOK_COUNT] = {
 };
 
 constexpr int STRIDE = LAYOUT_SCREEN_W * 3;
+/* Backgrounds there are: the page on screen and the two beside it, so that the pictures of a slide need none drawn
+ * again. Each takes 1.7 MB, so there is not one for every page. */
+constexpr int BUFFERS = 3;
 
 typedef struct {
-    uint8_t       *pixels;
+    lv_obj_t      *obj;
+    uint8_t       *pixels;   /* a buffer of the pool while the page holds one, else nullptr */
     lv_image_dsc_t image;
     block_t        blocks[BLOCK_MAX];
     size_t         count;
 } page_t;
+
+/* Taken once, for good: freeing and taking 1.7 MB again and again would break the memory into pieces. */
+static struct {
+    page_pool_t pool;
+    uint8_t    *buf[BUFFERS];
+} backs;
 
 /* ---- drawing ---- */
 
@@ -91,8 +105,72 @@ static void draw_edge_pixel(uint8_t *p, const block_t *b, const look_t *k, lv_co
     overlay_mix(p, overlay_ramp(fill, line, edge_part / all), outer * all);
 }
 
+/* `count` pixels of one colour: a few by hand, the rest copied from those, which is much faster. */
+static void fill_run(uint8_t *p, int count, lv_color_t c)
+{
+    constexpr int STEP_MAX = 256;   /* what is copied stays in the processor's fast memory */
+    int done = LV_CLAMP(0, count, 8);
+    for (int i = 0; i < done; i++) {
+        p[i * 3] = c.blue;
+        p[i * 3 + 1] = c.green;
+        p[i * 3 + 2] = c.red;
+    }
+    while (done < count) {
+        int n = LV_MIN(LV_MIN(done, count - done), STEP_MAX);
+        memcpy(p + done * 3, p, (size_t)n * 3);
+        done += n;
+    }
+}
+
+/* Where the pixel at (x, y) lies in a picture whose first pixel is that of (ox, oy). */
+typedef struct {
+    uint8_t *pixels;
+    int      stride, ox, oy;
+} target_t;
+
+static uint8_t *pixel_at(const target_t *to, int x, int y)
+{
+    return to->pixels + (y - to->oy) * to->stride + (x - to->ox) * 3;
+}
+
+/* How far in from the sides of a block its plain fill starts in a corner row, `up` above (or below) where the corner
+ * ends: further in than the arc by more than a pixel and a half, a pixel is what an inner one is, without the maths. */
+static int corner_inset(const block_t *b, int r, float up)
+{
+    float clear = (float)b->radius - 1.6f;
+    if (2 * b->radius > b->at.w || 2 * b->radius > b->at.h || clear <= up) {
+        return r;
+    }
+    return LV_CLAMP(1, (int)ceilf((float)b->radius - 0.5f - sqrtf(clear * clear - up * up)), r);
+}
+
+/* The top or bottom row of a block. Along its straight part every pixel is worked out the same, so one that lies on the
+ * same colour as the one before is copied from it. */
+static void draw_edge_row(const target_t *to, const block_t *b, const look_t *k, lv_color_t fill, int y, int x0, int x1, int r)
+{
+    uint8_t under[3] = {}, result[3] = {};
+    bool    have = false;
+    for (int x = x0; x <= x1; x++) {
+        int      col = x - b->at.x;
+        uint8_t *p = pixel_at(to, x, y);
+        bool     straight = !k->dashed && col >= r && col < b->at.w - r;
+        if (straight && have && memcmp(p, under, 3) == 0) {
+            memcpy(p, result, 3);
+            continue;
+        }
+        if (straight) {
+            memcpy(under, p, 3);
+        }
+        draw_edge_pixel(p, b, k, fill, (float)col + 0.5f, (float)(y - b->at.y) + 0.5f);
+        if (straight) {
+            memcpy(result, p, 3);
+            have = true;
+        }
+    }
+}
+
 /* Draws the part of `b` that lies in `clip`. */
-static void draw_block(uint8_t *pixels, int stride, const block_t *b, const lv_area_t *clip)
+static void draw_block(const target_t *to, const block_t *b, const lv_area_t *clip)
 {
     const look_t *k = &LOOKS[b->look];
     int x0 = LV_MAX(b->at.x, clip->x1), x1 = LV_MIN(b->at.x + b->at.w - 1, clip->x2);
@@ -102,20 +180,30 @@ static void draw_block(uint8_t *pixels, int stride, const block_t *b, const lv_a
     for (int y = y0; y <= y1; y++) {
         int row = y - b->at.y;
         lv_color_t fill = overlay_ramp(top, bottom, ((float)row - 0.5f) / (float)LV_MAX(b->at.h - 2, 1));
-        bool corner = row < r || row >= b->at.h - r;
-        bool edge = row == 0 || row == b->at.h - 1;
-        uint8_t *p = pixels + y * stride + x0 * 3;
-        for (int x = x0; x <= x1; x++, p += 3) {
-            int col = x - b->at.x;
-            if (edge || col == 0 || col == b->at.w - 1 || (corner && (col < r || col >= b->at.w - r))) {
-                draw_edge_pixel(p, b, k, fill, (float)col + 0.5f, (float)row + 0.5f);
-            } else if (k->fill_opa == 255) {
-                p[0] = fill.blue;
-                p[1] = fill.green;
-                p[2] = fill.red;
-            } else if (k->fill_opa > 0) {
-                overlay_mix(p, fill, k->fill_opa / 255.0f);
+        if (row == 0 || row == b->at.h - 1) {
+            draw_edge_row(to, b, k, fill, y, x0, x1, r);
+            continue;
+        }
+        /* The columns first to last - 1 are inside: no edge and no arc there. */
+        int inset = 1;
+        if (row < r || row >= b->at.h - r) {
+            float middle = (float)row + 0.5f;
+            inset = corner_inset(b, r, row < r ? (float)b->radius - middle : middle - (float)(b->at.h - b->radius));
+        }
+        int first = LV_CLAMP(x0, b->at.x + inset, x1 + 1);
+        int last = LV_CLAMP(first, b->at.x + b->at.w - inset, x1 + 1);
+        for (int x = x0; x < first; x++) {
+            draw_edge_pixel(pixel_at(to, x, y), b, k, fill, (float)(x - b->at.x) + 0.5f, (float)row + 0.5f);
+        }
+        if (k->fill_opa == 255) {
+            fill_run(pixel_at(to, first, y), last - first, fill);
+        } else if (k->fill_opa > 0) {
+            for (int x = first; x < last; x++) {
+                overlay_mix(pixel_at(to, x, y), fill, k->fill_opa / 255.0f);
             }
+        }
+        for (int x = last; x <= x1; x++) {
+            draw_edge_pixel(pixel_at(to, x, y), b, k, fill, (float)(x - b->at.x) + 0.5f, (float)row + 0.5f);
         }
     }
 }
@@ -145,71 +233,173 @@ static void tell_children(lv_obj_t *obj, const lv_area_t *changed)
     }
 }
 
-/* Draws everything in `area` again: the background, then the blocks that reach into it. */
-static void draw_area(page_t *p, const lv_area_t *area)
+/* The part of a block that overwrites whatever lies there: every row between its corners, inside the edge. */
+static bool solid_of(const block_t *b, lv_area_t *out)
 {
-    lv_color_t back = STYLE_BACKGROUND;
+    int r = LV_MAX(b->radius, 1);
+    *out = (lv_area_t){b->at.x + 1, b->at.y + r, b->at.x + b->at.w - 2, b->at.y + b->at.h - r - 1};
+    return LOOKS[b->look].fill_opa == 255 && out->x1 <= out->x2 && out->y1 <= out->y2;
+}
+
+/* The background in `area`, leaving out what the blocks will overwrite anyway. */
+static void draw_background(const page_t *p, const target_t *to, const lv_area_t *area)
+{
+    lv_area_t solid[BLOCK_MAX];
+    size_t    n = 0;
+    for (size_t i = 0; i < p->count; i++) {
+        n += solid_of(&p->blocks[i], &solid[n]) && overlap(&solid[n], area) ? 1 : 0;
+    }
     for (int y = area->y1; y <= area->y2; y++) {
-        uint8_t *px = p->pixels + y * STRIDE + area->x1 * 3;
-        for (int x = area->x1; x <= area->x2; x++, px += 3) {
-            px[0] = back.blue;
-            px[1] = back.green;
-            px[2] = back.red;
+        for (int x = area->x1; x <= area->x2;) {
+            int end = x, next = area->x2 + 1;
+            for (size_t i = 0; i < n; i++) {
+                if (y < solid[i].y1 || y > solid[i].y2 || solid[i].x2 < x) {
+                    continue;
+                }
+                if (solid[i].x1 <= x) {
+                    end = LV_MAX(end, solid[i].x2 + 1);
+                } else {
+                    next = LV_MIN(next, solid[i].x1);
+                }
+            }
+            if (end == x) {
+                fill_run(pixel_at(to, x, y), next - x, STYLE_BACKGROUND);
+                end = next;
+            }
+            x = end;
         }
     }
+}
+
+/* Draws everything in `area`, which is in the target: the background, then the blocks that reach into it. */
+static void draw_area(const page_t *p, const target_t *to, const lv_area_t *area)
+{
+    draw_background(p, to, area);
     for (size_t i = 0; i < p->count; i++) {
         lv_area_t at;
         if (area_of(&p->blocks[i].at, &at) && overlap(&at, area)) {
-            draw_block(p->pixels, STRIDE, &p->blocks[i], area);
+            draw_block(to, &p->blocks[i], area);
         }
     }
+}
+
+/* Draws `area` of the page into its background, which it must hold. */
+static void draw_own(const page_t *p, const lv_area_t *area)
+{
+    draw_area(p, &(target_t){p->pixels, STRIDE, 0, 0}, area);
 }
 
 void block_picture(block_look_t look, int w, int h, int radius, uint8_t *pixels)
 {
-    lv_color_t back = STYLE_BACKGROUND;
-    for (size_t i = 0; i < (size_t)w * (size_t)h; i++) {
-        pixels[i * 3] = back.blue;
-        pixels[i * 3 + 1] = back.green;
-        pixels[i * 3 + 2] = back.red;
-    }
+    const page_t none = {};
+    const target_t to = {pixels, w * 3, 0, 0};
+    const lv_area_t all = {0, 0, w - 1, h - 1};
+    draw_area(&none, &to, &all);
     const block_t block = {.at = {0, 0, (int16_t)w, (int16_t)h}, .look = look, .radius = (uint8_t)radius};
-    draw_block(pixels, w * 3, &block, &(lv_area_t){0, 0, w - 1, h - 1});
+    draw_block(&to, &block, &all);
+}
+
+/* ---- the backgrounds ---- */
+
+/* Gives the page a background, drawn from its blocks, if it holds none. A page on screen keeps its own: the buffer
+ * comes from the one that was needed longest ago among those not to be seen. */
+static void hold_back(page_t *p)
+{
+    unsigned keep = 0;
+    for (int i = 0; i < backs.pool.count; i++) {
+        const page_t *other = backs.pool.owner[i];
+        if (other != nullptr && lv_obj_is_visible(other->obj)) {
+            keep |= 1u << i;
+        }
+    }
+    const void *lost = nullptr;
+    int slot = page_pool_take(&backs.pool, p, keep, &lost);
+    if (lost != nullptr) {
+        page_t *from = (page_t *)lost;
+        from->pixels = nullptr;
+        from->image.data = nullptr;
+    }
+    if (p->pixels != nullptr || slot < 0) {
+        return;
+    }
+    uint32_t start = lv_tick_get();
+    p->pixels = backs.buf[slot];
+    p->image.data = p->pixels;
+    draw_own(p, &(lv_area_t){0, 0, LAYOUT_SCREEN_W - 1, LAYOUT_SCREEN_H - 1});
+    LOG_D("a background of %u blocks drawn in %u ms", (unsigned)p->count, (unsigned)lv_tick_elaps(start));
+}
+
+/* Before the page is drawn anywhere, on the screen or into a picture of it. */
+static void draw_began(lv_event_t *e)
+{
+    hold_back(lv_event_get_user_data(e));
+}
+
+static bool take_backs(void)
+{
+    if (backs.pool.count == BUFFERS) {
+        return true;
+    }
+    for (int i = 0; i < BUFFERS; i++) {
+        backs.buf[i] = lv_malloc((size_t)STRIDE * LAYOUT_SCREEN_H);
+        if (backs.buf[i] == nullptr) {
+            while (i-- > 0) {
+                lv_free(backs.buf[i]);
+            }
+            return false;
+        }
+    }
+    page_pool_init(&backs.pool, BUFFERS);
+    return true;
 }
 
 /* ---- the page ---- */
 
+bool block_page_ready(lv_obj_t *obj)
+{
+    for (uint32_t i = 0; i < lv_obj_get_child_count(obj) && !lv_obj_is_state_user_1(obj); i++) {
+        lv_obj_t *child = lv_obj_get_child(obj, (int32_t)i);
+        obj = lv_obj_is_state_user_1(child) ? child : obj;
+    }
+    if (!lv_obj_is_state_user_1(obj)) {
+        return false;
+    }
+    page_t *p = lv_obj_get_user_data(obj);
+    bool    had = p->pixels != nullptr;
+    hold_back(p);
+    return !had;
+}
+
 static void free_cb(lv_event_t *e)
 {
     page_t *p = lv_event_get_user_data(e);
-    lv_free(p->pixels);
+    page_pool_drop(&backs.pool, p);
     lv_free(p);
 }
 
 lv_obj_t *block_page_create(lv_obj_t *parent)
 {
-    page_t  *p = lv_malloc_zeroed(sizeof *p);
-    uint8_t *pixels = lv_malloc((size_t)STRIDE * LAYOUT_SCREEN_H);
-    if (p == nullptr || pixels == nullptr) {
+    page_t *p = lv_malloc_zeroed(sizeof *p);
+    if (p == nullptr || !take_backs()) {
         lv_free(p);
-        lv_free(pixels);
         return nullptr;
     }
-    p->pixels = pixels;
     p->image = (lv_image_dsc_t){
         .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB888, .w = LAYOUT_SCREEN_W, .h = LAYOUT_SCREEN_H,
                    .stride = STRIDE},
         .data_size = STRIDE * LAYOUT_SCREEN_H,
-        .data = pixels,
     };
-    draw_area(p, &(lv_area_t){0, 0, LAYOUT_SCREEN_W - 1, LAYOUT_SCREEN_H - 1});
     lv_obj_t *obj = lv_image_create(parent);
+    p->obj = obj;
     lv_obj_set_size(obj, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
     lv_obj_set_state_user_1(obj, true);   /* marks a page, so a part on it can find it; no style uses this state */
     lv_obj_set_scrollable(obj, false);
     lv_obj_set_user_data(obj, p);
+    lv_obj_add_event_cb(obj, draw_began, LV_EVENT_DRAW_MAIN_BEGIN, p);
     lv_obj_add_event_cb(obj, free_cb, LV_EVENT_DELETE, p);
+    p->image.data = backs.buf[0];   /* LVGL takes a picture only with pixels; draw_began() gives the page its own */
     lv_image_set_src(obj, &p->image);
+    p->image.data = nullptr;
     return obj;
 }
 
@@ -233,7 +423,9 @@ static void include(lv_area_t *all, const layout_rect_t *rect)
 
 static void redraw(lv_obj_t *obj, page_t *p, const lv_area_t *area)
 {
-    draw_area(p, area);
+    if (p->pixels != nullptr) {   /* one without draws it all when it is next drawn */
+        draw_own(p, area);
+    }
     lv_area_t page, on_screen = *area;
     lv_obj_get_coords(obj, &page);
     lv_area_move(&on_screen, page.x1, page.y1);
@@ -315,6 +507,10 @@ void block_copy_under(lv_obj_t *obj, int w, int h, uint8_t *out)
     lv_obj_get_coords(page, &origin);
     int x = at.x1 - origin.x1, y = at.y1 - origin.y1;
     LV_ASSERT_MSG(x >= 0 && y >= 0 && x + w <= LAYOUT_SCREEN_W && y + h <= LAYOUT_SCREEN_H, "this part reaches past the page");
+    if (p->pixels == nullptr) {   /* from the blocks, which gives the same pixels */
+        draw_area(p, &(target_t){out, w * 3, x, y}, &(lv_area_t){x, y, x + w - 1, y + h - 1});
+        return;
+    }
     for (int row = 0; row < h; row++) {
         memcpy(out + (size_t)row * (size_t)w * 3, p->pixels + (y + row) * STRIDE + x * 3, (size_t)w * 3);
     }

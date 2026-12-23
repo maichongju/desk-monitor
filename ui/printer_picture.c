@@ -8,6 +8,7 @@
 constexpr int SIDE = 264;
 constexpr int PNG_SIDE_MAX = 1024;      /* a larger picture would take more than 4 MB while it is decoded */
 constexpr float FAINT = .35f;
+constexpr uint32_t RETRY_MS = 30'000;   /* when there was no memory to decode it */
 
 typedef struct {
     overlay_t over;                     /* first: overlay.h frees the whole */
@@ -17,6 +18,8 @@ static struct {
     const plate_pic_t *source;
     uint32_t           version;
     bool               tried;           /* this version was decoded, or cannot be */
+    bool               no_memory;       /* it was not, for lack of memory: it is tried again */
+    uint32_t           failed_at;
     uint8_t           *small;           /* SIDE x SIDE x 4: blue, green, red (times alpha) and alpha; stays for good */
     bool               have;
     printer_canvas_t  *c;
@@ -65,6 +68,21 @@ static void shrink(const lv_draw_buf_t *from)
     }
 }
 
+/* Whether decoding a `w` x `h` picture finds its memory: about three times the decoded picture, in three pieces. */
+static bool have_room(uint32_t w, uint32_t h)
+{
+    void *piece[3] = {};
+    bool  room = true;
+    for (int i = 0; i < 3 && room; i++) {
+        piece[i] = lv_malloc((size_t)w * h * 4);
+        room = piece[i] != nullptr;
+    }
+    for (int i = 0; i < 3; i++) {
+        lv_free(piece[i]);
+    }
+    return room;
+}
+
 static bool decode(const uint8_t *png, size_t len)
 {
     lv_image_dsc_t file = {.header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RAW},
@@ -79,9 +97,14 @@ static bool decode(const uint8_t *png, size_t len)
     if (pic.small == nullptr) {
         pic.small = lv_malloc(SIDE * SIDE * 4);
     }
+    if (pic.small == nullptr || !have_room(info.w, info.h)) {
+        pic.no_memory = true;
+        pic.failed_at = lv_tick_get();
+        return false;
+    }
     lv_image_decoder_dsc_t open;
     const lv_image_decoder_args_t args = {.no_cache = true};
-    if (pic.small == nullptr || lv_image_decoder_open(&open, &file, &args) != LV_RESULT_OK) {
+    if (lv_image_decoder_open(&open, &file, &args) != LV_RESULT_OK) {
         return false;
     }
     bool good = open.decoded != nullptr && open.decoded->header.cf == LV_COLOR_FORMAT_ARGB8888;
@@ -145,9 +168,10 @@ bool printer_picture_refresh(bool faint)
     size_t len = 0;
     uint32_t version = 0;
     const uint8_t *png = pic.source != nullptr ? plate_pic_get(pic.source, &len, &version) : nullptr;
-    bool changed = !pic.tried || version != pic.version;
+    bool changed = !pic.tried || version != pic.version || (pic.no_memory && lv_tick_elaps(pic.failed_at) >= RETRY_MS);
     if (changed) {
         pic.tried = true;
+        pic.no_memory = false;
         pic.version = version;
         pic.have = png != nullptr && decode(png, len);
     }

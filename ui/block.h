@@ -42,12 +42,17 @@ typedef struct {
 
 constexpr int BLOCK_MAX = 52;   /* on one page, tiles and loading shapes included */
 
-/* An empty page: the background, as large as the screen. nullptr when memory ran out (it takes 1.7 MB). */
+/* An empty page: the background, as large as the screen. Its picture is one of a few that all pages share: the page draws
+ * it from its blocks when it is about to be drawn and has none. nullptr when memory ran out. */
 lv_obj_t *block_page_create(lv_obj_t *parent);
 
 /* Shows these blocks, drawn in order, so a tile that lies on a block comes after it. Compares with what is there and draws
  * only the blocks that changed; charts, rings and weather pictures on them follow by themselves. */
 void block_page_set(lv_obj_t *page, const block_t *blocks, size_t count);
+
+/* Draws the page's background now if it holds none, so that drawing the page need not wait for it, and says whether it
+ * did. `obj` is a page or what a page stands on. For a page that is about to be drawn. */
+bool block_page_ready(lv_obj_t *obj);
 
 /* The look of a block for something that lies over a page and not on it: the pull-down menu. A plain LVGL object that LVGL
  * shades itself, so it costs no picture; only for what is drawn seldom. */

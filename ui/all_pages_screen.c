@@ -248,6 +248,16 @@ static void tile_clicked(lv_event_t *e)
     }
 }
 
+/* The finger is on it, not yet lifted: the page gets ready, so the tap does not wait for that. Not where the finger
+ * may be starting a scroll instead. */
+static void tile_pressed(lv_event_t *e)
+{
+    const all_pages_tile_t *t = &ap.tile[(int)(intptr_t)lv_event_get_user_data(e)];
+    if (t->kind != ALL_PAGES_EXAMPLE && ap.open && ap.motion == AT_REST && ap.grid.height <= LAYOUT_SCREEN_H) {
+        ap.actions->aim(t->kind == ALL_PAGES_SETTINGS ? PAGE_COUNT : page_of(t));
+    }
+}
+
 static void build_tile(lv_obj_t *row, int i)
 {
     static const struct {
@@ -288,6 +298,7 @@ static void build_tile(lv_obj_t *row, int i)
     lv_obj_set_size(tile, ALL_PAGES_TILE_W, h);
     lv_obj_set_scrollable(tile, false);
     lv_obj_set_clickable(tile, true);
+    lv_obj_add_event_cb(tile, tile_pressed, LV_EVENT_PRESSED, (void *)(intptr_t)i);
     lv_obj_add_event_cb(tile, tile_clicked, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     int top = (h - CONTENT_H) / 2;
     lv_obj_set_pos(icon_create(tile, icon, STYLE_ICON_72, STYLE_TEXT), ICON_AT_X, top);

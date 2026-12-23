@@ -5,6 +5,7 @@
 
 #include "all_pages.h"
 #include "all_pages_screen.h"
+#include "block.h"
 #include "clockfmt.h"
 #include "home_page.h"
 #include "layout.h"
@@ -387,8 +388,14 @@ static void all_pages_covering(bool on)
     update_hidden();
 }
 
+static void all_pages_aim(page_id_t id)
+{
+    (void)block_page_ready(id < PAGE_COUNT ? ui.tiles[id] : ui.settings_screen);
+}
+
 static const all_pages_actions_t ALL_PAGES_ACTIONS = {
-    .allowed = all_pages_allowed, .open = all_pages_open, .page = all_pages_page, .settings = open_settings, .covering = all_pages_covering};
+    .allowed = all_pages_allowed, .open = all_pages_open, .page = all_pages_page, .settings = open_settings,
+    .covering = all_pages_covering, .aim = all_pages_aim};
 
 static void refresh_menu(uint32_t now_ms)
 {
