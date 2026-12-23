@@ -1,4 +1,4 @@
-#include "flights/adsblol.h"
+#include "flights/adsbfi.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -8,13 +8,13 @@
 
 #include "base/json.h"
 
-size_t adsblol_url(char *buf, size_t cap, double lat, double lon, int radius_nm)
+size_t adsbfi_url(char *buf, size_t cap, double lat, double lon, int radius_nm)
 {
-    int n = snprintf(buf, cap, "https://api.adsb.lol/v2/point/%.4f/%.4f/%d", lat, lon, radius_nm);
+    int n = snprintf(buf, cap, "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d", lat, lon, radius_nm);
     return n > 0 && (size_t)n < cap ? (size_t)n : 0;
 }
 
-const char *const *adsblol_headers(void)
+const char *const *adsbfi_headers(void)
 {
     static const char *const headers[] = {"User-Agent: SmartDashboard/0.1", "Accept: application/json", nullptr};
     return headers;
@@ -110,7 +110,7 @@ static bool read_plane(json_t a, adsb_plane_t *p)
     return true;
 }
 
-adsb_status_t adsblol_parse(const char *text, size_t len, adsb_plane_t *out, size_t max, size_t *count)
+adsb_status_t adsbfi_parse(const char *text, size_t len, adsb_plane_t *out, size_t max, size_t *count)
 {
     *count = 0;
     while (len > 0 && isspace((unsigned char)text[len - 1])) {

@@ -87,6 +87,7 @@ static void build_about(lv_obj_t *pane)
     (void)settings_value(settings_row(pane, "Version", nullptr), DASH_VERSION);
     (void)settings_value(settings_row(pane, "SD card", nullptr), "--");   /* nothing reads one yet */
     (void)settings_value(settings_row(pane, "Weather data", nullptr), "Open-Meteo.com, CC BY 4.0");
+    (void)settings_value(settings_row(pane, "Flight data", nullptr), "adsb.fi and adsbdb.com");
 }
 
 const settings_pane_t SETTINGS_PANE_ABOUT = {.build = build_about};

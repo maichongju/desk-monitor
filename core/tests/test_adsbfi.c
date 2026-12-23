@@ -2,9 +2,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "flights/adsblol.h"
+#include "flights/adsbfi.h"
 
-/* Six aircraft shaped like real adsb.lol replies (extra members kept, as the service sends them):
+/* Six aircraft shaped like real adsb.fi replies (extra members kept, as the service sends them):
  * 1 ACA854 climbing, with a track; 2 on the ground; 3 no callsign, registration only, no heading but a magnetic one;
  * 4 a private aircraft with no heading at all; 5 no position distance; 6 nearer than the first, true heading only. */
 static const char REPLY[] =
@@ -24,7 +24,7 @@ int main(void)
     adsb_plane_t p[24];
     size_t n = 99;
 
-    assert(adsblol_parse(REPLY, strlen(REPLY), p, 24, &n) == ADSB_OK);
+    assert(adsbfi_parse(REPLY, strlen(REPLY), p, 24, &n) == ADSB_OK);
     assert(n == 4);   /* the one on the ground and the one without a distance are left out */
 
     /* nearest first: FLE652 5.5, ACA854 9.2, CGLVK 12.0, N123AB 14.0 */
@@ -63,7 +63,7 @@ int main(void)
         "{\"hex\":\"c05\",\"flight\":\"A5\",\"alt_baro\":5000,\"dst\":5.0,\"dir\":10,\"squawk\":\"77\"},"
         "{\"hex\":\"c06\",\"flight\":\"A6\",\"alt_baro\":5000,\"dst\":6.0,\"dir\":10,\"squawk\":\"0000\"}"
         "],\"total\":6}";
-    assert(adsblol_parse(SQ, strlen(SQ), p, 24, &n) == ADSB_OK && n == 6);
+    assert(adsbfi_parse(SQ, strlen(SQ), p, 24, &n) == ADSB_OK && n == 6);
     assert(p[0].f.squawk == 7700 && flight_emergency(&p[0].f));
     assert(p[1].f.squawk == 7600 && flight_emergency(&p[1].f));
     assert(p[2].f.squawk == 7500 && flight_emergency(&p[2].f));
@@ -73,32 +73,32 @@ int main(void)
     assert(p[5].f.squawk == 0 && !flight_emergency(&p[5].f));
 
     /* only the nearest `max` are kept, still in order */
-    assert(adsblol_parse(REPLY, strlen(REPLY), p, 2, &n) == ADSB_OK);
+    assert(adsbfi_parse(REPLY, strlen(REPLY), p, 2, &n) == ADSB_OK);
     assert(n == 2);
     assert(strcmp(p[0].f.callsign, "FLE652") == 0 && strcmp(p[1].f.callsign, "ACA854") == 0);
-    assert(adsblol_parse(REPLY, strlen(REPLY), p, 1, &n) == ADSB_OK && n == 1);
+    assert(adsbfi_parse(REPLY, strlen(REPLY), p, 1, &n) == ADSB_OK && n == 1);
 
     /* an empty list is fine */
     static const char NONE[] = "{\"ac\":[],\"msg\":\"No error\",\"total\":0}";
-    assert(adsblol_parse(NONE, strlen(NONE), p, 24, &n) == ADSB_OK && n == 0);
+    assert(adsbfi_parse(NONE, strlen(NONE), p, 24, &n) == ADSB_OK && n == 0);
 
     /* not an aircraft list, and a reply cut off halfway */
     static const char ERR[] = "{\"error\": \"Please contact us\"}";
-    assert(adsblol_parse(ERR, strlen(ERR), p, 24, &n) == ADSB_API_ERROR);
-    assert(adsblol_parse(REPLY, strlen(REPLY) / 2, p, 24, &n) == ADSB_BAD_JSON);
-    assert(adsblol_parse("", 0, p, 24, &n) == ADSB_BAD_JSON);
-    assert(adsblol_parse("<html>", 6, p, 24, &n) == ADSB_BAD_JSON);
+    assert(adsbfi_parse(ERR, strlen(ERR), p, 24, &n) == ADSB_API_ERROR);
+    assert(adsbfi_parse(REPLY, strlen(REPLY) / 2, p, 24, &n) == ADSB_BAD_JSON);
+    assert(adsbfi_parse("", 0, p, 24, &n) == ADSB_BAD_JSON);
+    assert(adsbfi_parse("<html>", 6, p, 24, &n) == ADSB_BAD_JSON);
 
     /* the query */
-    char url[ADSBLOL_URL_MAX];
-    assert(adsblol_url(url, sizeof url, 43.7001, -79.4163, 50) > 0);
-    assert(strcmp(url, "https://api.adsb.lol/v2/point/43.7001/-79.4163/50") == 0);
-    assert(adsblol_url(url, 20, 43.7001, -79.4163, 50) == 0);   /* does not fit */
+    char url[ADSBFI_URL_MAX];
+    assert(adsbfi_url(url, sizeof url, 43.7001, -79.4163, 50) > 0);
+    assert(strcmp(url, "https://opendata.adsb.fi/api/v3/lat/43.7001/lon/-79.4163/dist/50") == 0);
+    assert(adsbfi_url(url, 20, 43.7001, -79.4163, 50) == 0);   /* does not fit */
 
     /* an honest client name, not a browser's */
-    assert(strncmp(adsblol_headers()[0], "User-Agent: SmartDashboard", 26) == 0);
-    assert(strstr(adsblol_headers()[0], "Mozilla") == nullptr);
+    assert(strncmp(adsbfi_headers()[0], "User-Agent: SmartDashboard", 26) == 0);
+    assert(strstr(adsbfi_headers()[0], "Mozilla") == nullptr);
 
-    printf("adsblol ok\n");
+    printf("adsbfi ok\n");
     return 0;
 }

@@ -40,7 +40,7 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/stocks/stock_view.c
     ${CMAKE_CURRENT_LIST_DIR}/stocks/stock_edit.c
     ${CMAKE_CURRENT_LIST_DIR}/flights/flights.c
-    ${CMAKE_CURRENT_LIST_DIR}/flights/adsblol.c
+    ${CMAKE_CURRENT_LIST_DIR}/flights/adsbfi.c
     ${CMAKE_CURRENT_LIST_DIR}/flights/adsbdb.c
     ${CMAKE_CURRENT_LIST_DIR}/flights/flights_fetch.c
     ${CMAKE_CURRENT_LIST_DIR}/flights/flights_view.c

@@ -23,6 +23,7 @@ constexpr int NORTH_Y = -148;
 constexpr int SOUTH_Y = 162;
 constexpr int SIDE_Y = 7;
 constexpr int SIDE_X = 154;
+constexpr int CREDIT = 14;             /* whose planes these are, in the corner beside the ring; its terms ask for it */
 
 constexpr int MARK = 48;               /* the circle around the chosen plane */
 constexpr int MARK_EDGE = 2;
@@ -189,6 +190,7 @@ void flights_radar_build(lv_obj_t *page, int radius_nm, int units, bool old)
     letter(radar, SIDE_X, SIDE_Y, STYLE_QUIET, "E");
     letter(radar, 0, SOUTH_Y, STYLE_QUIET, "S");
     letter(radar, -SIDE_X, SIDE_Y, STYLE_QUIET, "W");
+    text_set(text_at(radar, CREDIT, at.h - CREDIT, LV_TEXT_ALIGN_LEFT, STYLE_LABEL, flights_ink(STYLE_QUIET, old)), "adsb.fi");
     for (int i = 0; i < 2; i++) {
         int to = ring_of(i) * DIAGONAL_1000 / 1000;
         fr.dial->gap_w[i] = text_width(STYLE_LABEL, number[i]);

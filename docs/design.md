@@ -127,7 +127,7 @@ A module is a data provider plus one or more widgets.
 | Clock and date | `time.now` | Network time (SNTP), local timezone setting | Device | 1 s display, sync at boot and daily |
 | Weather | `weather.now`, `weather.forecast` | Open-Meteo (no API key, personal use) | Device | 15-30 min, cached |
 | Stocks | `stocks.<symbol>` | Yahoo chart endpoint (see Stock providers) | Device, or PC agent pushes | 1 min while market open, slower when closed, cached |
-| Flights | `flights` (the aircraft around home) | adsb.lol point query for positions (no key), adsbdb.com for each plane's route, airline and type (no key; the route is a guess from the callsign) | Device | positions every 8 s; one lookup per new plane and detail, kept in a 64-plane cache |
+| Flights | `flights` (the aircraft around home) | adsb.fi point query for positions (no key; at most one request a second, a visible credit; adsb.lol, used before, allows 500 requests a day only), adsbdb.com for each plane's route, airline and type (no key; the route is a guess from the callsign) | Device | positions every 8 s; one lookup per new plane and detail, kept in a 64-plane cache |
 | System monitor | `sys.cpu`, `sys.gpu`, `sys.ram`, `sys.net` | PC agent | PC | 1 s |
 | 3D printer | `printer` | Bambu Cloud (see [printer-design.md](printer-design.md)) | Device | pushed |
 | Device status | `device.*` | Firmware | Device | on change |

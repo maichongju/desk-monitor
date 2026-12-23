@@ -1,5 +1,5 @@
 /* The flights jobs: keep STORE_FLIGHTS up to date for the aircraft around the home point. Positions come from
- * adsb.lol every FLIGHTS_POSITION_PERIOD_MS; for each new plane adsbdb is asked once for its route and airline and
+ * adsb.fi every FLIGHTS_POSITION_PERIOD_MS; for each new plane adsbdb is asked once for its route and airline and
  * once for its type, and the answers are kept in a small cache so a plane costs two requests however long it stays.
  *
  * Two scheduler jobs, so the slow decoration never holds up the radar and the net manager can run them side by side:
@@ -22,7 +22,7 @@
 #include "base/net_status.h"
 #include "base/store.h"
 #include "flights/adsbdb.h"
-#include "flights/adsblol.h"
+#include "flights/adsbfi.h"
 #include "flights/flights.h"
 
 #ifdef __cplusplus
@@ -31,8 +31,9 @@ extern "C" {
 
 constexpr uint32_t FLIGHTS_RUN_PERIOD_MS = 1'000;        /* also the pace of the lookups after a new plane shows up */
 constexpr uint32_t FLIGHTS_POSITION_PERIOD_MS = 8'000;
+constexpr uint32_t FLIGHTS_POSITION_GAP_MS = 1'200;      /* adsb.fi refuses a second request within a second */
 constexpr uint32_t FLIGHTS_HTTP_TIMEOUT_MS = 10'000;     /* an adsbdb lookup */
-constexpr uint32_t FLIGHTS_POSITION_TIMEOUT_MS = 20'000; /* adsb.lol takes 5 to 8 s near a busy airport; only a worker waits */
+constexpr uint32_t FLIGHTS_POSITION_TIMEOUT_MS = 20'000; /* a slow answer is worth the wait; only a worker waits */
 constexpr uint32_t FLIGHTS_LOOKUP_RETRY_MS = 60'000;     /* a lookup that failed is tried again after this */
 constexpr int      FLIGHTS_CACHE_SIZE = 64;              /* planes remembered; the least recently seen is dropped */
 constexpr size_t   FLIGHTS_DETAIL_REPLY_MAX = 16 * 1024; /* an adsbdb answer is about 1 KB */
@@ -65,7 +66,9 @@ typedef struct {
     adsb_plane_t       planes[FLIGHTS_MAX];     /* the aircraft of the last position reply, nearest first */
     size_t             plane_count;
     flights_rec_t      rec;                     /* what was last published */
-    char               reply[ADSBLOL_REPLY_MAX];          /* the positions job's reply */
+    bool               asked;                   /* the positions job's own: its last request ended at asked_ms */
+    uint32_t           asked_ms;
+    char               reply[ADSBFI_REPLY_MAX];          /* the positions job's reply */
     size_t             len;
     bool               overflow;
     char               dreply[FLIGHTS_DETAIL_REPLY_MAX];  /* the details job's reply: its own, because both jobs may run at once */

@@ -38,7 +38,7 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.lol and adsbdb). Tap a day on Weather to see its hours in the chart. Hold a stock on Stocks to edit the list. The web page is served at `http://localhost:8080`. The controls window is described below.
+Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.fi and adsbdb). Tap a day on Weather to see its hours in the chart. Hold a stock on Stocks to edit the list. The web page is served at `http://localhost:8080`. The controls window is described below.
 
 ### Controls window
 

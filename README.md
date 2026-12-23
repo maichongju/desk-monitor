@@ -20,6 +20,12 @@ A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 scr
 | `protocol/` | PC link protocol: spec, JSON schema and sample messages for the firmware and agent tests | working: the simulator and the agent speak it over a WebSocket |
 | `docs/` | Design, [version 2 guide](docs/v2-guide.md), architecture, versions and hardware notes | started |
 
+## Data sources
+
+- Planes: [adsb.fi](https://adsb.fi) open data, for personal, non-commercial use; routes and airlines: [adsbdb](https://www.adsbdb.com)
+- Weather: [Open-Meteo](https://open-meteo.com), CC BY 4.0
+- Stocks: Yahoo Finance's chart service
+
 ## Version
 
 The version is one line, `MAJOR.MINOR.PATCH`, in the `VERSION` file at this folder's root. CMake turns it into `version.h` (`DASH_VERSION`), which the simulator and the firmware share. It shows on Settings > About, goes out in the PC-link `welcome` message and is written to the log at start. Change the number there and rebuild; nothing else holds a copy. A dev or hotfix build adds text with `-DDASH_VERSION_SUFFIX=-dev` at configure time (`DASH_VERSION` then reads `0.1.0-dev`); the file and the numeric macros stay plain, so version checks ignore the suffix.
