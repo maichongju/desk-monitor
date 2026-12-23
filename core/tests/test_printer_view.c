@@ -241,6 +241,34 @@ static void test_target(void)
     assert(same(b, ""));
 }
 
+static void test_heat(void)
+{
+    const printer_heat_t S = PRINTER_HEAT_COLD, H = PRINTER_HEAT_HEATING, HOT = PRINTER_HEAT_HOT, C = PRINTER_HEAT_COOLING;
+    /* a warm-up, and the target reached */
+    assert(printer_heat(142, 220, PRINTER_NOZZLE_COLD, S) == H);
+    assert(printer_heat(218, 220, PRINTER_NOZZLE_COLD, H) == H && printer_heat(219, 220, PRINTER_NOZZLE_COLD, H) == HOT);
+    /* swinging around the target changes nothing */
+    for (int now = 217; now <= 225; now++) {
+        assert(printer_heat(now, 220, PRINTER_NOZZLE_COLD, HOT) == HOT);
+    }
+    assert(printer_heat(216, 220, PRINTER_NOZZLE_COLD, S) == H);
+    /* a lower target */
+    assert(printer_heat(250, 220, PRINTER_NOZZLE_COLD, S) == C);
+    assert(printer_heat(223, 220, PRINTER_NOZZLE_COLD, C) == C && printer_heat(222, 220, PRINTER_NOZZLE_COLD, C) == HOT);
+    /* off: cooling until it is cold, never heating */
+    assert(printer_heat(96, 0, PRINTER_NOZZLE_COLD, S) == C && printer_heat(51, 0, PRINTER_NOZZLE_COLD, C) == C);
+    assert(printer_heat(50, 0, PRINTER_NOZZLE_COLD, C) == S && printer_heat(51, 0, PRINTER_NOZZLE_COLD, S) == S);
+    assert(printer_heat(24, 0, PRINTER_NOZZLE_COLD, S) == S);
+    assert(printer_heat(41, 0, PRINTER_BED_COLD, S) == C && printer_heat(35, 0, PRINTER_BED_COLD, C) == S);
+    /* at a target nobody burns a finger on */
+    assert(printer_heat(35, 35, PRINTER_BED_COLD, S) == S && printer_heat(60, 60, PRINTER_BED_COLD, H) == HOT);
+    /* straight from one to the other */
+    assert(printer_heat(200, 0, PRINTER_NOZZLE_COLD, H) == C && printer_heat(100, 220, PRINTER_NOZZLE_COLD, C) == H);
+    /* not known */
+    assert(printer_heat(PRINTER_NONE, 220, PRINTER_NOZZLE_COLD, H) == S);
+    assert(printer_heat(96, PRINTER_NONE, PRINTER_NOZZLE_COLD, C) == S);
+}
+
 /* ---- filament ---- */
 
 static void test_units(void)
@@ -388,6 +416,7 @@ int main(void)
     test_progress();
     test_picture();
     test_target();
+    test_heat();
     test_units();
     test_overview();
     test_slots();

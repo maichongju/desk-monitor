@@ -315,6 +315,25 @@ void printer_target_words(char *buf, size_t cap, int degrees)
     }
 }
 
+printer_heat_t printer_heat(int now, int target, int cold, printer_heat_t before)
+{
+    if (now == PRINTER_NONE || target == PRINTER_NONE) {
+        return PRINTER_HEAT_COLD;
+    }
+    bool heating = before == PRINTER_HEAT_HEATING, cooling = before == PRINTER_HEAT_COOLING;
+    if (target <= 0) {
+        return now > cold + (cooling ? 0 : 2) ? PRINTER_HEAT_COOLING : PRINTER_HEAT_COLD;
+    }
+    if (now < target - (heating ? 1 : 3)) {
+        return PRINTER_HEAT_HEATING;
+    }
+    /* more slack above: a heater runs over a little by itself */
+    if (now > target + (cooling ? 2 : 5)) {
+        return PRINTER_HEAT_COOLING;
+    }
+    return now > cold ? PRINTER_HEAT_HOT : PRINTER_HEAT_COLD;
+}
+
 /* ---- filament ---- */
 
 int printer_units(const printer_rec_t *r, printer_unit_t out[PRINTER_UNIT_LIST_MAX])

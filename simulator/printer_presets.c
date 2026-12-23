@@ -120,9 +120,9 @@ bool printer_preset_fill(int index, printer_rec_t *rec)
                    "\"vt_tray\":{\"id\":\"254\",\"tray_type\":\"PLA\",\"tray_color\":\"E53935FF\",\"tray_uuid\":\"" PLAIN "\"},"
                    "\"ams\":{\"tray_now\":\"254\",\"ams\":[]}}}");
         break;
-    case 12:  /* ready, near the most a P2S takes: four AMS, two AMS HT and the back spool */
+    case 12:  /* ready and still warm, near the most a P2S takes: four AMS, two AMS HT and the back spool */
         printer_rec_init(rec);
-        apply(rec, "{\"print\":{\"gcode_state\":\"IDLE\",\"nozzle_temper\":26,\"nozzle_target_temper\":0,\"bed_temper\":25,"
+        apply(rec, "{\"print\":{\"gcode_state\":\"IDLE\",\"nozzle_temper\":112,\"nozzle_target_temper\":0,\"bed_temper\":44,"
                    "\"bed_target_temper\":0,\"chamber_temper\":27,\"subtask_name\":\"benchy_demo\",\"cooling_fan_speed\":\"0\","
                    EXT_SPOOL "," AMS("255", UNIT_A "," UNIT_B "," UNIT_C "," UNIT_D "," HT_A "," HT_B) "}}");
         break;

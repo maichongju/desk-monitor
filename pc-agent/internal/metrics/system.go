@@ -23,6 +23,7 @@ const (
 type System struct {
 	prev   map[string]psnet.IOCountersStat
 	prevAt time.Time
+	gpu    gpuReader
 }
 
 func NewSystem() *System {
@@ -40,6 +41,7 @@ func (s *System) Sample() Sample {
 	if v, err := mem.VirtualMemory(); err == nil && v.Total > 0 {
 		out.RAM = &RAM{UsedGB: float64(min(v.Used, v.Total)) / gb, TotalGB: float64(v.Total) / gb}
 	}
+	out.GPU = s.gpu.read()
 	out.Net = s.network()
 	out.Disks = disks()
 	return out

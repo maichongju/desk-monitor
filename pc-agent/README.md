@@ -1,6 +1,6 @@
 # PC agent
 
-A small program that runs on your computer and sends its CPU, memory, network and disk numbers to the desk dashboard, which shows them on the System page and the Home page.
+A small program that runs on your computer and sends its CPU, graphics card, memory, network and disk numbers to the desk dashboard, which shows them on the System page and the Home page.
 
 Written in Go. It builds for Windows, Linux and macOS from the same code; Windows is the one that has been run. It is a console program for now: no tray icon and no autostart yet.
 
@@ -9,11 +9,12 @@ Written in Go. It builds for Windows, Linux and macOS from the same code; Window
 | Block | Content |
 | --- | --- |
 | `cpu` | load in percent |
+| `gpu` | name, load in percent, temperature, clock and memory of an NVIDIA card, from its driver (Windows only so far; with several cards, the one with the most memory) |
 | `ram` | used and total, in GB (2^30 bytes, as Task Manager shows) |
 | `net` | the main adapter (the one with the most traffic since boot) and its download and upload in bytes per second |
 | `disks` | fixed drives only, sorted by id, at most 8 |
 
-Anything the agent cannot read is left out of the message, never sent as 0. Not sent yet: CPU temperature, clock and power, GPU, ping. The exact message format is in [../protocol/README.md](../protocol/README.md).
+Anything the agent cannot read is left out of the message, never sent as 0. Not sent yet: CPU temperature, clock and power, graphics cards of other makers, ping. The exact message format is in [../protocol/README.md](../protocol/README.md).
 
 ## Build and run
 

@@ -110,6 +110,16 @@ void printer_layer_line(char *buf, size_t cap, const printer_rec_t *r);
 /* `degrees` in the owner's unit: "to 220°", "off" for 0, "" when unknown (PRINTER_NONE). */
 void printer_target_words(char *buf, size_t cap, int degrees);
 
+typedef enum : uint8_t { PRINTER_HEAT_COLD, PRINTER_HEAT_HEATING, PRINTER_HEAT_HOT, PRINTER_HEAT_COOLING } printer_heat_t;
+
+/* Up to here a part is cold (degrees C): safe to touch, and one that is off has finished cooling. */
+constexpr int PRINTER_NOZZLE_COLD = 50;
+constexpr int PRINTER_BED_COLD = 35;
+
+/* Whether a part is on its way up or down, or hot at its target, in degrees C. `before` is what it was last time: near the target it needs a
+ * few degrees to change, so that it does not go back and forth. Cold when a temperature is not known. */
+[[nodiscard]] printer_heat_t printer_heat(int now, int target, int cold, printer_heat_t before);
+
 /* ---- filament ---- */
 
 typedef enum : uint8_t { PRINTER_UNIT_AMS, PRINTER_UNIT_HT, PRINTER_UNIT_BACK } printer_unit_kind_t;

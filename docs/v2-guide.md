@@ -11,7 +11,7 @@ Rules marked **(proposed)** were not in the approved mockup. They fill a gap, an
 1. **Home is a glance, a page is the detail.** Do not copy a page's content onto Home.
 2. **Blocks sit on one grid** and always fill it. A block with nothing to say leaves, and its neighbours take the room. No holes.
 3. **A block that needs attention lights up and takes its whole row.** Only its neighbour gives way.
-4. **Orange means a warning, red means failed.** Never use either as decoration.
+4. **Orange means a warning, red means failed.** Never use either as decoration. One exception: a nozzle or bed that heats is red, with an arrow up, and the icon of a hot one is red.
 5. **Nine text styles, three icon sizes.** No others. Nothing under 20 px: if it does not fit, show less.
 6. **Draw rich looks once, then update small areas.** No blur, no see-through layers, no full-screen animation.
 7. **Only real data.** Check the C struct before drawing a value. A missing value is `--`, never 0.
@@ -68,7 +68,8 @@ All colours live in one header, `ui/style.h` (section 8). A page never writes a 
 | Up | `#7BE8A8` | price up, good air |
 | Down | `#FF9C8C` | price down |
 | Warning | `#FFC56B` | needs a look: too hot, paused, low, old data |
-| Failed | `#FF7A6B` | failed, emergency, Forget, Remove |
+| Failed | `#FF7A6B` | failed, emergency, Forget, Remove; also a nozzle or bed that heats, with an arrow up, and the icon of a hot one |
+| Cooling | `#8FD0FF` | a nozzle or bed that cools, with an arrow down |
 | Main button | `#4F8DFF` | the one main action, a switch that is on, the text cursor |
 
 | Block | Top to bottom | Edge | Top edge |
@@ -258,6 +259,7 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 - Ready with two AMS or more, the page shows them all, up to four AMS, four AMS HT (together in one tile) and the back spool.
 - A spool at 10% or less is "low". An amount nobody measured reads `--`. Speed, nozzle size and fan are no longer on the page.
 - With no chamber sensor the two other temperatures share the column.
+- The nozzle and the bed say when they are on their way: red with an arrow up while heating, blue with an arrow down while cooling, white at the target (within 3°) and when cold. The icon has the same colour, but stays red at the target: a coloured icon is too hot to touch. One that is off cools until 50° (nozzle) or 35° (bed). The chamber has no target and stays white, and so does old data.
 - Paused says why and what to do. Failed says the layer and the code.
 - One warning shows its name in the title bar, several show how many. Notices alone are quiet, and their list is called "Notices". The whole width of the name is the target, and the menu can be pulled down over it.
 - A warning that is over while its detail is open stays readable, with "no longer reported" after its code. The list drops it, and closes when it is empty.

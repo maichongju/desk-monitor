@@ -17,6 +17,8 @@
 #define STYLE_DOWN          lv_color_hex(0xFF9C8C)   /* price down */
 #define STYLE_WARNING       lv_color_hex(0xFFC56B)   /* needs a look: too hot, paused, low, old data */
 #define STYLE_FAILED        lv_color_hex(0xFF7A6B)   /* failed, emergency, Forget, Remove */
+#define STYLE_HEATING       STYLE_FAILED             /* a nozzle or bed on its way up, with an arrow; the icon of a hot one */
+#define STYLE_COOLING       lv_color_hex(0x8FD0FF)   /* and down */
 #define STYLE_MAIN          lv_color_hex(0x4F8DFF)   /* the one main action, a switch that is on, the text cursor */
 
 /* Controls. */
