@@ -92,6 +92,8 @@ static void test_home_and_pages(void)
     assert(settings_set(&s, "pg.hide", 1 << SETTINGS_PAGE_STOCKS, 0) == SET_OK);
     assert(settings_page_hidden(&s, SETTINGS_PAGE_STOCKS) && !settings_page_hidden(&s, SETTINGS_PAGE_WEATHER));
     assert(settings_set(&s, "pg.hide", 64, 0) == SET_BAD_VALUE);
+    assert(s.v.top_bar == 1 && settings_set(&s, "pg.bar", 0, 0) == SET_OK && s.v.top_bar == 0);
+    assert(settings_set(&s, "pg.bar", 2, 0) == SET_BAD_VALUE);
 }
 
 /* An order written before there was an AI usage page keeps its pages and gets the new one after Printer; its hidden

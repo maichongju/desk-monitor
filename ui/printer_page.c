@@ -22,6 +22,7 @@ typedef struct {
     printer_view_state_t state;
     printer_look_t       look;
     bool                 ring, chamber, header;
+    bool                 bar;                        /* the title bar stands over the page */
     uint8_t              slots;                      /* of the unit shown; 0 without any */
     uint8_t              tiles;                      /* all units at once, */
     uint8_t              tile_slots[PRINTER_TILES_MAX];
@@ -99,6 +100,7 @@ static void name_list(void)
 static void open_list(void)
 {
     pp.show = SHOW_LIST;
+    pp.c.bar = true;
     name_list();
     printer_warnings_build(&pp.c, pp.alerts, pp.alert_count, row_chosen);
 }
@@ -107,6 +109,7 @@ static void open_warning(int i, bool of_list)
 {
     pp.show = of_list ? SHOW_WARNING_OF_LIST : SHOW_WARNING;
     pp.opened = pp.alerts[i];
+    pp.c.bar = true;
     shell_bar_subpage(pp.opened.sev == HMS_COMMON ? "Notice" : "Warning", leave_screen);
     printer_warning_build(&pp.c, &pp.opened);
 }
@@ -134,6 +137,7 @@ static void setup_clicked(lv_event_t *e)
 {
     (void)e;
     pp.show = SHOW_SETUP;
+    pp.c.bar = true;
     shell_bar_subpage("Set up printer", leave_screen);
     printer_setup_screen_open(&pp.c, setup_done);
 }
@@ -186,9 +190,9 @@ static void build_blocks(void)
         printer_units_build(c, pp.now.tiles, pp.now.tile_count);
         return;
     }
-    layout_rect_t progress = GRID_PRINTER_PROGRESS;
+    layout_rect_t progress = layout_grid(c->bar)->printer_progress;
     if (pp.key.slots == 0 && !loading) {   /* no spools: the progress takes their room */
-        progress.h = GRID_PRINTER_PICTURE.h;
+        progress.h = layout_grid(c->bar)->printer_picture.h;
     }
     printer_print_build(c, progress, &pp.now.progress);
     if (pp.key.slots > 0 || loading) {
@@ -205,6 +209,7 @@ static void build_blocks(void)
 static void build(void)
 {
     printer_clear(&pp.c, pp.key.state == PRINTER_VIEW_OFFLINE);
+    pp.c.bar = pp.key.bar;
     if (pp.key.state == PRINTER_VIEW_CHOOSE) {
         printer_choose_build(&pp.c, &pp.link);
     } else if (printer_view_has_report(pp.key.state) || pp.key.state == PRINTER_VIEW_LOADING) {
@@ -245,6 +250,7 @@ static layout_key_t wanted(printer_view_state_t state)
     layout_key_t key;
     memset(&key, 0, sizeof key);   /* compared byte by byte, padding included */
     key.state = state;
+    key.bar = shell_bar_on(PAGE_PRINTER);
     if (state == PRINTER_VIEW_LOADING) {
         key.chamber = true;   /* the usual layout, until the printer says otherwise */
     } else if (state == PRINTER_VIEW_CHOOSE) {
@@ -312,6 +318,7 @@ static void refresh_bar(printer_view_state_t state, uint32_t age_ms)
     shell_bar_note(PAGE_PRINTER, note, true);
     shell_bar_alert(PAGE_PRINTER, alert.text, alert.notice, alert_tapped);
     shell_bar_name(PAGE_PRINTER, state == PRINTER_VIEW_CHOOSE ? "Choose your printer" : "");
+    shell_bar_force(PAGE_PRINTER, state == PRINTER_VIEW_CHOOSE);   /* a step of the setup, like the other setup screens */
 }
 
 /* ---- touches ---- */
@@ -320,7 +327,7 @@ static void refresh_bar(printer_view_state_t state, uint32_t age_ms)
 static void clicked(lv_event_t *e)
 {
     (void)e;
-    const layout_rect_t at = GRID_PRINTER_FILAMENT;
+    const layout_rect_t at = layout_grid(pp.key.bar)->printer_filament;
     lv_point_t p;
     lv_indev_get_point(lv_indev_active(), &p);
     bool inside = p.x >= at.x && p.x < at.x + at.w && p.y >= at.y && p.y < at.y + at.h;
@@ -407,8 +414,8 @@ void printer_page_refresh(const store_t *store, uint32_t now_ms)
         show_the_page();
     }
     refresh_bar(state, info.age_ms);
-    if (pp.built && !lv_obj_is_visible(pp.c.page)) {
-        return;
+    if (pp.built && !lv_obj_is_visible(pp.c.page) && (pp.show != SHOW_PAGE || shell_bar_on(PAGE_PRINTER) == pp.key.bar)) {
+        return;   /* brought up to date when it comes on screen; a layout for the other bar at once */
     }
     if (pp.show != SHOW_PAGE) {
         refresh_screen(report);

@@ -24,6 +24,9 @@ void slide_frame(int page, bool idle_ok);
 /* The pictures made ahead may show something old: make them again. */
 void slide_forget(void);
 
+/* They show a page as it was laid out before: none of them is used again. Not while pages move. */
+void slide_drop(void);
+
 /* Pages are moving. */
 bool slide_active(void);
 

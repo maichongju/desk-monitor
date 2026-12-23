@@ -364,6 +364,11 @@ bool all_pages_screen_moving(void)
     return ap.motion != AT_REST || ap.scrolling;
 }
 
+void all_pages_screen_forget(void)
+{
+    ap.under = false;
+}
+
 int all_pages_screen_scrolled(void)
 {
     return ap.panel != nullptr ? (int)lv_obj_get_scroll_y(ap.panel) : 0;

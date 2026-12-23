@@ -21,9 +21,7 @@ constexpr int WORD_GAP = 5;          /* between a number and what belongs to it 
 constexpr int CLOSE_WORD_Y = 78;
 constexpr int CLOSE_Y = 107;
 constexpr int PLOT_Y = 131;
-constexpr int PLOT_H = 104;
 constexpr int PLOT_DOT = 8;         /* the chart keeps this free at its right end for the dot */
-constexpr int AXIS_Y = 257;
 
 /* A period's tile. */
 constexpr int TILE_NARROW_W = 107;   /* the three in the middle; the two ranges share the rest */
@@ -36,8 +34,15 @@ constexpr int KNOB = 14;
 constexpr int SPAN_NAME_Y = 33;
 constexpr int SPAN_VALUE_Y = 72;
 
+/* The chart, which is higher without the title bar (layout.h). */
+typedef struct {
+    int16_t plot_h, axis;
+} heights_t;
+
+static const heights_t HEIGHTS[2] = {[true] = {104, 257}, [false] = {148, 301}};
+
 static struct {
-    bool      loading, old;
+    bool      loading, old, bar;
     int       name_w;       /* the room of the name, 0 at first */
     lv_obj_t *symbol, *name, *session, *price, *percent, *money, *currency, *close_word, *close, *close_percent;
     lv_obj_t *chart, *note, *axis[STOCK_CHART_LABELS];
@@ -53,9 +58,14 @@ static bool is_range(int span)
     return span == STOCK_SPAN_DAY || span == STOCK_SPAN_52W;
 }
 
+static const layout_grid_t *grid(void)
+{
+    return layout_grid(dt.bar);
+}
+
 static layout_rect_t place_span(int span)
 {
-    layout_rect_t row = GRID_STOCKS_PERIODS;
+    layout_rect_t row = grid()->stocks_periods;
     int narrow = TILE_NARROW_W + GRID_TILE_GAP;
     int first = (row.w - 3 * narrow - GRID_TILE_GAP + 1) / 2;
     int from = span == 0 ? 0 : first + GRID_TILE_GAP + (span - 1) * narrow;
@@ -72,9 +82,9 @@ static lv_color_t ink(lv_color_t color)
 
 void stocks_detail_shapes(stocks_canvas_t *c)
 {
-    const layout_rect_t at = GRID_STOCKS_DETAIL;
+    const layout_rect_t at = grid()->stocks_detail;
     stocks_shape(c, at.x + PAD, at.y + 62, 300, 64);
-    stocks_shape(c, at.x + PAD, at.y + 141, at.w - 2 * PAD, 110);
+    stocks_shape(c, at.x + PAD, at.y + 141, at.w - 2 * PAD, HEIGHTS[dt.bar].plot_h + 6);
     for (int i = 0; i < STOCK_SPAN_COUNT; i++) {
         layout_rect_t tile = place_span(i);
         int room = tile.w - 2 * 17;
@@ -116,14 +126,16 @@ static void build_span(lv_obj_t *page, int i)
 
 static lv_obj_t *words(lv_obj_t *page, int x, int baseline, lv_text_align_t align, style_text_t style, lv_color_t color)
 {
-    return text_at(page, GRID_STOCKS_DETAIL.x + x, GRID_STOCKS_DETAIL.y + baseline, align, style, ink(color));
+    return text_at(page, grid()->stocks_detail.x + x, grid()->stocks_detail.y + baseline, align, style, ink(color));
 }
 
 void stocks_detail_build(stocks_canvas_t *c, bool loading, bool old)
 {
     constexpr lv_text_align_t LEFT = LV_TEXT_ALIGN_LEFT;
     constexpr lv_text_align_t RIGHT = LV_TEXT_ALIGN_RIGHT;
-    const layout_rect_t at = GRID_STOCKS_DETAIL;
+    dt.bar = c->bar;
+    const layout_rect_t at = grid()->stocks_detail;
+    const int plot_h = HEIGHTS[dt.bar].plot_h;
     const int right = at.w - PAD;
     lv_obj_t *page = c->page;
     dt.loading = loading;
@@ -146,10 +158,10 @@ void stocks_detail_build(stocks_canvas_t *c, bool loading, bool old)
     dt.close_word = words(page, right, CLOSE_WORD_Y, RIGHT, STYLE_LABEL, STYLE_QUIET);
     dt.close = words(page, right, CLOSE_Y, RIGHT, STYLE_BODY, STYLE_TEXT);
     dt.close_percent = words(page, right, CLOSE_Y, RIGHT, STYLE_LABEL, STYLE_QUIET);
-    dt.chart = chart_create(page, at.x + PAD, at.y + PLOT_Y, at.w - 2 * PAD, PLOT_H, CHART_PRICE);
-    dt.note = words(page, at.w / 2, PLOT_Y + PLOT_H / 2 + 8, LV_TEXT_ALIGN_CENTER, STYLE_BODY, STYLE_QUIET);
+    dt.chart = chart_create(page, at.x + PAD, at.y + PLOT_Y, at.w - 2 * PAD, plot_h, CHART_PRICE);
+    dt.note = words(page, at.w / 2, PLOT_Y + plot_h / 2 + 8, LV_TEXT_ALIGN_CENTER, STYLE_BODY, STYLE_QUIET);
     for (int i = 0; i < STOCK_CHART_LABELS; i++) {
-        dt.axis[i] = words(page, PAD, AXIS_Y, LEFT, STYLE_LABEL, STYLE_QUIET);
+        dt.axis[i] = words(page, PAD, HEIGHTS[dt.bar].axis, LEFT, STYLE_LABEL, STYLE_QUIET);
     }
     for (int i = 0; i < STOCK_SPAN_COUNT; i++) {
         build_span(page, i);
@@ -188,7 +200,7 @@ static int set_number(lv_obj_t *label, style_text_t style, format_fn_t format, o
 /* What stands beside a number of changing width follows it; `x` is from the left end of the block. */
 static void move_to(lv_obj_t *label, int x)
 {
-    x += GRID_STOCKS_DETAIL.x;
+    x += grid()->stocks_detail.x;
     if (lv_obj_get_style_x(label, 0) != x) {
         lv_obj_set_x(label, x);
     }
@@ -197,7 +209,7 @@ static void move_to(lv_obj_t *label, int x)
 static void fill_name(const char *symbol, const char *name, const char *session)
 {
     int x = PAD + text_width(STYLE_BODY, symbol) + NAME_GAP;
-    int end = GRID_STOCKS_DETAIL.w - PAD - text_width(STYLE_BODY, session) - 4 * NAME_GAP;
+    int end = grid()->stocks_detail.w - PAD - text_width(STYLE_BODY, session) - 4 * NAME_GAP;
     text_set(dt.session, session);
     if (dt.name_w != end - x) {
         dt.name_w = end - x;
@@ -223,7 +235,7 @@ static void fill_numbers(const stock_t *s)
     int percent = set_number(dt.close_percent, STYLE_LABEL, stocks_fmt_pct, s->ref_pct);
     text_set_color(dt.close_percent, stock_color(s->ref_pct, dt.old));
     lv_obj_set_hidden(dt.close_percent, !s->ref_price.valid);   /* one "--" is enough */
-    move_to(dt.close, GRID_STOCKS_DETAIL.w - PAD - (s->ref_price.valid ? percent + WORD_GAP : 0));
+    move_to(dt.close, grid()->stocks_detail.w - PAD - (s->ref_price.valid ? percent + WORD_GAP : 0));
     set_number(dt.close, STYLE_BODY, stocks_fmt_price, s->ref_price);
 }
 
@@ -245,7 +257,7 @@ static void fill_chart(const stock_t *s, const stock_history_t *history, stock_s
 {
     stock_chart(s, history, span, extended, &dt.view);
     const stock_chart_t *v = &dt.view;
-    const int w = GRID_STOCKS_DETAIL.w - 2 * PAD;
+    const int w = grid()->stocks_detail.w - 2 * PAD;
     for (int i = 0; i < STOCK_CHART_LABELS; i++) {
         char b[16] = "";
         if (i < v->labels) {

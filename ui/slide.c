@@ -5,6 +5,7 @@
 #include "base/logger.h"
 #include "block.h"
 #include "layout.h"
+#include "shell.h"
 #include "lvgl_private.h"   /* lv_inv_area(): to drop areas not drawn yet */
 
 /* A picture of a page is not made again sooner than this, and only while the screen is not being touched. */
@@ -143,6 +144,13 @@ void slide_forget(void)
     }
 }
 
+void slide_drop(void)
+{
+    for (int i = 0; i < SIDES; i++) {
+        sl.pics[i].page = -1;
+    }
+}
+
 /* ---- while the pages move ---- */
 
 static void scroll_began(lv_event_t *e)
@@ -205,7 +213,7 @@ static void move(void)
         return;   /* past the last page, or no picture: the step before stays */
     }
     /* The title bar stays still while every page in sight has one, as the kept screen then does too. */
-    int top = sl.from != PAGE_HOME && left != PAGE_HOME && right != PAGE_HOME ? GRID_TITLE_H : 0;
+    int top = shell_bar_on(sl.from) && shell_bar_on(left) && (right < 0 || shell_bar_on(right)) ? GRID_TITLE_H : 0;
     sl.shown_x = x;
     sl.hal->show(sl.hal->ctx, a, b, (int)offset, top);
 }

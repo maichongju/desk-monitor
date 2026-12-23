@@ -9,25 +9,29 @@
 
 /* All three blocks: a quiet name, a value and a quiet line, measured from the block's top left corner. */
 constexpr int WORDS_X = 19;
-constexpr int NAME_Y = 35;
-constexpr int VALUE_Y = 68;
-constexpr int LINE_Y = 96;
 constexpr int UNIT_GAP = 7;
 
 /* The instruments, from the block's right side and top. */
 constexpr int DIAL = 76;
-constexpr int DIAL_Y = 20;
 constexpr int ARC_W = 84;
 constexpr int ARC_H = 60;
-constexpr int ARC_Y = 28;
 
 /* The air block has a value with a small coloured bar twice. */
-constexpr int AIR_NAME_Y = 38;
-constexpr int AIR_VALUE_Y = 77;
-constexpr int AIR_BAR_Y = 92;
 constexpr int AIR_BAR_W = 44;
 constexpr int AIR_BAR_H = 6;
 constexpr int AIR_UV_X = 167;
+
+/* The heights in the three blocks, which are higher without the title bar (layout.h). */
+typedef struct {
+    int16_t name, value, line;
+    int16_t dial, arc;
+    int16_t air_name, air_value, air_bar;
+} heights_t;
+
+static const heights_t HEIGHTS[2] = {
+    [true] = {35, 68, 96, 20, 28, 38, 77, 92},
+    [false] = {42, 75, 103, 27, 35, 45, 84, 99},
+};
 
 typedef struct {
     overlay_t over;                /* first: overlay.h frees the whole */
@@ -38,7 +42,7 @@ typedef struct {
 } instrument_t;
 
 static struct {
-    bool          old;
+    bool          old, bar;
     instrument_t *dial, *arc;      /* nullptr when memory ran out */
     lv_obj_t     *wind, *unit, *from, *sun_name, *sun, *sun_line;
     struct {
@@ -46,10 +50,10 @@ static struct {
     } air, uv;
 } sd;
 
-layout_rect_t weather_side_place(int index)
+layout_rect_t weather_side_place(int index, bool bar)
 {
-    layout_rect_t at = GRID_WEATHER_SIDE;
-    at.y = (int16_t)(at.y + index * (at.h + GRID_GAP));
+    layout_rect_t at = layout_grid(bar)->weather_side;
+    at.y = (int16_t)(at.y + index * (at.h + layout_grid(bar)->weather_side_gap));
     return at;
 }
 
@@ -183,35 +187,37 @@ static lv_obj_t *bar(lv_obj_t *page, layout_rect_t at, int x)
     lv_obj_t *obj = lv_obj_create(page);
     lv_obj_remove_style_all(obj);
     lv_obj_set_clickable(obj, false);
-    lv_obj_set_pos(obj, at.x + x, at.y + AIR_BAR_Y);
+    lv_obj_set_pos(obj, at.x + x, at.y + HEIGHTS[sd.bar].air_bar);
     lv_obj_set_size(obj, AIR_BAR_W, AIR_BAR_H);
     lv_obj_set_style_radius(obj, AIR_BAR_H / 2, 0);
     lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
     return obj;
 }
 
-void weather_side_build(lv_obj_t *page, bool old)
+void weather_side_build(lv_obj_t *page, bool old, bool bar_over)
 {
     sd.old = old;
-    layout_rect_t at = weather_side_place(0);
+    sd.bar = bar_over;
+    const heights_t *y = &HEIGHTS[bar_over];
+    layout_rect_t at = weather_side_place(0, bar_over);
     int right = at.x + at.w - WORDS_X;
-    text_set(words(page, at, WORDS_X, NAME_Y, STYLE_LABEL, STYLE_QUIET), "Wind");
-    sd.wind = words(page, at, WORDS_X, VALUE_Y, STYLE_TITLE, STYLE_TEXT);
-    sd.unit = words(page, at, WORDS_X, VALUE_Y, STYLE_LABEL, STYLE_TEXT);
-    sd.from = words(page, at, WORDS_X, LINE_Y, STYLE_LABEL, STYLE_QUIET);
-    sd.dial = instrument(page, right - DIAL, at.y + DIAL_Y, DIAL, DIAL, old);
+    text_set(words(page, at, WORDS_X, y->name, STYLE_LABEL, STYLE_QUIET), "Wind");
+    sd.wind = words(page, at, WORDS_X, y->value, STYLE_TITLE, STYLE_TEXT);
+    sd.unit = words(page, at, WORDS_X, y->value, STYLE_LABEL, STYLE_TEXT);
+    sd.from = words(page, at, WORDS_X, y->line, STYLE_LABEL, STYLE_QUIET);
+    sd.dial = instrument(page, right - DIAL, at.y + y->dial, DIAL, DIAL, old);
 
-    at = weather_side_place(1);
-    sd.sun_name = words(page, at, WORDS_X, NAME_Y, STYLE_LABEL, STYLE_QUIET);
-    sd.sun = words(page, at, WORDS_X, VALUE_Y, STYLE_TITLE, STYLE_TEXT);
-    sd.sun_line = words(page, at, WORDS_X, LINE_Y, STYLE_LABEL, STYLE_QUIET);
-    sd.arc = instrument(page, right - ARC_W, at.y + ARC_Y, ARC_W, ARC_H, old);
+    at = weather_side_place(1, bar_over);
+    sd.sun_name = words(page, at, WORDS_X, y->name, STYLE_LABEL, STYLE_QUIET);
+    sd.sun = words(page, at, WORDS_X, y->value, STYLE_TITLE, STYLE_TEXT);
+    sd.sun_line = words(page, at, WORDS_X, y->line, STYLE_LABEL, STYLE_QUIET);
+    sd.arc = instrument(page, right - ARC_W, at.y + y->arc, ARC_W, ARC_H, old);
 
-    at = weather_side_place(2);
-    text_set(words(page, at, WORDS_X, AIR_NAME_Y, STYLE_LABEL, STYLE_QUIET), "Air quality");
-    text_set(words(page, at, AIR_UV_X, AIR_NAME_Y, STYLE_LABEL, STYLE_QUIET), "UV");
-    sd.air.value = words(page, at, WORDS_X, AIR_VALUE_Y, STYLE_TITLE, STYLE_TEXT);
-    sd.uv.value = words(page, at, AIR_UV_X, AIR_VALUE_Y, STYLE_TITLE, STYLE_TEXT);
+    at = weather_side_place(2, bar_over);
+    text_set(words(page, at, WORDS_X, y->air_name, STYLE_LABEL, STYLE_QUIET), "Air quality");
+    text_set(words(page, at, AIR_UV_X, y->air_name, STYLE_LABEL, STYLE_QUIET), "UV");
+    sd.air.value = words(page, at, WORDS_X, y->air_value, STYLE_TITLE, STYLE_TEXT);
+    sd.uv.value = words(page, at, AIR_UV_X, y->air_value, STYLE_TITLE, STYLE_TEXT);
     sd.air.bar = bar(page, at, WORDS_X);
     sd.uv.bar = bar(page, at, AIR_UV_X);
 }
@@ -227,7 +233,7 @@ static void refresh_wind(const weather_rec_t *w, bool mph)
     }
     text_set(sd.wind, value);
     text_set(sd.unit, !w->wind.valid ? "" : mph ? "mph" : "km/h");
-    lv_obj_set_x(sd.unit, GRID_WEATHER_SIDE.x + WORDS_X + text_width(STYLE_TITLE, value) + UNIT_GAP);
+    lv_obj_set_x(sd.unit, layout_grid(sd.bar)->weather_side.x + WORDS_X + text_width(STYLE_TITLE, value) + UNIT_GAP);
     text_set(sd.from, line);
     int from = w->wind_from.valid ? w->wind_from.v : -1;
     if (sd.dial != nullptr && (!sd.dial->drawn || sd.dial->from != from)) {

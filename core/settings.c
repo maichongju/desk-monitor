@@ -89,6 +89,7 @@ static const key_def_t keys[] = {
     KEY("home.hot",    pc_hot,          0, 2, 1),
     {"pg.order", offsetof(settings_values_t, page_order), 0, 0x555555, PAGE_ORDER_DEFAULT, page_order_valid},
     KEY("pg.hide",     page_hidden,     0, (1 << SETTINGS_PAGE_COUNT) - 1, 0),
+    KEY("pg.bar",      top_bar,         0, 1, 1),
     KEY("log.save",    log_save,        0, 1, 1),
     {"log.size", offsetof(settings_values_t, log_mb), 1, 100, 5, log_size_valid},
     KEY("log.all",     log_all,         0, 1, 0),

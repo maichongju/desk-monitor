@@ -17,6 +17,7 @@ typedef struct {
     void (*wifi)(void);         /* the tile, while the Wi-Fi is lost */
     void (*screen_off)(void);
     void (*refresh)(void);
+    void (*clock)(char *buf, size_t n);   /* the time now, for the top row */
 } menu_actions_t;
 
 /* What the shell knows at this moment. */

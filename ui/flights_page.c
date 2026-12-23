@@ -13,24 +13,26 @@
 
 /* The block of the chosen plane, measured from its top left corner. */
 constexpr int LEFT = 23;
-constexpr int LEFT_W = 364;
 constexpr int ABOUT_Y = 36;
 constexpr int MAIN_Y = 90;
 constexpr int ROUTE_Y = 128;
 constexpr int ROUTE_GAP = 16;
 constexpr int ROUTE_ICON_UP = 28;      /* the plane between the airports, above their baseline */
 constexpr int VALUE_Y = 85;
-constexpr int DISTANCE_X = 411;
-constexpr int ALTITUDE_X = 553;
-constexpr int SPEED_X = 719;
-constexpr int SPEED_WIDE_X = 697;     /* "1204 km/h" */
+constexpr int SPEED_SHAPE_IN = 269;   /* the third loading shape of a row starts this far from the list's right end */
 
-/* The whole right side, when there is no plane. */
-constexpr layout_rect_t EMPTY = {GRID_FLIGHTS_PLANE.x, GRID_FLIGHTS_PLANE.y, GRID_FLIGHTS_PLANE.w, GRID_H};
+/* The block is narrower without the title bar, as the radar beside it takes more. */
+typedef struct {
+    int16_t left_w;
+    int16_t distance, altitude, speed, speed_wide;   /* `speed_wide`: for "1204 km/h" */
+} columns_t;
+
+static const columns_t COLUMNS_OF[2] = {[true] = {364, 411, 553, 719, 697}, [false] = {320, 367, 509, 675, 653}};
 
 /* A layout is built once and stays until one of these changes. */
 typedef struct {
     flights_view_state_t state;
+    bool                 bar;       /* the title bar stands over the page */
     bool                 empty;
     uint8_t              radius_nm, units;
 } layout_key_t;
@@ -68,6 +70,18 @@ static bool has_planes(void)
 
 /* ---- building a layout ---- */
 
+static const layout_grid_t *grid(void)
+{
+    return layout_grid(fp.key.bar);
+}
+
+/* The whole right side, when there is no plane. */
+static layout_rect_t empty_place(void)
+{
+    const layout_rect_t plane = grid()->flights_plane;
+    return (layout_rect_t){plane.x, plane.y, plane.w, (int16_t)(GRID_BOTTOM - plane.y)};
+}
+
 static void block(layout_rect_t at)
 {
     fp.blocks[fp.count++] = (block_t){.at = at, .look = BLOCK_NORMAL, .radius = GRID_BLOCK_RADIUS, .dim = old()};
@@ -80,7 +94,7 @@ static void shape(layout_rect_t in, int x, int y, int w, int h)
 
 static lv_obj_t *words(int x, int baseline, style_text_t style, lv_color_t color)
 {
-    return text_at(fp.page, GRID_FLIGHTS_PLANE.x + x, GRID_FLIGHTS_PLANE.y + baseline, LV_TEXT_ALIGN_LEFT, style,
+    return text_at(fp.page, grid()->flights_plane.x + x, grid()->flights_plane.y + baseline, LV_TEXT_ALIGN_LEFT, style,
                    flights_ink(color, old()));
 }
 
@@ -92,39 +106,42 @@ static column_t build_column(int x, const char *name)
 
 static void build_plane(void)
 {
+    const columns_t *x = &COLUMNS_OF[fp.key.bar];
     fp.about = words(LEFT, ABOUT_Y, STYLE_LABEL, STYLE_QUIET);
-    text_limit(fp.about, LEFT_W);
+    text_limit(fp.about, x->left_w);
     fp.from = words(LEFT, MAIN_Y, STYLE_LARGE, STYLE_TEXT);
     fp.to = words(LEFT, MAIN_Y, STYLE_LARGE, STYLE_TEXT);
     fp.icon = icon_create(fp.page, ICON_PLANE, STYLE_ICON_24, flights_ink(STYLE_TEXT, old()));
     lv_image_set_rotation(fp.icon, 900);
-    lv_obj_set_y(fp.icon, GRID_FLIGHTS_PLANE.y + MAIN_Y - ROUTE_ICON_UP);
+    lv_obj_set_y(fp.icon, grid()->flights_plane.y + MAIN_Y - ROUTE_ICON_UP);
     fp.route = words(LEFT, ROUTE_Y, STYLE_LABEL, STYLE_QUIET);
-    text_limit(fp.route, LEFT_W);
-    fp.distance = build_column(DISTANCE_X, "Distance");
-    fp.altitude = build_column(ALTITUDE_X, "Altitude");
-    fp.speed = build_column(fp.key.units == FLIGHT_UNITS_METRIC ? SPEED_WIDE_X : SPEED_X, "Speed");
+    text_limit(fp.route, x->left_w);
+    fp.distance = build_column(x->distance, "Distance");
+    fp.altitude = build_column(x->altitude, "Altitude");
+    fp.speed = build_column(fp.key.units == FLIGHT_UNITS_METRIC ? x->speed_wide : x->speed, "Speed");
 }
 
 static void build_shapes(void)
 {
-    constexpr int DIAL = 2 * FLIGHTS_RING;
-    shape(GRID_FLIGHTS_RADAR, FLIGHTS_MIDDLE_X - FLIGHTS_RING, FLIGHTS_MIDDLE_Y - FLIGHTS_RING, DIAL, DIAL);
-    fp.blocks[fp.count - 1].radius = FLIGHTS_RING;
-    shape(GRID_FLIGHTS_PLANE, LEFT, 19, 220, 20);
-    shape(GRID_FLIGHTS_PLANE, LEFT, 54, 240, 42);
-    shape(GRID_FLIGHTS_PLANE, LEFT, 111, 180, 20);
-    const int columns[] = {DISTANCE_X, ALTITUDE_X, SPEED_X};
+    const columns_t *x = &COLUMNS_OF[fp.key.bar];
+    const layout_rect_t radar = grid()->flights_radar, plane = grid()->flights_plane, list = grid()->flights_list;
+    const int ring = flights_ring(fp.key.bar);
+    shape(radar, flights_middle_x(fp.key.bar) - ring, flights_middle_y(fp.key.bar) - ring, 2 * ring, 2 * ring);
+    fp.blocks[fp.count - 1].radius = (uint8_t)ring;
+    shape(plane, LEFT, 19, 220, 20);
+    shape(plane, LEFT, 54, 240, 42);
+    shape(plane, LEFT, 111, 180, 20);
+    const int columns[] = {x->distance, x->altitude, x->speed};
     for (int i = 0; i < 3; i++) {
-        shape(GRID_FLIGHTS_PLANE, columns[i], 19, 76, 20);
-        shape(GRID_FLIGHTS_PLANE, columns[i], 60, 100, 30);
-        shape(GRID_FLIGHTS_PLANE, columns[i], 111, 90, 20);
+        shape(plane, columns[i], 19, 76, 20);
+        shape(plane, columns[i], 60, 100, 30);
+        shape(plane, columns[i], 111, 90, 20);
     }
-    for (int i = 0; i < 4; i++) {
-        int y = 20 + i * GRID_FLIGHTS_ROW_H;
-        shape(GRID_FLIGHTS_LIST, LEFT, y, 110, 24);
-        shape(GRID_FLIGHTS_LIST, 163, y, 170, 24);
-        shape(GRID_FLIGHTS_LIST, 591, y, GRID_FLIGHTS_LIST.w - LEFT - 591, 24);
+    for (int i = 0; i < (list.h - 16) / GRID_FLIGHTS_ROW_H; i++) {   /* a row for each that is seen */
+        int y = 20 + i * GRID_FLIGHTS_ROW_H, last = list.w - SPEED_SHAPE_IN;
+        shape(list, LEFT, y, 110, 24);
+        shape(list, 163, y, 170, 24);
+        shape(list, last, y, list.w - LEFT - last, 24);
     }
 }
 
@@ -133,7 +150,7 @@ static void build_nothing(void)
     char radius[16], hint[48];
     flights_fmt_radius(radius, sizeof radius, fp.key.radius_nm, fp.key.units);
     snprintf(hint, sizeof hint, "Nothing in the air within %s", radius);
-    lv_obj_t *view = state_view_nothing(fp.page, EMPTY, "No planes nearby", hint);
+    lv_obj_t *view = state_view_nothing(fp.page, empty_place(), "No planes nearby", hint);
     text_set_color(lv_obj_get_child(view, 0), flights_ink(STYLE_TEXT, old()));
     text_set_color(lv_obj_get_child(view, 1), flights_ink(STYLE_QUIET, old()));
 }
@@ -148,8 +165,8 @@ static void build_message(void)
         [FLIGHTS_VIEW_NO_PLACE] = {"No location yet", "Pull down the menu, open Settings and choose your city.", ICON_PIN},
         [FLIGHTS_VIEW_NO_ANSWER] = {"No planes yet", "The flight service does not answer. It is asked again by itself.", ICON_CLOCK},
     };
-    block(GRID_PAGE);
-    (void)state_view_message(fp.page, &(state_view_message_t){.at = GRID_PAGE, .sentence = MESSAGES[fp.key.state].sentence,
+    block(grid()->page);
+    (void)state_view_message(fp.page, &(state_view_message_t){.at = grid()->page, .sentence = MESSAGES[fp.key.state].sentence,
                                                               .hint = MESSAGES[fp.key.state].hint,
                                                               .icon = MESSAGES[fp.key.state].icon});
 }
@@ -166,20 +183,20 @@ static void build(void)
     if (!radar && state != FLIGHTS_VIEW_LOADING) {
         build_message();
     } else {
-        block(GRID_FLIGHTS_RADAR);
+        block(grid()->flights_radar);
         if (radar) {
-            flights_radar_build(fp.page, fp.key.radius_nm, fp.key.units, old());
+            flights_radar_build(fp.page, fp.key.radius_nm, fp.key.units, old(), fp.key.bar);
         }
         if (radar && fp.key.empty) {
-            block(EMPTY);
+            block(empty_place());
             build_nothing();
         } else {
-            block(GRID_FLIGHTS_PLANE);
-            block(GRID_FLIGHTS_LIST);
+            block(grid()->flights_plane);
+            block(grid()->flights_list);
         }
         if (has_planes()) {
             build_plane();
-            flights_list_build(fp.page, old(), row_tapped);
+            flights_list_build(fp.page, old(), fp.key.bar, row_tapped);
         }
         if (state == FLIGHTS_VIEW_LOADING) {
             build_shapes();
@@ -203,7 +220,7 @@ static void fill_route(const flight_t *f)
     if (lv_obj_is_hidden(fp.icon) == route) {
         lv_obj_set_hidden(fp.icon, !route);
     }
-    int x = GRID_FLIGHTS_PLANE.x + LEFT + text_width(STYLE_LARGE, f->from) - STYLE_LARGE.spacing + ROUTE_GAP;
+    int x = grid()->flights_plane.x + LEFT + text_width(STYLE_LARGE, f->from) - STYLE_LARGE.spacing + ROUTE_GAP;
     if (route && lv_obj_get_x_aligned(fp.icon) != x) {
         lv_obj_set_x(fp.icon, x);
         lv_obj_set_x(fp.to, x + STYLE_ICON_24 + ROUTE_GAP);
@@ -265,13 +282,14 @@ static void row_tapped(int index)
 static void clicked(lv_event_t *e)
 {
     (void)e;
-    const layout_rect_t at = GRID_FLIGHTS_RADAR;
+    const layout_rect_t at = grid()->flights_radar;
     lv_point_t p;
     lv_indev_get_point(lv_indev_active(), &p);
     if (!has_planes() || p.x < at.x || p.x >= at.x + at.w || p.y < at.y || p.y >= at.y + at.h) {
         return;
     }
-    int index = flights_radar_pick(&fp.rec, FLIGHTS_RING, p.x - at.x - FLIGHTS_MIDDLE_X, p.y - at.y - FLIGHTS_MIDDLE_Y,
+    int index = flights_radar_pick(&fp.rec, flights_ring(fp.key.bar), p.x - at.x - flights_middle_x(fp.key.bar),
+                                   p.y - at.y - flights_middle_y(fp.key.bar),
                                    fp.filled_chosen);
     if (index >= 0) {
         choose(index);
@@ -290,13 +308,13 @@ void flights_page_build(lv_obj_t *tile, settings_t *settings)
     lv_obj_add_event_cb(fp.page, clicked, LV_EVENT_CLICKED, nullptr);
 }
 
-static void refresh_note(uint32_t age_ms, bool no_wifi)
+static void refresh_note(flights_view_state_t state, bool empty, uint32_t age_ms, bool no_wifi)
 {
     char note[40] = "";
-    bool warn = fp.key.state == FLIGHTS_VIEW_OLD || (fp.key.state == FLIGHTS_VIEW_READY && no_wifi);
+    bool warn = state == FLIGHTS_VIEW_OLD || (state == FLIGHTS_VIEW_READY && no_wifi);
     if (warn) {
         flights_old_note(note, sizeof note, age_ms, no_wifi);
-    } else if (has_planes()) {
+    } else if (state == FLIGHTS_VIEW_READY && !empty) {
         snprintf(note, sizeof note, "%d in range", fp.rec.count);
     }
     shell_bar_note(PAGE_FLIGHTS, note, warn);
@@ -319,7 +337,10 @@ void flights_page_refresh(const store_t *store, uint32_t now_ms)
     key.state = flights_view_state(received, freshness, no_wifi, fp.settings->have_place, fp.settings->v.loc_auto != 0,
                                    now_ms - fp.since);
     fp.attention = key.state != FLIGHTS_VIEW_READY && key.state != FLIGHTS_VIEW_LOADING;
-    if (fp.built && !visible) {
+    /* The bar over the page depends on the note, so it is told also while hidden. */
+    refresh_note(key.state, fp.have && fp.rec.count == 0, info.age_ms, no_wifi);
+    key.bar = shell_bar_on(PAGE_FLIGHTS);
+    if (fp.built && key.bar == fp.key.bar && !visible) {
         return;   /* it is brought up to date when it comes on screen */
     }
     if (received && (!fp.have || fp.version != info.version)) {
@@ -328,14 +349,16 @@ void flights_page_refresh(const store_t *store, uint32_t now_ms)
     }
     key.empty = received && fp.rec.count == 0;
     key.radius_nm = fp.rec.radius_nm != 0 ? fp.rec.radius_nm : FLIGHT_RADIUS_NM;
-    bool same = key.state == fp.key.state && key.empty == fp.key.empty && key.radius_nm == fp.key.radius_nm && key.units == fp.key.units;
+    bool same = key.bar == fp.key.bar && key.state == fp.key.state && key.empty == fp.key.empty && key.radius_nm == fp.key.radius_nm && key.units == fp.key.units;
     if (!fp.built || !same) {
         fp.key = key;
         fp.built = true;
         build();
     }
     fill();
-    refresh_note(info.age_ms, no_wifi);
+    if (visible) {
+        refresh_note(key.state, key.empty, info.age_ms, no_wifi);   /* the record may be newer than at the first call */
+    }
 }
 
 bool flights_page_attention(void)

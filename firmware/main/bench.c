@@ -99,7 +99,7 @@ static void fill(void)
         {"disp.autooff", 1}, {"disp.off_from", 90}, {"disp.off_to", 420}, {"home.bed", 0}, {"home.bed_from", 1320},
         {"home.bed_to", 480}, {"loc.auto", 0}, {"clk.manual", 1}, {"st.refresh", 15}, {"st.ext", 0}, {"fl.units", 1},
         {"fl.radius", 2}, {"home.pc", 0}, {"home.stocks", 0}, {"home.printer", 0}, {"home.plane", 0}, {"home.hot", 2},
-        {"pg.order", 0x01234}, {"pg.hide", 16}, {"log.save", 0}, {"log.size", 100}, {"log.all", 1}, {"log.detail", 1},
+        {"pg.order", 0x01234}, {"pg.hide", 16}, {"pg.bar", 0}, {"log.save", 0}, {"log.size", 100}, {"log.all", 1}, {"log.detail", 1},
     };
     for (size_t i = 0; i < sizeof VALUES / sizeof VALUES[0]; i++) {
         if (settings_set(bx.settings, VALUES[i].key, VALUES[i].value, clock_now()) != SET_OK) {

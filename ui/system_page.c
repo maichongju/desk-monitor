@@ -25,15 +25,12 @@ constexpr int NAME_Y = 41;
 constexpr int NUMBER_Y = 143;
 constexpr int SIGN_GAP = 4;
 constexpr int LINE_Y = 185;
-constexpr int CAPTION_Y = 358;
-constexpr int PLOT_H = 157;
 constexpr int PLOT_ABOVE = 7;        /* room above 100 percent for the line and its glow, */
 constexpr int PLOT_BELOW = 42;       /* and below 0, so that a quiet line stays clear of "Last minute" */
-constexpr float PLOT_PERCENT = 100.0f / (PLOT_H - PLOT_ABOVE - PLOT_BELOW);   /* of one pixel */
 
 constexpr int DISKS_NAME_Y = 38;
 constexpr int DISKS_TOP = 19;        /* the list is spread from here, its title first, */
-constexpr int DISKS_BOTTOM = 221;    /* to here */
+/* to Heights.disks_bottom */
 constexpr int DISKS_TITLE_H = 24;
 constexpr int DISKS_ROW_H = 29;
 constexpr int DISKS_ROW_BASE = 22;   /* from the top of a row to the line its letters stand on */
@@ -51,9 +48,22 @@ constexpr int NET_ICON_GAP = 8;
 
 enum { CPU, GPU, MEMORY, PART_COUNT };
 
+/* What grows when the title bar is away and the blocks are higher (layout.h). */
+typedef struct {
+    int16_t caption, plot_h;
+    int16_t disks_bottom;
+    int16_t shape_low;           /* the loading shape of the chart */
+} heights_t;
+
+static const heights_t HEIGHTS[2] = {
+    [true] = {358, 157, 221, 262},
+    [false] = {402, 195, 265, 306},
+};
+
 /* A layout is built once and stays until one of these changes. */
 typedef struct {
     sys_view_state_t state;
+    bool             bar;          /* the title bar stands over the page */
     bool             has_gpu;
     bool             hot[2];       /* CPU, GPU */
     uint8_t          disks;
@@ -90,6 +100,11 @@ typedef struct {
 } canvas_t;
 
 /* ---- helpers ---- */
+
+static const layout_grid_t *grid(void)
+{
+    return layout_grid(sp.key.bar);
+}
 
 static bool old(void)
 {
@@ -135,19 +150,20 @@ static void build_part(canvas_t *c, int which, layout_rect_t at)
     if (loading) {
         add_shape(c, at.x + LEFT, at.y + 66, 150, 80);
         add_shape(c, at.x + LEFT, at.y + 164, 180, 24);
-        add_shape(c, at.x + LEFT, at.y + 262, at.w - LEFT - RIGHT, 70);
+        add_shape(c, at.x + LEFT, at.y + HEIGHTS[sp.key.bar].shape_low, at.w - LEFT - RIGHT, 70);
         return;
     }
     p->ramp = hot ? STYLE_HOT : ramps[which];
     p->x = at.x + LEFT;
-    p->chart = chart_create(sp.page, at.x + 1, at.y + at.h - 1 - PLOT_H, at.w - 2, PLOT_H, CHART_GLOW);
+    int plot_h = HEIGHTS[sp.key.bar].plot_h;
+    p->chart = chart_create(sp.page, at.x + 1, at.y + at.h - 1 - plot_h, at.w - 2, plot_h, CHART_GLOW);
     LV_ASSERT_MSG(p->chart != nullptr, "no memory for a chart of the System page");
     chart_clip(p->chart, GRID_BLOCK_RADIUS - 1, GRID_BLOCK_RADIUS - 1);
     p->aside = words(at.x + at.w - RIGHT, at.y + NAME_Y, LV_TEXT_ALIGN_RIGHT, STYLE_BODY, hot ? STYLE_WARNING : quiet, "");
     p->number = words(p->x, at.y + NUMBER_Y, LV_TEXT_ALIGN_LEFT, STYLE_BIGGEST, STYLE_TEXT, "");
     p->sign = words(p->x, at.y + NUMBER_Y, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, "");
     p->line = words(p->x, at.y + LINE_Y, LV_TEXT_ALIGN_LEFT, STYLE_BODY, STYLE_TEXT, "");
-    words(p->x, at.y + CAPTION_Y, LV_TEXT_ALIGN_LEFT, STYLE_LABEL, STYLE_TEXT, "Last minute");
+    words(p->x, at.y + HEIGHTS[sp.key.bar].caption, LV_TEXT_ALIGN_LEFT, STYLE_LABEL, STYLE_TEXT, "Last minute");
 }
 
 static void refresh_part(int which, sys_series_t series, opt_f32_t load, const char *aside, const char *line)
@@ -173,8 +189,9 @@ static void refresh_part(int which, sys_series_t series, opt_f32_t load, const c
             (void)sys_history_get(&sp.sys.hist, series, i - gap, &values[i]);
         }
     }
-    chart_set(p->chart, &(chart_data_t){.values = values, .count = SYS_HISTORY_LEN, .low = -PLOT_BELOW * PLOT_PERCENT,
-                                        .high = 100 + PLOT_ABOVE * PLOT_PERCENT, .base = NAN,
+    float percent = 100.0f / (float)(HEIGHTS[sp.key.bar].plot_h - PLOT_ABOVE - PLOT_BELOW);   /* of one pixel */
+    chart_set(p->chart, &(chart_data_t){.values = values, .count = SYS_HISTORY_LEN, .low = -PLOT_BELOW * percent,
+                                        .high = 100 + PLOT_ABOVE * percent, .base = NAN,
                                         .color = p->ramp, .dim = old()});
 }
 
@@ -207,7 +224,7 @@ static void refresh_parts(void)
 
 static void build_parts(canvas_t *c)
 {
-    const layout_rect_t all = GRID_SYSTEM_MAIN;
+    const layout_rect_t all = grid()->system_main;
     int count = sp.key.has_gpu ? 3 : 2;
     int w = sp.key.has_gpu ? GRID_SYSTEM_W3 : GRID_SYSTEM_W2;
     for (int i = 0; i < count; i++) {
@@ -230,7 +247,7 @@ static void build_disk(int i, int x, int right, int baseline, style_text_t style
 
 static void build_disks(canvas_t *c)
 {
-    const layout_rect_t at = GRID_SYSTEM_DISKS;
+    const layout_rect_t at = grid()->system_disks;
     int x = at.x + LEFT, right = at.x + at.w - SIDE_RIGHT, w = right - x;
     add_block(c, at, BLOCK_NORMAL);
     words(x, at.y + DISKS_NAME_Y, LV_TEXT_ALIGN_LEFT, STYLE_LABEL, STYLE_QUIET, "Disks used");
@@ -255,7 +272,7 @@ static void build_disks(canvas_t *c)
         bool bars = form == SYS_DISKS_BARS;
         int items = 1 + count * (bars ? 2 : 1);
         int filled = DISKS_TITLE_H + count * (DISKS_ROW_H + (bars ? DISKS_BAR_H : 0));
-        float gap = (float)(DISKS_BOTTOM - DISKS_TOP - filled) / (float)(items - 1);
+        float gap = (float)(HEIGHTS[sp.key.bar].disks_bottom - DISKS_TOP - filled) / (float)(items - 1);
         float y = (float)(at.y + DISKS_TOP + DISKS_TITLE_H) + gap;
         for (int i = 0; i < count; i++) {
             build_disk(i, x, right, (int)lroundf(y) + DISKS_ROW_BASE, STYLE_BODY, STYLE_TEXT, DISKS_NAME_W);
@@ -292,7 +309,7 @@ static void refresh_disks(void)
 
 static void build_network(canvas_t *c)
 {
-    const layout_rect_t at = GRID_SYSTEM_NETWORK;
+    const layout_rect_t at = grid()->system_network;
     int x = at.x + LEFT, right = at.x + at.w - SIDE_RIGHT;
     add_block(c, at, BLOCK_NORMAL);
     words(x, at.y + NET_NAME_Y, LV_TEXT_ALIGN_LEFT, STYLE_LABEL, STYLE_QUIET, "MB/s");
@@ -318,7 +335,7 @@ static void refresh_network(void)
     text_set(sp.down, text);
     sysview_fmt_rate(text, sizeof text, sp.sys.net_tx);
     text_set(sp.up, text);
-    int right = GRID_SYSTEM_NETWORK.x + GRID_SYSTEM_NETWORK.w - SIDE_RIGHT;
+    int right = grid()->system_network.x + grid()->system_network.w - SIDE_RIGHT;
     int x = right - text_width(STYLE_BODY, text) - NET_ICON_GAP - STYLE_ICON_24;   /* the arrow stays beside its number */
     if (lv_obj_get_x_aligned(sp.up_icon) != x) {
         lv_obj_set_x(sp.up_icon, x);
@@ -334,9 +351,9 @@ static void build(void)
     memset(sp.part, 0, sizeof sp.part);
     memset(sp.disk, 0, sizeof sp.disk);
     if (sp.key.state == SYS_VIEW_GONE) {
-        add_block(&c, GRID_PAGE, BLOCK_NORMAL);
+        add_block(&c, grid()->page, BLOCK_NORMAL);
         state_view_message(sp.page, &(state_view_message_t){
-                                        .at = GRID_PAGE,
+                                        .at = grid()->page,
                                         .sentence = "PC is not connected",
                                         .hint = "This page fills in by itself when your PC is on and the app is running.",
                                         .icon = ICON_PC});
@@ -359,13 +376,14 @@ static void judge_heat(bool linked)
 }
 
 /* Old data says how old it is in the middle of the title bar. */
-static void refresh_note(uint32_t age_ms)
+static void refresh_note(sys_view_state_t state, uint32_t age_ms)
 {
     char note[32] = "";
-    if (old()) {
+    bool stale = state == SYS_VIEW_OLD;
+    if (stale) {
         snprintf(note, sizeof note, "Updated %u s ago", (unsigned)(age_ms / 1000));
     }
-    shell_bar_note(PAGE_SYSTEM, note, old());
+    shell_bar_note(PAGE_SYSTEM, note, stale);
 }
 
 void system_page_build(lv_obj_t *tile, settings_t *settings)
@@ -397,13 +415,16 @@ void system_page_refresh(const store_t *store, uint32_t now_ms)
     sys_view_state_t state = sysview_state(heard && sp.have, info.freshness, now_ms - sp.start_ms);
     bool linked = state == SYS_VIEW_LIVE || state == SYS_VIEW_OLD;
     judge_heat(linked);   /* also while hidden: the rule remembers */
-    if (sp.built && !lv_obj_is_visible(sp.page)) {
+    refresh_note(state, info.age_ms);   /* also while hidden: the bar over the page depends on it */
+    bool bar = shell_bar_on(PAGE_SYSTEM);
+    if (sp.built && bar == sp.key.bar && !lv_obj_is_visible(sp.page)) {
         return;
     }
 
     layout_key_t key;
     memset(&key, 0, sizeof key);   /* compared byte by byte, padding included */
     key.state = state;
+    key.bar = bar;
     if (linked) {
         key.has_gpu = sysview_has_gpu(&sp.sys);
         key.hot[CPU] = sp.hot[CPU];
@@ -417,7 +438,6 @@ void system_page_refresh(const store_t *store, uint32_t now_ms)
         sp.built = true;
         build();
     }
-    refresh_note(info.age_ms);
     if (linked) {
         refresh_parts();
         refresh_disks();

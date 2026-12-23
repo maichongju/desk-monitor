@@ -46,6 +46,9 @@ void all_pages_screen_set_dots(all_pages_dots_t dots);
 /* The order or the hidden pages changed. */
 void all_pages_screen_rebuild(void);
 
+/* The pages under it are laid out anew: the picture of one kept for closing is not used. */
+void all_pages_screen_forget(void);
+
 /* Call after every lv_timer_handler(), also while pages move: it follows the finger that opens or closes the screen. */
 void all_pages_screen_finger(void);
 

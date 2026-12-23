@@ -18,6 +18,7 @@ typedef struct {
     lv_obj_t   *page;
     block_t     blocks[BLOCK_MAX];
     int         count;
+    bool        bar;      /* the title bar stands over the page (layout.h); the screens over it always have it */
 } stocks_canvas_t;
 
 /* ---- helpers, in stocks_page.c ---- */

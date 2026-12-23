@@ -15,11 +15,19 @@
 
 /* The left block, measured from its top left corner. */
 constexpr int WORDS_X = 25;
-constexpr int PICTURE_Y = 23;
 constexpr int TEMPERATURE_X = 20;
-constexpr int TEMPERATURE_Y = 250;
-constexpr int CONDITION_Y = 312;
-constexpr int LINE_Y = 348;
+
+/* The heights that grow when the title bar is away and the blocks are higher (layout.h). */
+typedef struct {
+    int16_t picture, temperature, condition, line;                         /* in the left block */
+    int16_t shape_temperature, shape_condition, shape_line, shape_chart;   /* of the loading shapes; the last is a height */
+    int16_t shape_side;                                                    /* added to those of the instruments */
+} heights_t;
+
+static const heights_t HEIGHTS[2] = {
+    [true] = {23, 250, 312, 348, 176, 288, 328, 156, 0},
+    [false] = {34, 278, 350, 390, 204, 326, 370, 200, 7},
+};
 
 /* The chart's own two words, and a day's tile. */
 constexpr int CHART_WORDS_X = 23;
@@ -37,6 +45,7 @@ enum { AT_NOW, AT_CHART, AT_DAYS, AT_SIDE = AT_DAYS + WEATHER_VIEW_DAYS, AT_END 
 /* What the page was last filled from. */
 typedef struct {
     weather_state_t state;
+    bool            bar;       /* the title bar stands over the page */
     uint16_t        version;
     int16_t         minute;    /* of the clock, -1 without one */
     int8_t          day;       /* whose hours the chart shows; 0 is the next 24 */
@@ -61,9 +70,20 @@ static struct {
     weather_chart_t chart;
 } wp;
 
+/* The grid and the heights of the layout that is built. */
+static const layout_grid_t *grid(void)
+{
+    return layout_grid(wp.shown.bar);
+}
+
+static const heights_t *heights(void)
+{
+    return &HEIGHTS[wp.shown.bar];
+}
+
 static layout_rect_t place_day(int index)
 {
-    layout_rect_t at = GRID_WEATHER_DAY;
+    layout_rect_t at = grid()->weather_day;
     at.x = (int16_t)(at.x + index * (at.w + GRID_TILE_GAP));
     return at;
 }
@@ -78,36 +98,39 @@ static void block(layout_rect_t at, block_look_t look, int radius, bool old)
 static void shape(layout_rect_t in, int x, int y, int w, int h)
 {
     LV_ASSERT_MSG(wp.count < BLOCK_MAX, "too many loading shapes");
-    wp.blocks[wp.count++] = state_view_shape(in.x + x, in.y + y, w, h, in.x == GRID_WEATHER_NOW.x);
+    wp.blocks[wp.count++] = state_view_shape(in.x + x, in.y + y, w, h, in.x == grid()->weather_now.x);
 }
 
 static void build_blocks(bool old)
 {
-    block(GRID_WEATHER_NOW, BLOCK_UNKNOWN, GRID_BLOCK_RADIUS, old);   /* fill_now() gives it the weather's look */
-    block(GRID_WEATHER_CHART, BLOCK_NORMAL, GRID_BLOCK_RADIUS, old);
+    block(grid()->weather_now, BLOCK_UNKNOWN, GRID_BLOCK_RADIUS, old);   /* fill_now() gives it the weather's look */
+    block(grid()->weather_chart, BLOCK_NORMAL, GRID_BLOCK_RADIUS, old);
     for (int i = 0; i < WEATHER_VIEW_DAYS; i++) {
         block(place_day(i), BLOCK_NORMAL, GRID_TILE_RADIUS, old);
     }
     for (int i = 0; i < 3; i++) {
-        block(weather_side_place(i), BLOCK_NORMAL, GRID_BLOCK_RADIUS, old);
+        block(weather_side_place(i, wp.shown.bar), BLOCK_NORMAL, GRID_BLOCK_RADIUS, old);
     }
 }
 
 static void build_shapes(void)
 {
-    shape(GRID_WEATHER_NOW, WORDS_X, PICTURE_Y, 112, 112);
-    shape(GRID_WEATHER_NOW, WORDS_X, 176, 150, 74);
-    shape(GRID_WEATHER_NOW, WORDS_X, 288, 200, 28);
-    shape(GRID_WEATHER_NOW, WORDS_X, 328, 250, 22);
-    shape(GRID_WEATHER_CHART, CHART_WORDS_X, 17, 150, 22);
-    shape(GRID_WEATHER_CHART, CHART_WORDS_X, 58, GRID_WEATHER_CHART.w - 2 * CHART_WORDS_X, 156);
+    const layout_rect_t now = grid()->weather_now, chart = grid()->weather_chart;
+    const heights_t *y = heights();
+    shape(now, WORDS_X, y->picture, 112, 112);
+    shape(now, WORDS_X, y->shape_temperature, 150, 74);
+    shape(now, WORDS_X, y->shape_condition, 200, 28);
+    shape(now, WORDS_X, y->shape_line, 250, 22);
+    shape(chart, CHART_WORDS_X, 17, 150, 22);
+    shape(chart, CHART_WORDS_X, 58, chart.w - 2 * CHART_WORDS_X, y->shape_chart);
     for (int i = 0; i < WEATHER_VIEW_DAYS; i++) {
         shape(place_day(i), DAY_X, 16, 56, 22);
-        shape(place_day(i), DAY_X, 52, GRID_WEATHER_DAY.w - 2 * DAY_X, 56);
+        shape(place_day(i), DAY_X, 52, grid()->weather_day.w - 2 * DAY_X, 56);
     }
     for (int i = 0; i < 3; i++) {
-        shape(weather_side_place(i), 19, 20, 70, 20);
-        shape(weather_side_place(i), 19, 52, 110, 44);
+        layout_rect_t side = weather_side_place(i, wp.shown.bar);
+        shape(side, 19, 20 + y->shape_side, 70, 20);
+        shape(side, 19, 52 + y->shape_side, 110, 44);
     }
 }
 
@@ -118,23 +141,24 @@ static lv_obj_t *words(layout_rect_t at, int x, int baseline, lv_text_align_t al
 
 static void build_words(bool old)
 {
-    const layout_rect_t now = GRID_WEATHER_NOW, chart = GRID_WEATHER_CHART;
+    const layout_rect_t now = grid()->weather_now, chart = grid()->weather_chart;
+    const heights_t *y = heights();
     constexpr lv_text_align_t LEFT = LV_TEXT_ALIGN_LEFT;
     constexpr lv_text_align_t RIGHT = LV_TEXT_ALIGN_RIGHT;
     lv_color_t text = weather_ink(STYLE_TEXT, old), quiet = weather_ink(STYLE_QUIET, old);
     lv_color_t quiet_now = weather_ink(STYLE_QUIET_WEATHER, old);
 
-    wp.picture = weather_picture_create(wp.page, now.x + WORDS_X - WEATHER_PICTURE_MARGIN, now.y + PICTURE_Y - WEATHER_PICTURE_MARGIN,
+    wp.picture = weather_picture_create(wp.page, now.x + WORDS_X - WEATHER_PICTURE_MARGIN, now.y + y->picture - WEATHER_PICTURE_MARGIN,
                                         WEATHER_PICTURE, WEATHER_ALIGN_LEFT);
-    wp.temperature = words(now, TEMPERATURE_X, TEMPERATURE_Y, LEFT, STYLE_BIGGEST, text);
-    wp.condition = words(now, WORDS_X, CONDITION_Y, LEFT, STYLE_TITLE, text);
+    wp.temperature = words(now, TEMPERATURE_X, y->temperature, LEFT, STYLE_BIGGEST, text);
+    wp.condition = words(now, WORDS_X, y->condition, LEFT, STYLE_TITLE, text);
     text_limit(wp.condition, now.w - 2 * WORDS_X);
-    wp.feels = words(now, WORDS_X, LINE_Y, LEFT, STYLE_BODY, quiet_now);
-    wp.range = words(now, now.w - WORDS_X, LINE_Y, RIGHT, STYLE_BODY, quiet_now);
+    wp.feels = words(now, WORDS_X, y->line, LEFT, STYLE_BODY, quiet_now);
+    wp.range = words(now, now.w - WORDS_X, y->line, RIGHT, STYLE_BODY, quiet_now);
 
     wp.title = words(chart, CHART_WORDS_X, CHART_WORDS_Y, LEFT, STYLE_BODY, quiet);
     wp.line = words(chart, chart.w - CHART_WORDS_X, CHART_WORDS_Y, RIGHT, STYLE_BODY, text);
-    weather_chart_build(wp.page, old);
+    weather_chart_build(wp.page, old, wp.shown.bar);
 
     for (int i = 0; i < WEATHER_VIEW_DAYS; i++) {
         layout_rect_t at = place_day(i);
@@ -144,7 +168,7 @@ static void build_words(bool old)
         wp.days[i].high = words(at, DAY_X, DAY_DEGREES_Y, LEFT, STYLE_BODY, text);
         wp.days[i].low = words(at, at.w - DAY_X, DAY_DEGREES_Y, RIGHT, STYLE_BODY, quiet);
     }
-    weather_side_build(wp.page, old);
+    weather_side_build(wp.page, old, wp.shown.bar);
 }
 
 static void build(weather_state_t state)
@@ -153,9 +177,9 @@ static void build(weather_state_t state)
     wp.count = 0;
     bool old = state == WEATHER_VIEW_OLD, no_wifi = state == WEATHER_VIEW_NO_WIFI;
     if (no_wifi || state == WEATHER_VIEW_NO_ANSWER) {
-        block(GRID_PAGE, BLOCK_NORMAL, GRID_BLOCK_RADIUS, false);
+        block(grid()->page, BLOCK_NORMAL, GRID_BLOCK_RADIUS, false);
         (void)state_view_message(wp.page, &(state_view_message_t){
-            .at = GRID_PAGE,
+            .at = grid()->page,
             .sentence = no_wifi ? "No Wi-Fi" : "No weather yet",
             .hint = no_wifi ? "The weather comes by itself once the Wi-Fi is back."
                             : "The weather service does not answer. It is asked again by itself.",
@@ -255,11 +279,12 @@ static void fill(const shown_t *s)
 static void show(const shown_t *s)
 {
     bool ready = s->state == WEATHER_VIEW_READY || s->state == WEATHER_VIEW_OLD;
-    if (!wp.built || s->state != wp.shown.state) {
+    bool rebuild = !wp.built || s->state != wp.shown.state || s->bar != wp.shown.bar;
+    wp.shown = *s;
+    if (rebuild) {
         build(s->state);
         wp.built = true;
     }
-    wp.shown = *s;
     if (ready) {
         fill(s);
     }
@@ -314,13 +339,13 @@ void weather_page_refresh(const store_t *store, uint32_t now_ms)
     store_info_t info = {};
     bool received = store_info(store, STORE_WEATHER, now_ms, &info) && info.src != SRC_NONE;
     time_rec_t time;
-    shown_t s = {.version = info.version, .day = wp.day, .minute = -1};
+    shown_t s = {.version = info.version, .day = wp.day, .minute = -1, .bar = shell_bar_on(PAGE_WEATHER)};
     if (store_read(store, STORE_TIME, &time, sizeof time, now_ms, nullptr)) {
         s.minute = (int16_t)time_rec_minute(&time);
     }
     if (!lv_obj_is_visible(wp.page)) {
         wp.since = now_ms;
-        if (wp.built && s.version == wp.shown.version && s.minute == wp.shown.minute) {
+        if (wp.built && s.version == wp.shown.version && s.minute == wp.shown.minute && s.bar == wp.shown.bar) {
             return;   /* a new record and once a minute are enough to keep what a swipe brings back up to date */
         }
     }
@@ -329,7 +354,7 @@ void weather_page_refresh(const store_t *store, uint32_t now_ms)
     s.mph = weather_use_mph(wp.settings);
     s.use24 = wp.settings->v.time_fmt != TIME_FMT_12H;
     refresh_note(&info, s.state);
-    bool same = wp.built && s.state == wp.shown.state && s.version == wp.shown.version && s.minute == wp.shown.minute &&
+    bool same = wp.built && s.bar == wp.shown.bar && s.state == wp.shown.state && s.version == wp.shown.version && s.minute == wp.shown.minute &&
                 s.fahrenheit == wp.shown.fahrenheit && s.mph == wp.shown.mph && s.use24 == wp.shown.use24;
     if (same) {
         return;

@@ -24,6 +24,7 @@ typedef struct {
     stock_span_t       span;
     uint16_t           version;
     bool               extended, use24;
+    bool               bar;       /* the title bar stands over the page */
     uint8_t            count;
     char               list[STOCKS_MAX][STOCK_SYMBOL_MAX];
     char               chosen[STOCK_SYMBOL_MAX];
@@ -130,14 +131,15 @@ static void build_message(void)
     static const state_view_message_t NO_ANSWER = {
         .sentence = "No prices yet", .hint = "The price service does not answer. It is asked again by itself.", .icon = ICON_CLOCK};
     state_view_message_t message = sp.shown.state == STOCK_VIEW_EMPTY ? EMPTY : sp.shown.state == STOCK_VIEW_NO_WIFI ? NO_WIFI : NO_ANSWER;
-    message.at = GRID_PAGE;
-    stocks_block(&sp.c, GRID_PAGE, BLOCK_NORMAL, GRID_BLOCK_RADIUS, false);
+    message.at = layout_grid(sp.c.bar)->page;
+    stocks_block(&sp.c, message.at, BLOCK_NORMAL, GRID_BLOCK_RADIUS, false);
     (void)state_view_message(sp.c.page, &message);
 }
 
 static void build_page(void)
 {
     stocks_clear(&sp.c);
+    sp.c.bar = sp.shown.bar;
     if (!on_page()) {
         build_message();
         stocks_show_blocks(&sp.c);
@@ -162,7 +164,7 @@ static void fill_page(void)
 
 static void show_page(const shown_t *s)
 {
-    bool same_layout = sp.built && s->state == sp.shown.state && s->count == sp.shown.count &&
+    bool same_layout = sp.built && s->bar == sp.shown.bar && s->state == sp.shown.state && s->count == sp.shown.count &&
                        memcmp(s->list, sp.shown.list, sizeof s->list) == 0;
     sp.shown = *s;
     if (!same_layout) {
@@ -210,6 +212,7 @@ static shown_t wanted(uint32_t now_ms, store_info_t *info)
     if (sp.store != nullptr) {
         (void)store_info(sp.store, STORE_STOCKS, now_ms, info);
     }
+    s.bar = shell_bar_on(PAGE_STOCKS);
     s.state = stock_view_state(s.count, quoted, info->freshness, shell_wifi_lost(), now_ms - sp.since);
     s.version = sp.version;
     s.span = sp.span;
@@ -239,6 +242,7 @@ static void leave_screen(void);
 static void show_edit(void)
 {
     sp.show = SHOW_EDIT;
+    sp.c.bar = true;
     shell_bar_subpage("Edit stocks", leave_screen);
     shell_bar_subpage_note("The first four show on Home");
     stock_edit_screen_show(&sp.rec);
@@ -287,6 +291,7 @@ static void added(const char *symbol, const char *name)
 static void open_add(const char *typed)
 {
     sp.show = sp.show == SHOW_EDIT ? SHOW_ADD_FROM_EDIT : SHOW_ADD;
+    sp.c.bar = true;
     shell_bar_subpage("Add stock", leave_screen);
     stock_add_screen_open(&sp.c, typed, added);
 }
@@ -375,7 +380,15 @@ void stocks_page_refresh(const store_t *store, uint32_t now_ms)
     store_info_t info = {};
     shown_t s = wanted(now_ms, &info);
     sp.attention = s.state == STOCK_VIEW_OLD || s.state == STOCK_VIEW_NO_WIFI || s.state == STOCK_VIEW_NO_ANSWER;
-    if (sp.built && !lv_obj_is_visible(sp.c.page)) {
+    if (sp.show == SHOW_PAGE) {   /* also while hidden: the bar over the page depends on it */
+        char note[40] = "";
+        bool no_wifi = shell_wifi_lost();
+        if (s.state == STOCK_VIEW_OLD || (s.state == STOCK_VIEW_READY && no_wifi)) {
+            clockfmt_old_note(note, sizeof note, info.age_ms, no_wifi);
+        }
+        shell_bar_note(PAGE_STOCKS, note, true);
+    }
+    if (sp.built && !lv_obj_is_visible(sp.c.page) && (sp.show != SHOW_PAGE || s.bar == sp.shown.bar)) {
         return;   /* it is brought up to date when it comes on screen */
     }
     if (sp.show == SHOW_EDIT) {
@@ -384,12 +397,6 @@ void stocks_page_refresh(const store_t *store, uint32_t now_ms)
     if (sp.show != SHOW_PAGE) {
         return;
     }
-    char note[40] = "";
-    bool no_wifi = shell_wifi_lost();
-    if (s.state == STOCK_VIEW_OLD || (s.state == STOCK_VIEW_READY && no_wifi)) {
-        clockfmt_old_note(note, sizeof note, info.age_ms, no_wifi);
-    }
-    shell_bar_note(PAGE_STOCKS, note, true);
     if (!sp.built || memcmp(&s, &sp.shown, sizeof s) != 0) {
         show_page(&s);
     }

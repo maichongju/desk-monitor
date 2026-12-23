@@ -14,12 +14,12 @@ static inline lv_color_t weather_ink(lv_color_t color, bool old)
 }
 
 /* weather_chart.c: the 24 hours, with their rain bars, small pictures and times. Not the two words above them. */
-void weather_chart_build(lv_obj_t *page, bool old);
+void weather_chart_build(lv_obj_t *page, bool old, bool bar);   /* `bar`: under the title bar (layout.h) */
 void weather_chart_refresh(const weather_chart_t *chart, bool fahrenheit, bool use24);
 
 /* weather_side.c: the wind, the sun and the air. */
-layout_rect_t weather_side_place(int index);
-void weather_side_build(lv_obj_t *page, bool old);
+layout_rect_t weather_side_place(int index, bool bar);
+void weather_side_build(lv_obj_t *page, bool old, bool bar);
 void weather_side_refresh(const weather_rec_t *w, const weather_sun_t *sun, bool mph, bool use24);
 
 #endif

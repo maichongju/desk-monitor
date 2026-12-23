@@ -15,6 +15,7 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/home_text.c
     ${CMAKE_CURRENT_LIST_DIR}/all_pages.c
     ${CMAKE_CURRENT_LIST_DIR}/page_pool.c
+    ${CMAKE_CURRENT_LIST_DIR}/top_bar.c
     ${CMAKE_CURRENT_LIST_DIR}/bedside.c
     ${CMAKE_CURRENT_LIST_DIR}/screen_power.c
     ${CMAKE_CURRENT_LIST_DIR}/time_mark.c

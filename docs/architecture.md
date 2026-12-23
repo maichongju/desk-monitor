@@ -43,7 +43,7 @@ Inside `core/`, modules sit in folders by what they are about, and include each 
 | `stocks/` | `stocks`, `yahoo`, `stocks_fetch`, `stock_search`, `stock_view`, `stock_edit` | `base/`, `place/` |
 | `system/` | `telemetry`, `pclink`, `sysview`, `usage` | `base/` |
 | `weather/` | `weather`, `openmeteo`, `weather_view`, `weather_draw`, `weather_fetch` | `base/`, `place/`, `settings` |
-| top level | `settings`, `records`, `clockfmt`, `home_rows`, `home_text`, `bedside`, `focus`, `wifi`, `keys`, `settings_view` | any folder |
+| top level | `settings`, `records`, `clockfmt`, `home_rows`, `home_text`, `bedside`, `focus`, `top_bar`, `wifi`, `keys`, `settings_view` | any folder |
 
 `settings` and `records` sit at the top level because they gather types from several folders (`settings` holds a place and the watchlist, `records` holds the telemetry record). A new module goes in the folder of its subject; a folder needs two or more modules.
 

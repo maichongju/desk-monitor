@@ -21,7 +21,7 @@ constexpr int ONE_COLUMN = 4;        /* up to so many tiles stand below each oth
 
 static struct {
     int  count;
-    bool loading, old;
+    bool loading, old, bar;
     char symbol[STOCKS_MAX][STOCK_SYMBOL_MAX];
     struct {
         lv_obj_t *price, *percent, *line;   /* `line` is nullptr when the symbol needs its place */
@@ -37,10 +37,11 @@ static int tile_count(void)
 static layout_rect_t place(int i)
 {
     int tiles = tile_count();
+    const layout_rect_t list = layout_grid(sl.bar)->stocks_list;
     if (tiles <= ONE_COLUMN) {
-        return stocks_cell(GRID_STOCKS_LIST, i, tiles, true);
+        return stocks_cell(list, i, tiles, true);
     }
-    layout_rect_t row = stocks_cell(GRID_STOCKS_LIST, i / 2, (tiles + 1) / 2, true);
+    layout_rect_t row = stocks_cell(list, i / 2, (tiles + 1) / 2, true);
     return i == sl.count && i % 2 == 0 ? row : stocks_cell(row, i % 2, 2, false);
 }
 
@@ -49,7 +50,7 @@ static void build_tile(stocks_canvas_t *c, int i)
     layout_rect_t at = place(i);
     lv_color_t text = sl.old ? style_dim(STYLE_TEXT, STYLE_BACKGROUND) : STYLE_TEXT;
     int left = at.x + TILE_PAD, right = at.x + at.w - TILE_PAD, bottom = at.y + at.h - PRICE_UP;
-    int line_w = at.w == GRID_STOCKS_LIST.w ? LINE_WIDE_W : LINE_W;
+    int line_w = at.w == layout_grid(sl.bar)->stocks_list.w ? LINE_WIDE_W : LINE_W;
     text_place(text_create(c->page, STYLE_BODY, text, sl.symbol[i]), left, at.y + SYMBOL_Y, LV_TEXT_ALIGN_LEFT);
     bool room = left + text_width(STYLE_BODY, sl.symbol[i]) + LINE_GAP <= right - line_w;
     if (sl.loading) {
@@ -68,6 +69,7 @@ static void build_tile(stocks_canvas_t *c, int i)
 void stocks_list_build(stocks_canvas_t *c, const char (*symbols)[STOCK_SYMBOL_MAX], int count, bool loading, bool old)
 {
     sl.count = count;
+    sl.bar = c->bar;
     sl.loading = loading;
     sl.old = old;
     memcpy(sl.symbol, symbols, sizeof sl.symbol);

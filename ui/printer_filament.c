@@ -103,7 +103,7 @@ static void set_words(const slot_t *slot, const printer_slot_t *words)
 
 void printer_filament_build(printer_canvas_t *c, int slots, bool header)
 {
-    const layout_rect_t at = GRID_PRINTER_FILAMENT;
+    const layout_rect_t at = layout_grid(c->bar)->printer_filament;
     fi.c = c;
     fi.slots = slots;
     fi.unit = fi.humidity = nullptr;
@@ -130,7 +130,7 @@ static int slot_width(const printer_slot_t *words)
 /* The slots stand as far apart as they can: the first at the left end, the last at the right. */
 static void spread(const printer_slot_t *words, const int *width, int all)
 {
-    const layout_rect_t at = GRID_PRINTER_FILAMENT;
+    const layout_rect_t at = layout_grid(fi.c->bar)->printer_filament;
     int free = at.w - 2 * LEFT - all, x = 0;
     for (int i = 0; i < fi.slots; i++) {
         int left = at.x + LEFT + x + (fi.slots > 1 ? free * i / (fi.slots - 1) : 0);
@@ -165,7 +165,7 @@ void printer_filament_refresh(const printer_rec_t *r, const printer_unit_t *unit
         set_color(fi.slot[i].spool, &u->tray[i]);
         set_in_use(fi.slot[i].spool, feeding == shown && slot == i, ring);
     }
-    if (all + (fi.slots - 1) * SLOT_GAP > GRID_PRINTER_FILAMENT.w - 2 * LEFT) {   /* no room for ", low": the colour says it */
+    if (all + (fi.slots - 1) * SLOT_GAP > layout_grid(fi.c->bar)->printer_filament.w - 2 * LEFT) {   /* no room for ", low": the colour says it */
         all = 0;
         for (int i = 0; i < fi.slots; i++) {
             char *low = strchr(words[i].name, ',');
@@ -181,7 +181,7 @@ void printer_filament_refresh(const printer_rec_t *r, const printer_unit_t *unit
 
 void printer_filament_shapes(printer_canvas_t *c)
 {
-    const layout_rect_t at = GRID_PRINTER_FILAMENT;
+    const layout_rect_t at = layout_grid(c->bar)->printer_filament;
     for (int i = 0; i < SLOTS; i++) {
         int x = at.x + LEFT + i * 180;
         printer_shape(c, x, at.y + SPOOL_Y, SPOOL_W, SPOOL_H);
@@ -193,9 +193,9 @@ void printer_filament_shapes(printer_canvas_t *c)
 /* ---- all units at once ---- */
 
 /* Two columns from three units on; the last one takes both when it stands alone. */
-static layout_rect_t tile_place(int i, int n)
+static layout_rect_t tile_place(int i, int n, bool bar)
 {
-    const layout_rect_t room = GRID_PRINTER_UNITS;
+    const layout_rect_t room = layout_grid(bar)->printer_units;
     int columns = n > COLUMNS ? COLUMNS : 1, rows = (n + columns - 1) / columns, row = i / columns;
     int all = room.h + GRID_UNIT_GAP, y = all * row / rows, h = all * (row + 1) / rows - y - GRID_UNIT_GAP;
     int w = (room.w - (columns - 1) * GRID_UNIT_GAP) / columns, x = (i % columns) * (w + GRID_UNIT_GAP);
@@ -209,7 +209,7 @@ void printer_units_build(printer_canvas_t *c, const printer_tile_t *tiles, int n
 {
     fi.c = c;
     for (int i = 0; i < n; i++) {
-        layout_rect_t at = tile_place(i, n);
+        layout_rect_t at = tile_place(i, n, c->bar);
         int x = at.x + TILE_PAD, down = (at.h - TILE_SPOOL_Y - TILE_SPOOL_H) / 4, step = TILE_SLOT_STEP;
         printer_block(c, at, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
         (void)printer_words(c, x, at.y + TILE_NAME_Y, LV_TEXT_ALIGN_LEFT, STYLE_BODY, STYLE_TEXT, tiles[i].name);

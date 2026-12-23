@@ -27,7 +27,7 @@ static struct {
     focus_t              *focus;
     const menu_actions_t *actions;
     menu_info_t           info;
-    lv_obj_t             *scrim, *panel, *slider, *percent, *dot;
+    lv_obj_t             *scrim, *panel, *slider, *percent, *dot, *time;
     lv_obj_t             *tile, *idle, *running;                    /* the Focus tile and its two faces */
     lv_obj_t             *title, *aside, *left, *pause;
     lv_obj_t             *refresh_icon, *refresh_title, *refresh_note;
@@ -89,6 +89,13 @@ static void refresh_tile(void)
                                                  : words);
 }
 
+static void refresh_time(void)
+{
+    char words[16];
+    mn.actions->clock(words, sizeof words);
+    text_set(mn.time, words);
+}
+
 static void refresh_percent(void)
 {
     char words[8];
@@ -103,6 +110,7 @@ void menu_refresh(const menu_info_t *info)
 {
     mn.info = *info;
     if (mn.open) {
+        refresh_time();
         refresh_focus();
         refresh_tile();
         refresh_percent();
@@ -172,6 +180,7 @@ static bool take_pictures(lv_display_t *disp)
 static void start(void)
 {
     mn.motion = MOVING;
+    refresh_time();   /* the picture that moves must not show a minute that has passed */
     mn.by_pictures = mn.slide != nullptr && take_pictures(lv_obj_get_display(mn.panel));
     lv_obj_set_hidden(mn.panel, false);
     constexpr int AWAY = -GRID_MENU.h;
@@ -381,9 +390,10 @@ static lv_obj_t *tile_button(lv_obj_t *parent, controls_look_t look, int icon, c
 
 static void build_brightness(void)
 {
-    lv_obj_set_pos(icon_create(mn.panel, ICON_SUNUV, STYLE_ICON_36, STYLE_TEXT), 25, 39);
-    mn.slider = controls_slider(mn.panel, 942, 56, 5, (int)mn.settings->v.brightness);
-    lv_obj_set_pos(mn.slider, 79, 29);
+    mn.time = words(mn.panel, 23, 86, LV_TEXT_ALIGN_LEFT, STYLE_VALUE, STYLE_TEXT, "");
+    lv_obj_set_pos(icon_create(mn.panel, ICON_SUNUV, STYLE_ICON_36, STYLE_TEXT), 246, 39);
+    mn.slider = controls_slider(mn.panel, 721, 56, 5, (int)mn.settings->v.brightness);
+    lv_obj_set_pos(mn.slider, 300, 29);
     lv_obj_add_event_cb(mn.slider, brightness_changed, LV_EVENT_VALUE_CHANGED, nullptr);
     mn.percent = words(mn.panel, 1045, 68, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, "");
     lv_obj_t *gear = controls_button(mn.panel, CONTROLS_ROUND, ICON_GEAR, nullptr);

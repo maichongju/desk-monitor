@@ -14,6 +14,7 @@ static const char *const NAMES[SETTINGS_PAGE_COUNT] = {
 };
 
 static struct {
+    lv_obj_t       *top_bar;
     settings_page_t order[SETTINGS_PAGE_COUNT];
     lv_obj_t       *shown[SETTINGS_PAGE_COUNT];   /* the switches, row by row */
 } pg;
@@ -44,6 +45,12 @@ static void switched(lv_event_t *e)
     settings_set(settings_shown(), "pg.hide", hidden, lv_tick_get());
 }
 
+static void top_bar_switched(lv_event_t *e)
+{
+    (void)e;
+    settings_set(settings_shown(), "pg.bar", controls_switch_on(pg.top_bar), lv_tick_get());
+}
+
 static void add_arrow(lv_obj_t *row, int place, icon_t icon, lv_event_cb_t clicked, bool works)
 {
     lv_obj_t *arrow = controls_button(controls_row_slot(row), CONTROLS_NORMAL, (int)icon, nullptr);
@@ -56,6 +63,9 @@ static void add_arrow(lv_obj_t *row, int place, icon_t icon, lv_event_cb_t click
 static void build_pages(lv_obj_t *pane)
 {
     settings_page_list(settings_shown(), pg.order);
+    lv_obj_t *bar = settings_row(pane, "Top bar", "Name and time above each page");
+    pg.top_bar = controls_switch(controls_row_slot(bar), settings_shown()->v.top_bar != 0);
+    lv_obj_add_event_cb(pg.top_bar, top_bar_switched, LV_EVENT_VALUE_CHANGED, nullptr);
     for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
         lv_obj_t *row = settings_row(pane, NAMES[pg.order[i]], nullptr);
         add_arrow(row, i, ICON_UPL, up_clicked, i > 0);
@@ -69,6 +79,8 @@ static void pages_changed(const char *key)
 {
     if (strcmp(key, "pg.order") == 0) {
         settings_pane_redraw();
+    } else if (strcmp(key, "pg.bar") == 0) {
+        controls_switch_set(pg.top_bar, settings_shown()->v.top_bar != 0);
     } else if (strcmp(key, "pg.hide") == 0) {
         for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
             controls_switch_set(pg.shown[i], !settings_page_hidden(settings_shown(), pg.order[i]));

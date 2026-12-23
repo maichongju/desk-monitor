@@ -15,12 +15,15 @@ constexpr int NAME_X = 23;
 constexpr int NAME_W = 138;
 constexpr int ROUTE_X = 163;
 constexpr int ROUTE_GAP = 8;
-constexpr int ABOUT_W = 330;
-constexpr int CODE_X = 561;            /* these end here */
-constexpr int ALTITUDE_X = 691;
-constexpr int DISTANCE_X = 791;
-constexpr int DIRECTION_X = 837;
 constexpr int BASELINE = 32;
+
+/* The list is narrower without the title bar, as the radar beside it takes more. */
+typedef struct {
+    int16_t about_w;                    /* of the words in place of a route */
+    int16_t code, altitude, distance, direction;   /* these end here */
+} columns_t;
+
+static const columns_t COLUMNS_OF[2] = {[true] = {330, 561, 691, 791, 837}, [false] = {286, 517, 647, 747, 793}};
 
 typedef struct {
     lv_obj_t *row, *name, *from, *chevron, *to, *about, *code, *altitude, *distance, *direction;
@@ -31,7 +34,7 @@ static struct {
     lv_obj_t *list;
     row_t     row[FLIGHTS_MAX];
     int       count;
-    bool      old;
+    bool      old, bar;
     void    (*on_tap)(int index);
 } fl;
 
@@ -68,19 +71,21 @@ static void build_row(row_t *r, int i, int w)
     lv_obj_set_y(r->chevron, (GRID_FLIGHTS_ROW_H - STYLE_ICON_24) / 2);
     r->to = words(r, ROUTE_X, LV_TEXT_ALIGN_LEFT, STYLE_QUIET);
     r->about = words(r, ROUTE_X, LV_TEXT_ALIGN_LEFT, STYLE_QUIET);
-    text_limit(r->about, ABOUT_W);
-    r->code = words(r, CODE_X, LV_TEXT_ALIGN_RIGHT, STYLE_FAILED);
-    r->altitude = words(r, ALTITUDE_X, LV_TEXT_ALIGN_RIGHT, STYLE_TEXT);
-    r->distance = words(r, DISTANCE_X, LV_TEXT_ALIGN_RIGHT, STYLE_QUIET);
-    r->direction = words(r, DIRECTION_X, LV_TEXT_ALIGN_RIGHT, STYLE_QUIET);
+    const columns_t *x = &COLUMNS_OF[fl.bar];
+    text_limit(r->about, x->about_w);
+    r->code = words(r, x->code, LV_TEXT_ALIGN_RIGHT, STYLE_FAILED);
+    r->altitude = words(r, x->altitude, LV_TEXT_ALIGN_RIGHT, STYLE_TEXT);
+    r->distance = words(r, x->distance, LV_TEXT_ALIGN_RIGHT, STYLE_QUIET);
+    r->direction = words(r, x->direction, LV_TEXT_ALIGN_RIGHT, STYLE_QUIET);
     lv_obj_set_hidden(r->row, true);
 }
 
-void flights_list_build(lv_obj_t *page, bool old, void (*on_tap)(int index))
+void flights_list_build(lv_obj_t *page, bool old, bool bar, void (*on_tap)(int index))
 {
-    const layout_rect_t at = GRID_FLIGHTS_LIST;
+    const layout_rect_t at = layout_grid(bar)->flights_list;
     memset(&fl, 0, sizeof fl);
     fl.old = old;
+    fl.bar = bar;
     fl.on_tap = on_tap;
     int w = at.w - 2 * ROWS_X;
     fl.list = area(page, at.x + ROWS_X, at.y + ROWS_Y, w, at.h - 2 * ROWS_Y);

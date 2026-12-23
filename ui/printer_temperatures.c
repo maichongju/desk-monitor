@@ -55,9 +55,9 @@ static lv_obj_t *add_arrow(const printer_canvas_t *c, int x, int y)
 }
 
 /* The last tile ends with the column. */
-static layout_rect_t tile_place(int i, int n)
+static layout_rect_t tile_place(int i, int n, bool bar)
 {
-    const layout_rect_t room = GRID_PRINTER_TEMPERATURES;
+    const layout_rect_t room = layout_grid(bar)->printer_temperatures;
     int all = room.h + GRID_GAP, y = all * i / n;
     return (layout_rect_t){room.x, (int16_t)(room.y + y), room.w, (int16_t)(all * (i + 1) / n - y - GRID_GAP)};
 }
@@ -67,7 +67,7 @@ void printer_temperatures_build(printer_canvas_t *c, bool chamber)
     begin(c);
     int n = chamber ? COUNT : COUNT - 1;
     for (int i = 0; i < n; i++) {
-        layout_rect_t at = tile_place(i, n);
+        layout_rect_t at = tile_place(i, n, c->bar);
         printer_block(c, at, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
         te.icon[i] = printer_icon(c, at.x + LEFT, at.y + ICON_Y, PARTS[i].icon, STYLE_ICON_24, STYLE_QUIET);
         (void)printer_words(c, at.x + NAME_X, at.y + NAME_Y, LV_TEXT_ALIGN_LEFT, STYLE_LABEL, STYLE_QUIET, PARTS[i].name);
@@ -79,7 +79,7 @@ void printer_temperatures_build(printer_canvas_t *c, bool chamber)
 
 void printer_ready_build(printer_canvas_t *c, bool chamber, const printer_progress_t *p)
 {
-    const layout_rect_t at = GRID_PRINTER_READY;
+    const layout_rect_t at = layout_grid(c->bar)->printer_ready;
     begin(c);
     printer_block(c, at, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
     (void)printer_words(c, at.x + LEFT, at.y + OVER_Y, LV_TEXT_ALIGN_LEFT, STYLE_BODY, STYLE_QUIET, p->over);
@@ -142,7 +142,7 @@ void printer_temperatures_refresh(const printer_rec_t *r, bool fahrenheit)
 void printer_temperatures_shapes(printer_canvas_t *c)
 {
     for (int i = 0; i < COUNT; i++) {
-        layout_rect_t at = tile_place(i, COUNT);
+        layout_rect_t at = tile_place(i, COUNT, c->bar);
         printer_shape(c, at.x + LEFT, at.y + at.h - VALUE_UP - 40, 100, 42);
     }
 }

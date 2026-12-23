@@ -17,6 +17,7 @@
 #include "slide.h"
 #include "style.h"
 #include "title_bar.h"
+#include "top_bar.h"
 #include "weather/weather.h"
 #ifdef DASH_DEV_BUILD
 #include "system/devstats.h"
@@ -25,6 +26,9 @@
 constexpr uint32_t WIFI_GRACE_MS = 5000;       /* a connection that drops for a moment is not "lost" */
 constexpr uint32_t REFRESH_WAIT_MS = 10'000;   /* "Updating" at most this long when nothing arrives */
 constexpr int NIGHT_PERCENT = 78;              /* after sunset: about 20% dimmer */
+/* Where a page stands without the title bar, a pull down that starts above this opens the menu, as on Home. */
+constexpr int PULL_FROM = 80;
+constexpr int PULL = 40;
 
 static struct {
     settings_t    *settings;
@@ -55,6 +59,12 @@ static struct {
         void (*on_tap)(void);
     } alert[PAGE_COUNT];                  /* shell_bar_alert(): the same */
     char           name[PAGE_COUNT][48];  /* shell_bar_name(); empty: the page's own */
+    top_bar_t      top[PAGE_COUNT];        /* whether a page stands under the bar */
+    bool           top_forced[PAGE_COUNT];
+    bool           top_changed;            /* the switch was: apply it at the next quiet tick */
+    lv_indev_t    *finger;
+    lv_point_t     pull_from;
+    bool           may_pull;
     focus_t        focus;
     bool           all_pages_cover;        /* the all-pages screen hides everything */
     bool           wifi_lost;
@@ -79,7 +89,7 @@ static void refresh_pages(uint32_t now_ms);
 static void update_bar(void)
 {
     bool busy = ui.in_settings || ui.sub_back != nullptr;
-    title_bar_show(busy || ui.page != PAGE_HOME);
+    title_bar_show(busy || shell_bar_on(ui.page));
     const char *name = ui.name[ui.page][0] != '\0' ? ui.name[ui.page] : page_name((page_id_t)ui.page);
     const char *screen = ui.screen_back != nullptr ? ui.screen_title : "Settings";
     title_bar_set_name(ui.in_settings ? screen : ui.sub_back != nullptr ? ui.sub_title : name);
@@ -91,6 +101,104 @@ static void update_bar(void)
     }
     title_bar_set_alert(busy ? "" : ui.alert[ui.page].text, ui.alert[ui.page].notice, ui.alert[ui.page].on_tap);
     lv_obj_set_scrollable(ui.tv, !busy);
+}
+
+bool shell_bar_on(int page)
+{
+    return page > PAGE_HOME && page < PAGE_COUNT && ui.top[page].shown;
+}
+
+void shell_bar_force(int page, bool on)
+{
+    if (page >= 0 && page < PAGE_COUNT) {
+        ui.top_forced[page] = on;
+    }
+}
+
+static bool has_warning(int page)
+{
+    return (ui.note[page].warn && ui.note[page].text[0] != '\0') || ui.alert[page].text[0] != '\0';
+}
+
+static bool finger_down(void)
+{
+    return ui.finger != nullptr && lv_indev_get_state(ui.finger) == LV_INDEV_STATE_PRESSED;
+}
+
+static void forget_pictures(void)
+{
+    slide_drop();
+    all_pages_screen_forget();
+}
+
+/* Brings the bar of every page up to date and lays out again the pages where it came or went. Not in the middle of a
+ * touch; the tick leaves it out while something slides. */
+static void step_bars(uint32_t now_ms)
+{
+    if (finger_down()) {
+        return;
+    }
+    bool always = ui.settings->v.top_bar != 0;
+    bool seen = !ui.in_settings && ui.sub_back == nullptr && cover_shown() == COVER_NONE && !all_pages_screen_shown();
+    bool changed = false;
+    for (int i = PAGE_HOME + 1; i < PAGE_COUNT; i++) {
+        top_bar_in_t in = {.always = always, .forced = ui.top_forced[i], .warning = has_warning(i),
+                           .on_screen = seen && i == ui.page};
+        bool moved;
+        if (ui.top_changed) {
+            bool shown = always || in.forced || in.warning;
+            moved = shown != ui.top[i].shown;
+            top_bar_reset(&ui.top[i], shown, now_ms);
+        } else {
+            moved = top_bar_step(&ui.top[i], &in, now_ms);
+        }
+        if (moved) {
+            page_refresh((page_id_t)i, ui.store, now_ms);
+            changed = true;
+        }
+    }
+    ui.top_changed = false;
+    if (changed) {
+        update_bar();
+        forget_pictures();
+    }
+}
+
+/* The menu is pulled down from the title bar, and Home sees to its own. A page without the bar needs this. */
+static void finger_pressed(lv_event_t *e)
+{
+    (void)e;
+    lv_indev_get_point(ui.finger, &ui.pull_from);
+    ui.may_pull = ui.pull_from.y < PULL_FROM && ui.page != PAGE_HOME && !shell_bar_on(ui.page) && !ui.in_settings &&
+                  ui.sub_back == nullptr && cover_shown() == COVER_NONE && !menu_shown() && !all_pages_screen_shown();
+}
+
+static void finger_pull(void)
+{
+    if (!ui.may_pull || !finger_down()) {
+        return;
+    }
+    lv_point_t p;
+    lv_indev_get_point(ui.finger, &p);
+    int down = p.y - ui.pull_from.y, aside = LV_ABS(p.x - ui.pull_from.x);
+    if (aside >= PULL) {
+        ui.may_pull = false;   /* it changes the page */
+    } else if (down >= PULL && !slide_active()) {
+        ui.may_pull = false;
+        lv_indev_wait_release(ui.finger);   /* the finger is still down: no tap on what lies there now */
+        menu_show(true);
+    }
+}
+
+static void watch_finger(void)
+{
+    for (lv_indev_t *i = lv_indev_get_next(nullptr); i != nullptr; i = lv_indev_get_next(i)) {
+        if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) {
+            ui.finger = i;
+            lv_indev_add_event_cb(i, finger_pressed, LV_EVENT_PRESSED, nullptr);
+            return;
+        }
+    }
 }
 
 /* The slider, the night and Screen off all come through here. With a backlight it is set, else a see-through black layer
@@ -134,6 +242,7 @@ void shell_frame(void)
         refresh_dim();   /* the light comes on over a finished picture */
     }
     all_pages_screen_finger();
+    finger_pull();
     if (!slide_active()) {
         menu_frame();
         all_pages_screen_frame();
@@ -321,8 +430,18 @@ static void ask_refresh(void)
     ui.updating_since = lv_tick_get();
 }
 
-static const menu_actions_t ACTIONS = {
-    .settings = open_settings, .wifi = open_settings, .screen_off = screen_off, .refresh = ask_refresh};
+static uint32_t now_ms_at_touch(void);
+
+/* The time as it is this moment, for the menu: its picture must not show the minute of the last tick. */
+static void clock_text(char *buf, size_t n)
+{
+    time_rec_t time;
+    bool have = store_read(ui.store, STORE_TIME, &time, sizeof time, now_ms_at_touch(), nullptr) && time.hour >= 0;
+    clockfmt_time(buf, n, nullptr, 0, have ? time.hour : -1, have ? time.minute : 0, ui.settings->v.time_fmt != TIME_FMT_12H);
+}
+
+static const menu_actions_t ACTIONS = {.settings = open_settings, .wifi = open_settings, .screen_off = screen_off,
+                                       .refresh = ask_refresh, .clock = clock_text};
 
 /* ---- the all-pages screen ---- */
 
@@ -527,6 +646,8 @@ static void on_setting(const char *key, void *user)
         refresh_dim();
     } else if (strcmp(key, "time.fmt") == 0) {
         refresh_clock();
+    } else if (strcmp(key, "pg.bar") == 0) {
+        ui.top_changed = true;   /* shell_tick() lays the pages out again, once no finger is down */
     } else if (strcmp(key, "pg.order") == 0 || strcmp(key, "pg.hide") == 0) {
         pages_arrange(ui.tiles, ui.swipes);
         go_to_page(ui.page);
@@ -583,6 +704,10 @@ void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store)
     screen_power_init(&ui.power, 0);
     focus_init(&ui.focus, (int)settings->v.focus_mins);
     pages_init(settings);
+    for (int i = 0; i < PAGE_COUNT; i++) {
+        top_bar_reset(&ui.top[i], settings->v.top_bar != 0, 0);
+    }
+    watch_finger();
     lv_obj_set_style_bg_color(parent, STYLE_BACKGROUND, 0);
     lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
     lv_obj_set_scrollable(parent, false);
@@ -674,6 +799,7 @@ void shell_tick(uint32_t now_ms)
     for (int i = 0; i < PAGE_COUNT; i++) {
         page_refresh((page_id_t)i, ui.store, now_ms);
     }
+    step_bars(now_ms);
     refresh_menu(now_ms);
     if (all_pages_screen_shown()) {
         all_pages_screen_set_dots(all_pages_dots(now_ms));

@@ -206,8 +206,8 @@ static void sheet_charts(void)
     for (int i = 0; i < 3; i++) {
         add_block(rect(16 + i * 333, 60, i == 2 ? 318 : 319, 376), BLOCK_NORMAL, GRID_BLOCK_RADIUS);
     }
-    add_block(GRID_SYSTEM_DISKS, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
-    add_block(GRID_SYSTEM_NETWORK, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
+    add_block(layout_grid(true)->system_disks, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
+    add_block(layout_grid(true)->system_network, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
     show_blocks();
     title_bar("System");
     for (int i = 0; i < 3; i++) {
@@ -272,7 +272,7 @@ static void price(layout_rect_t at, bool up, bool dim, int seed)
 
 static void sheet_prices(void)
 {
-    add_block(GRID_STOCKS_DETAIL, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
+    add_block(layout_grid(true)->stocks_detail, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
     add_block(rect(16, 344, 374, 92), BLOCK_NORMAL, GRID_BLOCK_RADIUS);
     blocks[1].dim = true;
     add_block(rect(404, 344, 374, 92), BLOCK_NORMAL, GRID_BLOCK_RADIUS);

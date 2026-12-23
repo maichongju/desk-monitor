@@ -131,8 +131,9 @@ void printer_qr(printer_canvas_t *c, layout_rect_t at, const char *text, const c
 
 void printer_message(printer_canvas_t *c, const printer_message_t *message, int icon, lv_event_cb_t clicked)
 {
-    printer_block(c, GRID_PAGE, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
-    (void)state_view_message(c->page, &(state_view_message_t){.at = GRID_PAGE,
+    const layout_rect_t at = layout_grid(c->bar)->page;   /* a state of the page, or of the setup over it */
+    printer_block(c, at, BLOCK_NORMAL, GRID_BLOCK_RADIUS);
+    (void)state_view_message(c->page, &(state_view_message_t){.at = at,
                                                               .sentence = message->sentence,
                                                               .hint = message->hint,
                                                               .button = clicked != nullptr ? message->button : nullptr,

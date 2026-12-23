@@ -13,19 +13,16 @@
 /* The picture lies between the words over the chart and the times under it, inside the block's edge. All that follows is
  * measured from its top left corner. */
 constexpr int TOP = 47;
-constexpr int H = 150;
-constexpr int W = GRID_WEATHER_CHART.w - 2;
+constexpr int W = 690 - 2;                /* the block is as wide with the title bar as without */
 constexpr float HOUR_X = 38;          /* the middle of the first hour */
 constexpr float HOUR_W = 26.7f;
 constexpr float LINE_TOP = 66;        /* the line keeps between these two */
-constexpr float LINE_BOTTOM = 124;
 constexpr float COLOR_TOP = 62;       /* and takes its colour from its height, between here and the bottom */
 constexpr float LINE_SPAN = 4;        /* degrees C: a day that changes less stays flatter */
 constexpr float LINE_WIDTH = 5;
 constexpr float OUTLINE_WIDTH = 9;
 constexpr float BAR_W = 20;
 constexpr float BAR_RADIUS = 5;
-constexpr float BAR_SCALE = .86f;     /* pixels for a percent */
 constexpr float DOT = 9.5f;
 constexpr float DOT_INSIDE = 6.5f;
 #define NIGHT_OPA   .5f
@@ -40,19 +37,32 @@ constexpr int PICTURE_Y = 12;
 constexpr int DEGREES_X = 26;         /* from the middle of the hour */
 constexpr int DEGREES_Y = 85;         /* these are measured from the top of the block */
 constexpr int TIME_X = -16;
-constexpr int TIME_Y = 222;
-constexpr int CHANCE_Y = 186;
 constexpr int CHANCE_EDGE = 50;       /* its middle stays this far from the sides */
+
+/* The block is higher without the title bar, and the chart with it. */
+typedef struct {
+    int16_t h;               /* of the picture */
+    float   line_bottom;
+    float   bar_scale;       /* pixels for a percent */
+    int16_t time, chance;    /* baselines from the top of the block */
+} heights_t;
+
+static const heights_t HEIGHTS[2] = {
+    [true] = {150, 124, .86f, 222, 186},
+    [false] = {194, 160, 1.18f, 266, 230},
+};
 
 typedef struct {
     overlay_t       over;             /* first: overlay.h frees the whole */
     weather_chart_t data;
     bool            old, drawn;
+    const heights_t *m;
     float           line[W];          /* the height of the line at each column; NAN: no line */
     uint8_t         scratch[];        /* for the small pictures, and what lies under one */
 } hours_t;
 
 static struct {
+    bool      bar;
     hours_t  *hours;                  /* nullptr when memory ran out: the words still show */
     lv_obj_t *degrees[MARKS], *time[MARKS], *chance;
 } ch;
@@ -80,7 +90,7 @@ static void draw_nights(hours_t *h)
         /* An hour's own strip; the first and the last one reach the sides of the block. */
         int from = i == 0 ? 0 : (int)(hour_x(i) - HOUR_W / 2 + .5f);
         int to = i == WEATHER_CHART_HOURS - 1 ? W : (int)(hour_x(i) + HOUR_W / 2 + .5f);
-        for (int y = 0; y < H; y++) {
+        for (int y = 0; y < h->over.h; y++) {
             for (int x = from; x < to; x++) {
                 overlay_mix(pixel(&h->over, x, y), shade, NIGHT_OPA);
             }
@@ -91,8 +101,8 @@ static void draw_nights(hours_t *h)
 static void draw_bar(hours_t *h, float left, float height)
 {
     style_ramp_t color = h->old ? style_dim_ramp(STYLE_RAIN_BAR, STYLE_BACKGROUND) : STYLE_RAIN_BAR;
-    float top = (float)H - height, r = LV_MIN(BAR_RADIUS, height / 2);
-    for (int y = (int)top; y < H; y++) {
+    float top = (float)h->over.h - height, r = LV_MIN(BAR_RADIUS, height / 2);
+    for (int y = (int)top; y < h->over.h; y++) {
         lv_color_t c = overlay_ramp(color.from, color.to, ((float)y + .5f - top) / height);
         for (int x = (int)left; x < W && (float)x < left + BAR_W; x++) {
             float d = overlay_box_distance((float)x + .5f - left, (float)y + .5f - top, BAR_W, height, r);
@@ -112,9 +122,9 @@ static void find_line(hours_t *h)
             high = LV_MAX(high, d->temp[i]);
         }
     }
-    float scale = (LINE_BOTTOM - LINE_TOP) / LV_MAX(high - low, LINE_SPAN);
+    float scale = (h->m->line_bottom - LINE_TOP) / LV_MAX(high - low, LINE_SPAN);
     for (int i = 0; i < WEATHER_CHART_HOURS; i++) {
-        y[i] = i < d->count ? LINE_BOTTOM - (d->temp[i] - low) * scale : NAN;
+        y[i] = i < d->count ? h->m->line_bottom - (d->temp[i] - low) * scale : NAN;
     }
     for (int x = 0; x < W; x++) {
         float at = ((float)x + .5f - HOUR_X) / HOUR_W;
@@ -133,13 +143,14 @@ static void find_line(hours_t *h)
 
 static void draw_fill(hours_t *h, style_ramp_t color)
 {
-    float top = H;
+    int   high = h->over.h;
+    float top = (float)high;
     for (int x = 0; x < W; x++) {
         top = isnan(h->line[x]) ? top : LV_MIN(top, h->line[x]);
     }
     for (int x = 0; x < W; x++) {
-        for (int y = isnan(h->line[x]) ? H : (int)h->line[x]; y < H; y++) {
-            float down = ((float)y + .5f - top) / ((float)H - top);
+        for (int y = isnan(h->line[x]) ? high : (int)h->line[x]; y < high; y++) {
+            float down = ((float)y + .5f - top) / ((float)high - top);
             float cover = LV_CLAMP(0.0f, (float)y + 1 - h->line[x], 1.0f);
             overlay_mix(pixel(&h->over, x, y), overlay_ramp(color.from, color.to, down), cover * FILL_OPA * LV_CLAMP(0.0f, 1 - down, 1.0f));
         }
@@ -152,12 +163,12 @@ static void draw_line(hours_t *h, style_ramp_t color)
     lv_color_t outline = weather_ink(STYLE_CHART_OUTLINE, h->old);
     for (int x = 0; x < W; x++) {
         int y0, y1;
-        overlay_line_rows(h->line, W, H, x, REACH, &y0, &y1);
+        overlay_line_rows(h->line, W, h->over.h, x, REACH, &y0, &y1);
         for (int y = y0; y <= y1; y++) {
             float d = overlay_line_distance(h->line, W, x, y, REACH);
             uint8_t *p = pixel(&h->over, x, y);
             overlay_mix(p, outline, overlay_cover(d - OUTLINE_WIDTH / 2) * OUTLINE_OPA);
-            overlay_mix(p, overlay_ramp(color.from, color.to, ((float)y + .5f - COLOR_TOP) / ((float)H - COLOR_TOP)),
+            overlay_mix(p, overlay_ramp(color.from, color.to, ((float)y + .5f - COLOR_TOP) / ((float)h->over.h - COLOR_TOP)),
                         overlay_cover(d - LINE_WIDTH / 2));
         }
     }
@@ -170,7 +181,7 @@ static void draw_dot(hours_t *h)
     if (isnan(cy)) {
         return;
     }
-    for (int y = LV_MAX((int)(cy - DOT - 1), 0); y < H && (float)y < cy + DOT + 1; y++) {
+    for (int y = LV_MAX((int)(cy - DOT - 1), 0); y < h->over.h && (float)y < cy + DOT + 1; y++) {
         for (int x = (int)(HOUR_X - DOT - 1); (float)x < HOUR_X + DOT + 1; x++) {
             float d = hypotf((float)x + .5f - HOUR_X, (float)y + .5f - cy);
             overlay_mix(pixel(&h->over, x, y), weather_ink(STYLE_CHART_OUTLINE, h->old), overlay_cover(d - DOT));
@@ -206,7 +217,7 @@ static void draw(hours_t *h)
     draw_fill(h, color);
     for (int i = 0; i < d->count; i++) {
         if (d->rain[i] > 0) {
-            draw_bar(h, hour_x(i) - BAR_W / 2, (float)d->rain[i] * BAR_SCALE);
+            draw_bar(h, hour_x(i) - BAR_W / 2, (float)d->rain[i] * h->m->bar_scale);
         }
     }
     draw_line(h, color);
@@ -229,23 +240,26 @@ static void redraw_cb(lv_event_t *e)
 
 /* ---- the block ---- */
 
-void weather_chart_build(lv_obj_t *page, bool old)
+void weather_chart_build(lv_obj_t *page, bool old, bool bar)
 {
-    const layout_rect_t at = GRID_WEATHER_CHART;
+    ch.bar = bar;
+    const heights_t *m = &HEIGHTS[bar];
+    const layout_rect_t at = layout_grid(bar)->weather_chart;
     ch.hours = lv_malloc_zeroed(sizeof *ch.hours + weather_draw_memory(PICTURE) + PICTURE * PICTURE * 3);
-    if (ch.hours != nullptr && !overlay_init(&ch.hours->over, page, at.x + 1, at.y + TOP, W, H, redraw_cb)) {
+    if (ch.hours != nullptr && !overlay_init(&ch.hours->over, page, at.x + 1, at.y + TOP, W, m->h, redraw_cb)) {
         lv_free(ch.hours);
         ch.hours = nullptr;
     }
     if (ch.hours != nullptr) {
         ch.hours->old = old;
+        ch.hours->m = m;
     }
     for (int i = 0; i < MARKS; i++) {
         int x = at.x + 1 + (int)(hour_x(i * STEP) + .5f);
         ch.degrees[i] = text_at(page, x + DEGREES_X, at.y + DEGREES_Y, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, weather_ink(STYLE_TEXT, old));
-        ch.time[i] = text_at(page, x + TIME_X, at.y + TIME_Y, LV_TEXT_ALIGN_LEFT, STYLE_LABEL, weather_ink(STYLE_QUIET, old));
+        ch.time[i] = text_at(page, x + TIME_X, at.y + m->time, LV_TEXT_ALIGN_LEFT, STYLE_LABEL, weather_ink(STYLE_QUIET, old));
     }
-    ch.chance = text_at(page, 0, at.y + CHANCE_Y, LV_TEXT_ALIGN_CENTER, STYLE_LABEL, weather_ink(STYLE_TEXT, old));
+    ch.chance = text_at(page, 0, at.y + m->chance, LV_TEXT_ALIGN_CENTER, STYLE_LABEL, weather_ink(STYLE_TEXT, old));
 }
 
 void weather_chart_refresh(const weather_chart_t *d, bool fahrenheit, bool use24)
@@ -270,7 +284,7 @@ void weather_chart_refresh(const weather_chart_t *d, bool fahrenheit, bool use24
     if (d->peak >= 0) {
         snprintf(words, sizeof words, "%d%%", d->rain[d->peak]);
         int x = (int)LV_CLAMP((float)CHANCE_EDGE, hour_x(d->peak), (float)(W - CHANCE_EDGE));
-        lv_obj_set_x(ch.chance, GRID_WEATHER_CHART.x + 1 + x);
+        lv_obj_set_x(ch.chance, layout_grid(ch.bar)->weather_chart.x + 1 + x);
     }
     text_set(ch.chance, words);
     hours_t *h = ch.hours;

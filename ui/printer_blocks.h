@@ -19,6 +19,7 @@ typedef struct {
     block_t   blocks[BLOCK_MAX];
     int       count;
     bool      old;      /* everything half as strong */
+    bool      bar;      /* the title bar stands over it */
 } printer_canvas_t;
 
 /* ---- helpers, in printer_blocks.c ---- */

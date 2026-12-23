@@ -14,19 +14,21 @@
 
 /* In a block, from its top left corner. */
 constexpr int PAD = 24;
-constexpr int NAME_Y = 45;
-constexpr int PLAN_Y = 41;
-constexpr int SESSION_Y = 130;        /* the baseline of the large number */
-constexpr int SESSION_LABEL_Y = 92;
-constexpr int SESSION_RESET_Y = 126;
-constexpr int SESSION_BAR_Y = 150;
-constexpr int WEEK_Y = 260;
-constexpr int WEEK_LABEL_Y = 226;
-constexpr int WEEK_RESET_Y = 260;
-constexpr int WEEK_BAR_Y = 282;
-constexpr int NOTE_Y = 344;
 constexpr int BAR_H = 14;
 constexpr int SIGN_GAP = 5;
+
+/* The heights in a block, which is higher without the title bar (layout.h). */
+typedef struct {
+    int16_t name, plan;
+    int16_t session, session_label, session_reset, session_bar;   /* `session`: the baseline of the large number */
+    int16_t week, week_label, week_reset, week_bar;
+    int16_t note;
+} heights_t;
+
+static const heights_t HEIGHTS[2] = {
+    [true] = {45, 41, 130, 92, 126, 150, 260, 226, 260, 282, 344},
+    [false] = {49, 45, 142, 104, 138, 162, 290, 256, 290, 312, 382},
+};
 
 typedef struct {
     lv_obj_t *number, *sign, *reset, *bar;
@@ -44,6 +46,7 @@ static struct {
     half_t      half[USAGE_SERVICES];  /* by service; unused when it has no numbers */
     unsigned    shown;                 /* bit n: service n has a block */
     bool        built;
+    bool        bar;                   /* the title bar stands over it */
     usage_rec_t rec;
     time_rec_t  time;
     uint16_t    version;
@@ -67,34 +70,36 @@ static lv_obj_t *bar_at(int x, int y, int w)
 
 static void build_half(half_t *h, usage_id_t id, layout_rect_t at)
 {
+    const heights_t *y = &HEIGHTS[up.bar];
     int left = at.x + PAD, right = at.x + at.w - PAD;
     h->x = left;
-    words(left, at.y + NAME_Y, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, usage_name(id));
+    words(left, at.y + y->name, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, usage_name(id));
     if (id == USAGE_CODEX) {
-        words(right, at.y + PLAN_Y, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "Codex");
+        words(right, at.y + y->plan, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "Codex");
     }
-    h->session.number = words(left, at.y + SESSION_Y, LV_TEXT_ALIGN_LEFT, STYLE_VALUE, STYLE_TEXT, "");
-    h->session.sign = words(left, at.y + SESSION_Y, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, "%");
-    words(right, at.y + SESSION_LABEL_Y, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "5-hour limit");
-    h->session.reset = words(right, at.y + SESSION_RESET_Y, LV_TEXT_ALIGN_RIGHT, STYLE_BODY, STYLE_TEXT, "");
-    h->session.bar = bar_at(left, at.y + SESSION_BAR_Y, at.w - 2 * PAD);
-    h->week.number = words(left, at.y + WEEK_Y, LV_TEXT_ALIGN_LEFT, STYLE_LARGE, STYLE_TEXT, "");
+    h->session.number = words(left, at.y + y->session, LV_TEXT_ALIGN_LEFT, STYLE_VALUE, STYLE_TEXT, "");
+    h->session.sign = words(left, at.y + y->session, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, "%");
+    words(right, at.y + y->session_label, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "5-hour limit");
+    h->session.reset = words(right, at.y + y->session_reset, LV_TEXT_ALIGN_RIGHT, STYLE_BODY, STYLE_TEXT, "");
+    h->session.bar = bar_at(left, at.y + y->session_bar, at.w - 2 * PAD);
+    h->week.number = words(left, at.y + y->week, LV_TEXT_ALIGN_LEFT, STYLE_LARGE, STYLE_TEXT, "");
     h->week.sign = nullptr;
-    words(right, at.y + WEEK_LABEL_Y, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "Weekly limit");
-    h->week.reset = words(right, at.y + WEEK_RESET_Y, LV_TEXT_ALIGN_RIGHT, STYLE_BODY, STYLE_TEXT, "");
-    h->week.bar = bar_at(left, at.y + WEEK_BAR_Y, at.w - 2 * PAD);
-    h->note = words(left, at.y + NOTE_Y, LV_TEXT_ALIGN_LEFT, STYLE_BODY, STYLE_WARNING, "");
+    words(right, at.y + y->week_label, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "Weekly limit");
+    h->week.reset = words(right, at.y + y->week_reset, LV_TEXT_ALIGN_RIGHT, STYLE_BODY, STYLE_TEXT, "");
+    h->week.bar = bar_at(left, at.y + y->week_bar, at.w - 2 * PAD);
+    h->note = words(left, at.y + y->note, LV_TEXT_ALIGN_LEFT, STYLE_BODY, STYLE_WARNING, "");
 }
 
 static void build(void)
 {
     lv_obj_clean(up.page);
+    const layout_rect_t page = layout_grid(up.bar)->page;
     block_t blocks[USAGE_SERVICES];
     int     n = 0, shown = up.shown == 3 ? 2 : up.shown != 0 ? 1 : 0;
     if (shown == 0) {
-        blocks[0] = (block_t){.at = GRID_PAGE, .look = BLOCK_NORMAL, .radius = GRID_BLOCK_RADIUS};
+        blocks[0] = (block_t){.at = page, .look = BLOCK_NORMAL, .radius = GRID_BLOCK_RADIUS};
         state_view_message(up.page, &(state_view_message_t){
-                                        .at = GRID_PAGE,
+                                        .at = page,
                                         .sentence = "No usage yet",
                                         .hint = "Run the PC app on a computer where Claude Code or Codex is signed in.",
                                         .icon = ICON_AI});
@@ -105,9 +110,9 @@ static void build(void)
         if ((up.shown & (1u << i)) == 0) {
             continue;
         }
-        layout_rect_t at = GRID_PAGE;
+        layout_rect_t at = page;
         if (shown == 2) {
-            at.w = (int16_t)((GRID_PAGE.w - GRID_GAP) / 2);
+            at.w = (int16_t)((page.w - GRID_GAP) / 2);
             at.x = (int16_t)(at.x + n * (at.w + GRID_GAP));
         }
         blocks[n++] = (block_t){.at = at, .look = BLOCK_NORMAL, .radius = GRID_BLOCK_RADIUS};
@@ -171,21 +176,26 @@ void usage_page_refresh(const store_t *store, uint32_t now_ms)
         up.version = info.version;
     }
     bool known = heard && up.have;
-    if (up.built && !lv_obj_is_visible(up.page)) {
+    char note[48] = "";
+    if (known && usage_count(&up.rec) > 0) {
+        usage_old_note(note, sizeof note, usage_age_s(&up.rec, info.age_ms));
+    }
+    shell_bar_note(PAGE_USAGE, note, note[0] != '\0');   /* also while hidden: the bar over the page depends on it */
+    bool bar = shell_bar_on(PAGE_USAGE);
+    if (up.built && bar == up.bar && !lv_obj_is_visible(up.page)) {
         return;
     }
     unsigned shown = 0;
     for (int i = 0; known && i < USAGE_SERVICES; i++) {
         shown |= up.rec.service[i].have ? 1u << i : 0;
     }
-    if (!up.built || shown != up.shown) {
+    if (!up.built || shown != up.shown || bar != up.bar) {
         up.shown = shown;
+        up.bar = bar;
         up.built = true;
         build();
     }
-    char note[48] = "";
     if (shown != 0) {
-        usage_old_note(note, sizeof note, usage_age_s(&up.rec, info.age_ms));
         int64_t now = usage_now(&up.rec, info.age_ms);
         (void)store_read(store, STORE_TIME, &up.time, sizeof up.time, now_ms, nullptr);
         int offset = usage_offset(&up.time, now);
@@ -195,5 +205,4 @@ void usage_page_refresh(const store_t *store, uint32_t now_ms)
             }
         }
     }
-    shell_bar_note(PAGE_USAGE, note, note[0] != '\0');
 }

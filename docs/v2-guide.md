@@ -26,7 +26,7 @@ The screen is 1280 x 452. All numbers are pixels.
 | Thing | Value |
 | --- | --- |
 | Margin left, right and bottom | 16 |
-| Margin top | 16 on Home, 60 on every other page (under the title bar) |
+| Margin top | 16 on Home, 60 on every other page (under the title bar), 16 on every page while the title bar is off |
 | Gap between blocks | 14 |
 | Gap between tiles (small blocks of one kind) | 10 (12 for the printer's filament units) |
 | Corner radius | block 26, tile 22, control 16, list row 14 |
@@ -36,6 +36,14 @@ The screen is 1280 x 452. All numbers are pixels.
 Every column on a page starts at the same top edge and ends at the same bottom edge (436). The owner calls a page unbalanced when neighbours differ in **height**; different widths are fine.
 
 **Title bar** (every page except Home): back arrow and page name at the left, clock at the right, both 24 px, in the 44 px above the blocks. A short note may sit in the centre ("11 in range", "Updated 35 min ago"). Home has no title bar: its own clock is the clock.
+
+**Top bar off** (Settings, Pages, "Top bar"; on by default). The six other pages have no title bar: their blocks start at y 16 and are 44 px higher. Settings, "Edit stocks", "Add stock", the warnings, the setup and "Choose your printer" keep theirs.
+
+- While a page has something the bar would show as a warning (old data, no Wi-Fi with old data, a printer warning or notice), the bar comes back on that page and the page takes its usual layout. So that it does not flip, a warning must last 5 seconds to bring it, and it stays 15 seconds after the warning is over. A page out of sight keeps the bar while the warning lasts and drops it with it.
+- The layout never changes during a slide or while a finger is on the screen.
+- Without the bar there is no back arrow. Swiping, the all-pages screen and the menu remain; a hidden page opened from Home is left through the all-pages screen.
+- The menu is pulled down from the top 80 px, as on Home.
+- The sizes of both are in `ui/layout.h` (`layout_grid()`) and in a small table at the top of each page's file; when the bar shows is in `core/top_bar.c`.
 
 **Touch.** Anything you can tap is at least 48 px high, with 52 px for buttons and switches, 62 px for Settings names and 66 px for keyboard keys. The whole block or row is the target, not the icon in it.
 
@@ -53,7 +61,7 @@ Every column on a page starts at the same top edge and ends at the same bottom e
 | AI usage | two halves at y 60, 617 x 376 (x 16 and 647); with one service one block over the whole width |
 | Flights | radar 16,60,374,376; plane 404,60,860,150; list 404,224,860,212 with 48 px rows |
 | Settings | names 16,60,300,376; controls 330,60,934,376 |
-| Pull-down menu | 16,12,1248,292 |
+| Pull-down menu | 16,12,1248,292. Top row: the time (80 px, x 23, baseline 86), the sun at x 246, the brightness slider 721 wide from x 300, the percent, Settings |
 | All pages | four tiles in a row, 301 wide at x 16, 332, 647, 963; rows from y 16, 14 apart, 203 high, or 170 with more than eight |
 
 Home's top row without stocks is CPU and GPU at 367 wide each, or the days at 748. With nothing for the bottom row and nothing to move down to it, the top row is 420 high.
@@ -289,7 +297,7 @@ The categories are a list that scrolls, at the left; the rows of the chosen one 
 
 - **A row is never removed without asking.** Forget a network, remove the PC and remove the printer turn their row into a question with Cancel and the answer in red.
 - **Wi-Fi** scans when its category is opened. A tap joins a saved or open network and asks for the password of another, or of a saved one that was refused. The typed password stays on the screen while the network answers, so a wrong one can be corrected; it is wiped when the screen closes and never logged. The keys do nothing while joining.
-- **Pages:** the arrows move a page, the switch takes it out of the swipe order; both act at once. Home is not in the list. A hidden page can still be opened from its block on Home, and then only the back arrow leads away.
+- **Pages:** first "Top bar", "Name and time above each page" (section 2). Then the pages: the arrows move a page, the switch takes it out of the swipe order; both act at once. Home is not in the list. A hidden page can still be opened from its block on Home; it cannot be swiped, so the back arrow or, without the bar, the all-pages screen leads away.
 - **Units** say what Auto means now. A distance keeps its step when the flight units change. The heat limit reads in the temperature unit; the stored step is the same.
 - **The two times** of the night and the bedside clock are saved as they turn; the title bar says how long they are, also across midnight. The same time twice is "Never off" or "Never on", as the clock does it. Minutes step by five; other minutes set from outside stay until the minute drum is turned.
 - **Set time** changes nothing before "Set". A day past the end of a month becomes its last.
@@ -316,10 +324,10 @@ A tile for every page, so that no page is more than two touches away.
 
 ### Moving around **(proposed where the mockup shows no gesture)**
 
-- Tap a block on Home to open its page. The back arrow returns to Home.
+- Tap a block on Home to open its page. The back arrow returns to Home; without the top bar, the all-pages screen does.
 - Swipe left and right to change page, as today. Pages has their order.
 - Swipe up from the bottom edge for all pages (above).
-- Swipe down from the top for the menu: brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings. It closes on a tap beside it, a swipe up, or after 8 seconds without a touch. It slides in from the top over the darkened page (0.24 s) and out again (0.18 s); on the board that is one finished picture moving, not a drawing for every step. Settings and Screen off take the screen at once.
+- Swipe down from the top for the menu: the time, brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings. It closes on a tap beside it, a swipe up, or after 8 seconds without a touch. It slides in from the top over the darkened page (0.24 s) and out again (0.18 s); on the board that is one finished picture moving, not a drawing for every step. Settings and Screen off take the screen at once.
 - A tap on a lit "Time is up" or "Print failed" only sends it away. A tap on the running Focus timer opens the menu, where its buttons are.
 - After sunset every page is about 20% dimmer.
 - The bedside clock comes during its hours after one minute without a touch, but not over Settings, an edit screen or a Focus timer. A touch goes back to Home. How it combines with sleep and the night hours is in [design.md](design.md), section 6.
@@ -348,7 +356,7 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | File | Holds |
   | --- | --- |
   | `ui/style.h` | every colour, font and icon size of this guide |
-  | `ui/layout.h` | the grid numbers of section 2 |
+  | `ui/layout.h` | the grid numbers of section 2, with and without the title bar |
   | `ui/block.*` | blocks and tiles, lit and normal, drawn into the still picture; `block_create()` is one that draws itself, for the menu |
   | `ui/chart.*`, `ui/ring.*` | line charts and rings |
   | `ui/controls.*` | button, switch, choice bar, slider, settings row |

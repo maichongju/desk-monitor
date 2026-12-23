@@ -85,6 +85,13 @@ void shell_bar_alert(int page, const char *text, bool notice, void (*on_tap)(voi
 /* Open or close the pull-down menu, the all-pages screen and the Settings screen without a touch (screenshots and tests).
  * The all-pages screen does not open over Settings, a sub-page, the menu or a cover. */
 void shell_show_menu(bool on);
+
+/* Whether the page stands under the title bar now: always with the "Top bar" switch on, else only while it has a warning
+ * in it (top_bar.h). Never Home. A page lays out its blocks by this and builds them again when it changes. */
+bool shell_bar_on(int page);
+
+/* A screen of the page that cannot do without its name in the bar, such as "Choose your printer". */
+void shell_bar_force(int page, bool on);
 void shell_show_all_pages(bool on);
 void shell_show_settings(bool on);
 void shell_show_cover(cover_kind_t kind);
