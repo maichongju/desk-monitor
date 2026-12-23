@@ -220,7 +220,7 @@ static void done_words(char *buf, size_t cap, const store_t *store)
     time_rec_t time;
     int minute = -1;
     if (store_read(store, STORE_TIME, &time, sizeof time, pp.now_ms, nullptr)) {
-        minute = time.hour * 60 + time.minute;
+        minute = time_rec_minute(&time);
     }
     home_done_line(buf, cap, minute, (int)pp.rec.remaining_min, pp.settings->v.time_fmt != TIME_FMT_12H, false);
 }

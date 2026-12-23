@@ -46,6 +46,11 @@ void printer_setup_screen_set(printer_setup_t *setup, const char *url, printer_l
     snprintf(su.url, sizeof su.url, "%s", url != nullptr ? url : "");
 }
 
+bool printer_setup_screen_code_shown(void)
+{
+    return su.setup != nullptr && printer_setup_is_open(su.setup);
+}
+
 bool printer_setup_screen_ready(void)
 {
     return su.setup != nullptr;

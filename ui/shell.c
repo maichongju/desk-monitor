@@ -3,12 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "bedside.h"
 #include "clockfmt.h"
 #include "layout.h"
 #include "menu.h"
 #include "pages.h"
 #include "records.h"
+#include "screen_power.h"
 #include "settings_page.h"
 #include "slide.h"
 #include "style.h"
@@ -55,6 +55,10 @@ static struct {
     bool           wifi_lost;
     uint32_t       wifi_since;            /* when the connection was last up */
     bool           night;
+    screen_power_t power;                  /* what the screen shows: the pages, the bedside clock or nothing */
+    bool           blanked;                /* off and drawn black: nothing more is drawn */
+    bool           waking;                 /* dark until the first picture is drawn */
+    uint32_t       tick_now, tick_lv;      /* the last shell_tick()'s clock, and LVGL's at that moment */
     bool           updating;
     uint32_t       updating_since;
 #ifdef DASH_DEV_BUILD
@@ -64,6 +68,8 @@ static struct {
 } ui;
 
 /* ---- the bar ---- */
+
+static void refresh_pages(uint32_t now_ms);
 
 static void update_bar(void)
 {
@@ -89,7 +95,7 @@ static void refresh_dim(void)
 {
     int percent = (int)ui.settings->v.brightness * (ui.night && cover_shown() != COVER_BEDSIDE ? NIGHT_PERCENT : 100) / 100;
     if (ui.light != nullptr) {
-        ui.light->set(ui.light->ctx, cover_shown() == COVER_OFF ? 0 : percent);
+        ui.light->set(ui.light->ctx, cover_shown() == COVER_OFF || ui.waking ? 0 : percent);
         return;
     }
     lv_obj_set_style_bg_opa(ui.dim, (lv_opa_t)((100 - percent) * 255 * 9 / 1000), 0);
@@ -109,6 +115,17 @@ void shell_set_slide(const hal_slide_t *slide, const store_t *store)
 
 void shell_frame(void)
 {
+    lv_display_t *disp = lv_obj_get_display(ui.tv);
+    if (cover_shown() == COVER_OFF && !ui.blanked && !slide_active()) {
+        lv_refr_now(disp);   /* black, and then nothing is drawn until the screen comes on */
+        lv_display_enable_invalidation(disp, false);
+        ui.blanked = true;
+    }
+    if (ui.waking) {
+        lv_refr_now(disp);
+        ui.waking = false;
+        refresh_dim();   /* the light comes on over a finished picture */
+    }
     slide_frame(ui.page, !ui.in_settings && cover_shown() == COVER_NONE && !menu_shown());
 }
 
@@ -286,9 +303,43 @@ static void refresh_menu(uint32_t now_ms)
 
 /* ---- the covers ---- */
 
+/* The clock of shell_tick(), also between two ticks. */
+static uint32_t now_ms_at_touch(void)
+{
+    return ui.tick_now + lv_tick_elaps(ui.tick_lv);
+}
+
+/* Puts the cover of `kind` up or takes it away. A screen that was off is brought up to date before it is lit. */
+static void apply_cover(cover_kind_t kind)
+{
+    cover_kind_t was = cover_shown();
+    if (kind != COVER_NONE) {
+        menu_show(false);
+    }
+    bool wake = was == COVER_OFF && kind != COVER_OFF;
+    if (wake) {
+        ui.waking = true;
+        if (ui.blanked) {
+            lv_display_t *disp = lv_obj_get_display(ui.tv);
+            ui.blanked = false;
+            lv_display_enable_invalidation(disp, true);
+            lv_obj_invalidate(lv_screen_active());
+            lv_obj_invalidate(lv_display_get_layer_top(disp));
+        }
+    }
+    cover_show(kind);
+    update_hidden();
+    if (wake) {
+        slide_forget();   /* the pictures of the neighbours are from before */
+        refresh_pages(now_ms_at_touch());
+    }
+}
+
 static void uncovered(cover_kind_t was)
 {
-    update_hidden();
+    screen_power_touch(&ui.power, now_ms_at_touch());
+    cover_show(was);   /* cover.c has taken it away already; apply_cover() wants to see what it was */
+    apply_cover(COVER_NONE);
     if (was == COVER_BEDSIDE) {
         shell_show_page(PAGE_HOME);
     }
@@ -296,27 +347,29 @@ static void uncovered(cover_kind_t was)
 
 void shell_show_cover(cover_kind_t kind)
 {
-    menu_show(false);
-    cover_show(kind);
-    update_hidden();
+    static const screen_show_t SHOWS[] = {[COVER_NONE] = SCREEN_PAGES, [COVER_OFF] = SCREEN_OFF, [COVER_BEDSIDE] = SCREEN_CLOCK};
+    screen_power_set(&ui.power, SHOWS[kind], now_ms_at_touch());
+    apply_cover(kind);
 }
 
-static void refresh_bedside(void)
+/* "Screen off", sleep, the night and the bedside clock: core/screen_power.c decides. */
+static void refresh_cover(uint32_t now_ms)
 {
     const settings_values_t *v = &ui.settings->v;
-    int minute = ui.have_time ? ui.time.hour * 60 + ui.time.minute : -1;
-    if (cover_shown() == COVER_BEDSIDE) {
-        if (v->bed_on != 0 && minute >= 0 && !bedside_hours((int)v->bed_from, (int)v->bed_to, minute)) {
-            shell_show_cover(COVER_NONE);   /* the hours are over */
-        }
-        return;
-    }
-    /* Not over something the owner is in the middle of, nor over a timer. */
-    bool busy = cover_shown() != COVER_NONE || ui.in_settings || ui.sub_back != nullptr || menu_shown() ||
-                ui.focus.state != FOCUS_IDLE || ui.focus.done;
-    uint32_t idle = lv_display_get_inactive_time(lv_obj_get_display(ui.tv));
-    if (!busy && bedside_due(v->bed_on != 0, (int)v->bed_from, (int)v->bed_to, minute, idle)) {
-        shell_show_cover(COVER_BEDSIDE);
+    screen_power_in_t in = {
+        .idle_ms = lv_display_get_inactive_time(lv_obj_get_display(ui.tv)),
+        .minute = ui.have_time ? time_rec_minute(&ui.time) : -1,
+        .sleep_s = v->sleep_s,
+        .night_on = v->auto_off != 0, .night_from = (int)v->off_from, .night_to = (int)v->off_to,
+        .clock_on = v->bed_on != 0, .clock_from = (int)v->bed_from, .clock_to = (int)v->bed_to,
+        .focus = ui.focus.state != FOCUS_IDLE || ui.focus.done,
+        .code = settings_page_code_shown(),
+        .busy = ui.in_settings || ui.sub_back != nullptr,
+    };
+    static const cover_kind_t COVERS[] = {[SCREEN_PAGES] = COVER_NONE, [SCREEN_CLOCK] = COVER_BEDSIDE, [SCREEN_OFF] = COVER_OFF};
+    cover_kind_t want = COVERS[screen_power_run(&ui.power, &in, now_ms)];
+    if (want != cover_shown()) {
+        apply_cover(want);
     }
 }
 
@@ -421,6 +474,8 @@ void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store)
     ui.settings = settings;
     ui.store = store;
     ui.wifi_since = lv_tick_get();
+    ui.time.hour = -1;
+    screen_power_init(&ui.power, 0);
     focus_init(&ui.focus, (int)settings->v.focus_mins);
     pages_init(settings);
     lv_obj_set_style_bg_color(parent, STYLE_BACKGROUND, 0);
@@ -477,24 +532,39 @@ static void refresh_dev(uint32_t now)
 }
 #endif
 
+/* Everything that was left alone while the screen was off. */
+static void refresh_pages(uint32_t now_ms)
+{
+    refresh_clock();
+    refresh_night(now_ms);
+    for (int i = 0; i < PAGE_COUNT; i++) {
+        page_refresh((page_id_t)i, ui.store, now_ms);
+    }
+}
+
 void shell_tick(uint32_t now_ms)
 {
+    ui.tick_now = now_ms;
+    ui.tick_lv = lv_tick_get();
     if (slide_active()) {
         return;   /* refreshing the pages takes longer than a step of the slide: they are brought up to date after it */
     }
     /* The time record is the only source of the clock. Without one it keeps "--:--". */
     time_rec_t t;
     if (store_read(ui.store, STORE_TIME, &t, sizeof t, now_ms, nullptr) &&
-        (!ui.have_time || memcmp(&t, &ui.time, sizeof t) != 0)) {
+        memcmp(&t, &ui.time, sizeof t) != 0) {
         ui.time = t;
-        ui.have_time = true;
+        ui.have_time = t.hour >= 0;
         refresh_clock();
     }
     (void)focus_tick(&ui.focus, lv_tick_get());   /* the same clock as the touches in menu.c */
-    focus_track_end(&ui.focus, ui.have_time ? ui.time.hour * 60 + ui.time.minute : -1);
+    focus_track_end(&ui.focus, ui.have_time ? time_rec_minute(&ui.time) : -1);
     refresh_wifi();
+    refresh_cover(now_ms);
+    if (cover_shown() == COVER_OFF) {
+        return;   /* nothing is drawn; the data keeps arriving in the store */
+    }
     refresh_night(now_ms);
-    refresh_bedside();
     for (int i = 0; i < PAGE_COUNT; i++) {
         page_refresh((page_id_t)i, ui.store, now_ms);
     }

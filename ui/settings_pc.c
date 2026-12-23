@@ -40,6 +40,11 @@ static bool connected(void)
     return pc.link != nullptr && pclink_full_access(pc.link);
 }
 
+bool settings_pc_code_shown(void)
+{
+    return pc.pairing != nullptr && pairing_is_open(pc.pairing);
+}
+
 /* ---- the pairing screen ---- */
 
 static void show(void);

@@ -37,6 +37,9 @@ bool        settings_use24(void);
 /* The pane is built again, soon and without losing its place: a row came or went, or its words changed. */
 void settings_pane_redraw(void);
 
+/* The pairing window is open (settings_pc.c). */
+bool settings_pc_code_shown(void);
+
 /* Empties the page for a screen and returns it. `title` must outlive the screen. */
 lv_obj_t *settings_screen_open(const char *title, const settings_screen_t *screen);
 void      settings_screen_close(void);   /* back to the pane */

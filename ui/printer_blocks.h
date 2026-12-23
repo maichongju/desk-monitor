@@ -107,6 +107,7 @@ void printer_warning_refresh(bool reported);   /* false: the printer does not re
 /* `setup` and `link` must outlive the UI; `url` is copied. */
 void printer_setup_screen_set(printer_setup_t *setup, const char *url, printer_link_t *link);
 bool printer_setup_screen_ready(void);
+bool printer_setup_screen_code_shown(void);   /* the setup window is open */
 
 /* Opens a setup window and shows it. `done` runs when it is over: cancelled, or `saved`. */
 void printer_setup_screen_open(printer_canvas_t *c, void (*done)(bool saved));

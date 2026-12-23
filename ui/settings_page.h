@@ -43,6 +43,9 @@ lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings);
 void settings_page_open(void);
 void settings_page_close(void);
 
+/* A code with a countdown is out (pairing a PC, setting up the printer): the screen stays on. */
+bool settings_page_code_shown(void);
+
 /* What the categories need beyond the settings. Each must outlive the UI; without it (nullptr, the default) its rows are
  * left out. The host calls wifi_poll() itself. */
 void settings_page_set_search(city_search_t *search);

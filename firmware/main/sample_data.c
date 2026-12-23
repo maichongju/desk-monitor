@@ -4,7 +4,6 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
 #include "base/logger.h"
 #include "flights/flights.h"
@@ -21,7 +20,6 @@ enum { STOCKS_PRESET = 0, FLIGHTS_PRESET = 0, PRINTER_PRESET = 0 };
 
 /* Often enough that nothing turns old. */
 constexpr uint32_t PC_STEP_MS = 250;
-constexpr uint32_t CLOCK_MS = 1000;
 constexpr uint32_t WEATHER_MS = 600'000;
 constexpr uint32_t STOCKS_MS = 30'000;
 constexpr uint32_t PRINTER_MS = 10'000;
@@ -34,21 +32,12 @@ static struct {
     mock_agent_t       agent;
     pclink_t           link;
     char               chosen[STOCK_SYMBOL_MAX];
-    uint32_t           next_pc, next_clock, next_weather, next_stocks, next_flights, next_printer;
+    uint32_t           next_pc, next_weather, next_stocks, next_flights, next_printer;
 } sd;
 
 static uint32_t now_ms(void)
 {
     return sd.clock->now_ms(sd.clock->ctx);
-}
-
-static void publish_time(void)
-{
-    time_t     t = (time_t)sd.clock->unix_s(sd.clock->ctx);
-    struct tm *lt = localtime(&t);
-    time_rec_t rec = {.hour = (int8_t)lt->tm_hour, .minute = (int8_t)lt->tm_min, .weekday = (int8_t)lt->tm_wday,
-                      .month = (int8_t)(lt->tm_mon + 1), .day = (int8_t)lt->tm_mday};
-    (void)store_publish(sd.store, STORE_TIME, &rec, sizeof rec, SRC_LIVE, now_ms());
 }
 
 static void publish_weather(void)
@@ -99,7 +88,7 @@ static void on_setting(const char *key, void *user)
 
 void sample_data_refresh(void)
 {
-    sd.next_pc = sd.next_clock = sd.next_weather = sd.next_stocks = sd.next_flights = sd.next_printer = now_ms();
+    sd.next_pc = sd.next_weather = sd.next_stocks = sd.next_flights = sd.next_printer = now_ms();
 }
 
 void sample_data_weather(int preset)
@@ -142,7 +131,6 @@ void sample_data_step(uint32_t now)
         uint32_t  period;
         void    (*publish)(void);
     } due[] = {
-        {&sd.next_clock, CLOCK_MS, publish_time},
         {&sd.next_weather, WEATHER_MS, publish_weather},
         {&sd.next_stocks, STOCKS_MS, publish_stocks},
         {&sd.next_flights, flights_preset_period_ms(FLIGHTS_PRESET), publish_flights},

@@ -1,6 +1,6 @@
 # System architecture (draft 1)
 
-Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator. On the board, the screen, touch and backlight run with sample data; saved settings, the clock, sleep, Wi-Fi and everything that needs the network are not built there yet. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
+Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator. On the board, the screen, touch, backlight, saved settings, sleep and a clock set by hand run with sample data; Wi-Fi and everything that needs the network are not built there yet. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
 
 ## 1. Parts and how they connect
 
@@ -117,7 +117,7 @@ LVGL is single-threaded. Any code outside the `ui` task asks the UI to do someth
 
 ### 2.4 Settings
 
-One **settings struct** is the source of truth, kept in NVS (small values) with a schema version.
+One **settings struct** is the source of truth, kept in NVS (small values). There is no schema version: each key is read by itself and a missing or out-of-range one takes its default.
 
 | Group | Keys (examples) | Notes |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ One **settings struct** is the source of truth, kept in NVS (small values) with 
 | `pages` | order, hidden pages | |
 | `pair` | hash of the paired PC agent's token, and that PC's name | not a `settings_set` group: kept in its own two keys (`pair.hash`, `pair.pc`) by `core/system/pairing.c`, written at once, never sent out |
 
-Mechanics: every change goes through `settings_set(group, patch)`, which validates (clamps and rejects unknown values), applies, notifies interested modules by group, and schedules a debounced NVS write (2 s). Touch, web page and PC agent all call this one function, so the three editors cannot disagree. Secrets are write-only through the API: the device answers "key set: yes/no", never the key. NVS is not encrypted in v1 (open decision 4).
+Mechanics: every change goes through `settings_set(group, patch)`, which validates (clamps and rejects unknown values), applies, notifies interested modules by group, and schedules a debounced NVS write (2 s). Touch, web page and PC agent all call this one function, so the three editors cannot disagree. A restart made by the program writes what is still waiting (`board_on_restart()`). On the board the store is NVS, namespace `dash` (`platform/esp/kv.c`): an unchanged value is not written again, a power cut leaves each key old or new, and the partition is erased only when ESP-IDF says it must (no free page, or a newer format). The largest possible set takes 140 of the 756 entries of the 24 KB partition. Secrets are write-only through the API: the device answers "key set: yes/no", never the key. NVS is not encrypted in v1 (open decision 4).
 
 ### 2.5 Assets and SD packs
 
@@ -142,7 +142,7 @@ Implemented as specified in design.md "SD card packs". Structure:
 
 ### 2.6 Display and power
 
-The `display` module owns brightness (PWM, applied immediately while the slider moves, stored 1 s after the last change), idle sleep, the Auto turn-off window and the bedside screen. State machine: `ACTIVE`, `DIM`, `BEDSIDE`, `OFF`; any touch returns to `ACTIVE` (a touch that wakes the screen is swallowed, not delivered as a tap). Backlight is the SY7200 enable/PWM line, driven by MCPWM at 25 kHz on GPIO30 (the LEDC driver of ESP-IDF 6.1 faulted on this chip). How these windows combine is still open (design.md section 6).
+The `display` module owns brightness (PWM, applied immediately while the slider moves, stored 1 s after the last change), idle sleep, the Auto turn-off window and the bedside screen. What the screen shows (pages, bedside clock, off) is decided by `core/screen_power.c` and applied by `ui/shell.c`; a touch that wakes the screen is swallowed, not delivered as a tap. While it is off LVGL draws nothing; on waking the pages are refreshed and one picture is shown before the backlight comes on. Backlight is the SY7200 enable/PWM line, driven by MCPWM at 25 kHz on GPIO30 (the LEDC driver of ESP-IDF 6.1 faulted on this chip). The rules are in design.md section 6.
 
 ### 2.7 Logging
 
@@ -170,7 +170,7 @@ Small interfaces, one implementation each for ESP and the simulator:
 | `hal_ws_server` | esp_http_server WebSocket | `platform/sim/websrv_sim.c`: the same small socket server as the web page, with the WebSocket framing in `ws_proto.c` (tested on its own); `--pc-link ws` makes it the PC link |
 | `hal_kv` (settings) | NVS | JSON file |
 | `hal_fs` | FATFS on SD and data partition | host folder |
-| `hal_time` | SNTP and RTC | system clock |
+| wall-clock time | the chip's clock (`platform/esp/services.c`), kept across a reset; `core/time_mark.c` says whether it is real and from whom, `firmware/main/time_keeper.c` publishes it and takes the network's time (stage 3) | system clock |
 | `hal_log_sink` | `esp_log` | console and `dash_sim.log` |
 | `hal_clock`, `hal_lock`, `hal_runner` (scheduler and store) | `esp_timer`, FreeRTOS mutex, `xTaskCreate` | host monotonic clock, Win32 or pthread mutexes, one detached thread per net worker; the local scheduler is still stepped by the main loop (`hal_sim_runner` spawns nothing) |
 | `hal_wifi` (`hal.h`: scan, connect, disconnect, status, all polled) | esp_hosted / esp_wifi_remote | fake radio: six networks, connected to Home-WiFi at start; a secured network takes any password of 8 to 63 characters |
@@ -297,7 +297,7 @@ M5 status: the web page's API is `core/webapi.c` (section 4.2): one pure handler
 | M6 Assets | SD packs, Assets screens, Reload | yes |
 | M7 Polish | display schedule, bedside screen, soak | yes |
 
-Board stage 1 (2026-12): screen, touch, swiping and backlight run the real pages with sample data; saved settings, clock and sleep, then Wi-Fi and live data, follow.
+Board stage 1 (2026-12): screen, touch, swiping and backlight run the real pages with sample data. Stage 2: saved settings (NVS), sleep and turning off, and the clock. Wi-Fi and live data follow.
 
 The simulator-first order let M2 to M4 proceed before the board arrived. The UI font sizes are those of [v2-guide.md](v2-guide.md), section 4.
 

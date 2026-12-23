@@ -3,8 +3,10 @@
 #include <sys/time.h>
 #include <time.h>
 
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -13,7 +15,8 @@
 #include "board.h"
 #include "internal.h"
 
-#define WALL_CLOCK_KNOWN 1'700'000'000   /* an earlier time means the clock was never set */
+static bool utc_known;
+static RTC_NOINIT_ATTR uint32_t kept[3];
 
 int64_t board_us(void)
 {
@@ -35,8 +38,7 @@ static void sleep_ms(void *ctx, uint32_t ms)
 static int64_t unix_s(void *ctx)
 {
     (void)ctx;
-    time_t t = time(nullptr);
-    return t >= WALL_CLOCK_KNOWN ? (int64_t)t : 0;
+    return utc_known ? (int64_t)time(nullptr) : 0;
 }
 
 const hal_clock_t *board_clock(void)
@@ -45,10 +47,45 @@ const hal_clock_t *board_clock(void)
     return &CLOCK;
 }
 
-void board_clock_set(int64_t seconds)
+void board_clock_set_ms(int64_t ms, bool utc)
 {
-    struct timeval tv = {.tv_sec = (time_t)seconds};
+    struct timeval tv = {.tv_sec = (time_t)(ms / 1000), .tv_usec = (suseconds_t)(ms % 1000 * 1000)};
     settimeofday(&tv, nullptr);
+    utc_known = utc;
+}
+
+int64_t board_clock_ms(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, nullptr);
+    return (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+}
+
+void board_clock_trust_utc(void)
+{
+    utc_known = true;
+}
+
+void board_on_restart(void (*fn)(void))
+{
+    (void)esp_register_shutdown_handler(fn);
+}
+
+void board_restart(void)
+{
+    esp_restart();
+}
+
+uint32_t *board_kept_words(void)
+{
+    static bool looked;
+    if (!looked) {
+        looked = true;
+        if (esp_reset_reason() == ESP_RST_POWERON) {
+            kept[0] = kept[1] = kept[2] = 0;
+        }
+    }
+    return kept;
 }
 
 static void lock(void *ctx)

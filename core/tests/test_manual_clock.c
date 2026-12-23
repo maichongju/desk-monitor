@@ -80,6 +80,25 @@ int main(void)
     assert((g_now = near_wrap + 2500u, manual_clock_get(&c, &t)));   /* wrapped to a small number */
     expect(&t, 2026, 6, 1, 12, 0, 2, 1);
 
+    /* Across a restart: the time is taken up again to the millisecond, and it is not a new setting. */
+    wall_time_t r = wt(2026, 12, 22, 18, 30, 0);
+    g_now = 5000;
+    assert(manual_clock_set(&c, &r));
+    g_now = 5000 + 1500;
+    int64_t kept = manual_clock_local_ms(&c);
+    uint32_t revision = c.revision;
+    manual_clock_t after;
+    g_now = 300;
+    manual_clock_init(&after, c.clock);
+    assert(manual_clock_local_ms(&after) == 0);
+    assert(!manual_clock_restore(&after, 0) && !manual_clock_restore(&after, -1) && !after.set);   /* 1970: no real time */
+    assert(manual_clock_restore(&after, kept));
+    assert(after.revision == 0 && revision > 0);
+    assert(manual_clock_local_ms(&after) == kept);
+    g_now = 300 + 500;
+    assert(manual_clock_get(&after, &t));
+    expect(&t, 2026, 12, 22, 18, 30, 2, 2);
+
     printf("test_manual_clock: ok\n");
     return 0;
 }

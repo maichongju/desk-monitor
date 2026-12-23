@@ -1,17 +1,15 @@
-/* The dashboard on the board, stage 1: the real pages with sample data, touch and swiping; no network and nothing saved.
+/* The dashboard on the board, stage 2: the real pages with sample data, touch and swiping, saved settings, sleep and a
+ * clock that survives a restart; no network yet.
  * This file puts the parts together, as simulator/main.c does; only platform/ includes ESP-IDF headers. */
 #define LOG_TAG "app"
 
 #include <stdio.h>
-#include <string.h>
-#include <time.h>
 
 #include "base/logger.h"
 #include "base/store.h"
 #include "bench.h"
 #include "flights/flights.h"
 #include "board.h"
-#include "hal_sim.h"
 #include "manual_clock.h"
 #include "pages.h"
 #include "place/city_search.h"
@@ -27,6 +25,7 @@
 #include "stocks/stocks_fetch.h"
 #include "stocks_page.h"
 #include "stocks_presets.h"
+#include "time_keeper.h"
 #include "system/pairing.h"
 #include "system/pclink.h"
 #include "system/telemetry.h"
@@ -45,21 +44,6 @@ static store_t         store;
 static wifi_t          wifi;
 static manual_clock_t  manual;
 static uint32_t        next_tick, next_wifi;
-
-/* The time the program was built, taken as if it were UTC: there is no network to get the real time from yet. */
-static int64_t build_time(void)
-{
-    static const char MONTHS[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
-    char      month[4] = {};
-    struct tm t = {};
-    if (sscanf(__DATE__, "%3s %d %d", month, &t.tm_mday, &t.tm_year) != 3 ||
-        sscanf(__TIME__, "%d:%d:%d", &t.tm_hour, &t.tm_min, &t.tm_sec) != 3) {
-        return 0;
-    }
-    t.tm_mon = (int)((strstr(MONTHS, month) - MONTHS) / 3);
-    t.tm_year -= 1900;
-    return (int64_t)mktime(&t);
-}
 
 /* One slot for each kind of data the pages show (base/store.h). */
 static bool bind_records(void)
@@ -94,6 +78,13 @@ static void on_stock_selected(const char *symbol, void *user)
     sample_data_choose_stock(symbol);
 }
 
+static void flush_settings(void)
+{
+    if (!settings_flush(&settings)) {
+        LOG_E("the last changes could not be saved");
+    }
+}
+
 static void start(void)
 {
     logger_set_lock(board_lock_new());
@@ -102,15 +93,13 @@ static void start(void)
     logger_add_sink(board_log_sink());
     LOG_I("dashboard %s, sample data", DASH_VERSION);
 
-    board_clock_set(build_time());
-
-    static hal_sim_kv_t kv;   /* in memory: stage 2 keeps the settings in NVS */
-    hal_sim_kv_open(&kv, nullptr);
-    settings_init(&settings, &kv.kv);
+    hal_kv_t *kv = board_kv();
+    settings_init(&settings, kv);
+    board_on_restart(flush_settings);   /* a change of the last two seconds is saved too */
     static pairing_t pairing;
-    pairing_init(&pairing, &(pairing_cfg_t){.kv = &kv.kv, .clock = board_clock(), .random = board_random()});
+    pairing_init(&pairing, &(pairing_cfg_t){.kv = kv, .clock = board_clock(), .random = board_random()});
     static printer_setup_t printer_setup;
-    printer_setup_init(&printer_setup, &(printer_setup_cfg_t){.kv = &kv.kv, .clock = board_clock(), .random = board_random()});
+    printer_setup_init(&printer_setup, &(printer_setup_cfg_t){.kv = kv, .clock = board_clock(), .random = board_random()});
     store_init(&store, board_lock_new());
     if (!bind_records()) {
         LOG_E("cannot bind the store records");
@@ -128,8 +117,11 @@ static void start(void)
     city_search_init(&city, board_http_offline(), board_runner());
     settings_page_set_search(&city);
     manual_clock_init(&manual, board_clock());
+    time_keeper_start(&manual, &settings, &store);
+    time_keeper_step(board_clock()->now_ms(board_clock()->ctx));
     settings_page_set_manual_clock(&manual);
-    wifi_init(&wifi, hal_sim_wifi(board_clock(), true), &kv.kv);   /* a made-up radio until stage 3 */
+    wifi_init(&wifi, hal_sim_wifi(board_clock(), true), kv);   /* a made-up radio until stage 3 */
+    (void)wifi_restore(&wifi);
     settings_page_set_wifi(&wifi);
     shell_set_wifi(&wifi);
     shell_on_refresh(on_refresh, nullptr);
@@ -146,7 +138,8 @@ static void start(void)
     stocks_page_select(0);
 #ifdef DASH_BENCH
     logger_set_level(HAL_LOG_DEBUG);
-    bench_start();
+    bench_start(&(bench_ctx_t){.settings = &settings, .kv = kv, .wifi = &wifi, .pairing = &pairing, .printer = &printer_setup,
+                               .manual = &manual, .store = &store});
 #endif
 }
 
@@ -154,6 +147,7 @@ static void step(uint32_t now)
 {
     shell_frame();
     sample_data_step(now);
+    time_keeper_step(now);
     if ((int32_t)(now - next_tick) >= 0) {
         next_tick = now + UI_TICK_MS;
         shell_tick(board_clock()->now_ms(board_clock()->ctx));

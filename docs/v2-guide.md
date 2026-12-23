@@ -288,7 +288,7 @@ The categories are a list that scrolls, at the left; the rows of the chosen one 
 - Swipe down from the top for the menu: brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings. It closes on a tap beside it, a swipe up, or after 8 seconds without a touch. It appears at once instead of sliding, so a pull costs one drawing.
 - A tap on a lit "Time is up" or "Print failed" only sends it away. A tap on the running Focus timer opens the menu, where its buttons are.
 - After sunset every page is about 20% dimmer.
-- The bedside clock comes during its hours after one minute without a touch, but not over Settings, an edit screen or a Focus timer. A touch goes back to Home.
+- The bedside clock comes during its hours after one minute without a touch, but not over Settings, an edit screen or a Focus timer. A touch goes back to Home. How it combines with sleep and the night hours is in [design.md](design.md), section 6.
 - Nothing else returns or closes by itself.
 
 ### States

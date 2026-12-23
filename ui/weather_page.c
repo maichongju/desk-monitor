@@ -316,7 +316,7 @@ void weather_page_refresh(const store_t *store, uint32_t now_ms)
     time_rec_t time;
     shown_t s = {.version = info.version, .day = wp.day, .minute = -1};
     if (store_read(store, STORE_TIME, &time, sizeof time, now_ms, nullptr)) {
-        s.minute = (int16_t)(time.hour * 60 + time.minute);
+        s.minute = (int16_t)time_rec_minute(&time);
     }
     if (!lv_obj_is_visible(wp.page)) {
         wp.since = now_ms;

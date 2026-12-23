@@ -7,7 +7,7 @@ set(SIM ${CMAKE_CURRENT_LIST_DIR}/../../simulator)
 if(CONFIG_DASH_BENCH)
     set(DASH_BENCH_SOURCES bench.c)
 endif()
-idf_component_register(SRCS app.c sample_data.c ${DASH_BENCH_SOURCES} ${SIM}/weather_presets.c ${SIM}/stocks_presets.c ${SIM}/flights_presets.c
+idf_component_register(SRCS app.c sample_data.c time_keeper.c ${DASH_BENCH_SOURCES} ${SIM}/weather_presets.c ${SIM}/stocks_presets.c ${SIM}/flights_presets.c
                             ${SIM}/printer_presets.c ${SIM}/mock_agent.c ${DASH_WEB_SOURCES}
                        INCLUDE_DIRS . ${SIM}
                        LDFRAGMENTS linker.lf

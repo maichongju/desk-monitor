@@ -152,7 +152,7 @@ static int web_handler(void *ctx, const char *method, const char *path, const ch
 }
 
 /* The time record: the PC's clock, or the manual clock (Settings > Time & place > Clock) when that is chosen.
- * A manual clock that was never set publishes nothing, so the bar shows "--:--" until it is. */
+ * A manual clock that was never set publishes an unknown time, so the bar shows "--:--" until it is. */
 typedef struct {
     store_t        *store;
     settings_t     *settings;
@@ -165,11 +165,11 @@ static bool time_provider(void *user)
     time_rec_t  t;
     if (src->settings->v.clock_manual) {
         wall_time_t w;
-        if (!manual_clock_get(src->manual, &w)) {
-            return true;
+        t = (time_rec_t){.hour = -1};   /* not set yet: "--:--" */
+        if (manual_clock_get(src->manual, &w)) {
+            t = (time_rec_t){.hour = (int8_t)w.hour, .minute = (int8_t)w.minute, .weekday = (int8_t)w.weekday,
+                             .month = (int8_t)w.month, .day = (int8_t)w.day};
         }
-        t = (time_rec_t){.hour = (int8_t)w.hour, .minute = (int8_t)w.minute, .weekday = (int8_t)w.weekday,
-                         .month = (int8_t)w.month, .day = (int8_t)w.day};
     } else {
         time_t     tt = time(nullptr);
         struct tm *lt = localtime(&tt);

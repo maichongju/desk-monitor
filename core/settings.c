@@ -39,7 +39,7 @@ static const key_def_t keys[] = {
     KEY("u.temp",      temp_unit,   TEMP_AUTO, TEMP_F, TEMP_AUTO),
     KEY("u.wind",      wind_unit,   WIND_AUTO, WIND_MPH, WIND_AUTO),
     KEY("focus.mins",  focus_mins,  5, 120, 25),
-    /* Stored only for now: the display schedule and bedside screen arrive with M7. */
+    /* The hours of the night and of the bedside clock: screen_power.c. */
     KEY("disp.autooff", auto_off,   0, 1, 1),
     KEY("disp.off_from", off_from,  0, 1439, 0),
     KEY("disp.off_to", off_to,      0, 1439, 360),

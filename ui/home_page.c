@@ -157,7 +157,7 @@ static void refresh_clock(void)
     const char *beside = note[0] != '\0' ? note : half;
     int taken = beside[0] != '\0' ? text_width(STYLE_BODY, beside) + NOTE_GAP + (note[0] != '\0' ? STYLE_ICON_24 + 8 : 0) : 0;
     set_date(GRID_HOME_NOW.w - WORDS_X - NOTE_RIGHT - taken);
-    hp.minute = hp.have[STORE_TIME] ? hp.time.hour * 60 + hp.time.minute : -1;
+    hp.minute = hp.have[STORE_TIME] ? time_rec_minute(&hp.time) : -1;
 }
 
 static void set_degrees(lv_obj_t *label, opt_i16_t tenths)
@@ -185,7 +185,7 @@ static void refresh_now(void)
     char line[40];
     home_weather_line(line, sizeof line, w->code, w->is_day, hp.rows.precip_until, hp.settings->v.time_fmt != TIME_FMT_12H);
     text_set(hp.line, line);
-    opt_i16_t minute = {.valid = hp.have[STORE_TIME], .v = (int16_t)(hp.time.hour * 60 + hp.time.minute)};
+    opt_i16_t minute = {.valid = hp.have[STORE_TIME] && hp.time.hour >= 0, .v = (int16_t)time_rec_minute(&hp.time)};
     bool dark = weather_is_dark(w, minute);
     weather_glyph_t kind = weather_glyph(w->code, (opt_i16_t){true, !dark});
     block_look_t look = weather_block_look(kind, dark);
@@ -385,7 +385,7 @@ void home_page_refresh(const store_t *store, uint32_t now_ms)
         return;
     }
     (void)read(store, STORE_TIME, &hp.time, sizeof hp.time, now_ms, nullptr);
-    int minute = hp.have[STORE_TIME] ? hp.time.hour * 60 + hp.time.minute : -1;
+    int minute = hp.have[STORE_TIME] ? time_rec_minute(&hp.time) : -1;
     if (hp.built && !lv_obj_is_visible(hp.canvas.page) && minute == hp.minute) {
         return;   /* once a minute is enough to keep what a swipe brings back up to date */
     }
@@ -395,7 +395,7 @@ void home_page_refresh(const store_t *store, uint32_t now_ms)
     in.stocks_age = read(store, STORE_STOCKS, &hp.stocks, sizeof hp.stocks, now_ms, &in.stocks_age_ms);
     in.printer_age = read(store, STORE_PRINTER, &hp.printer, sizeof hp.printer, now_ms, nullptr);
     in.flights_age = read(store, STORE_FLIGHTS, &hp.flights, sizeof hp.flights, now_ms, nullptr);
-    in.time = hp.have[STORE_TIME] ? &hp.time : nullptr;
+    in.time = hp.have[STORE_TIME] && hp.time.hour >= 0 ? &hp.time : nullptr;
     in.weather = hp.have[STORE_WEATHER] ? &hp.weather : nullptr;
     in.sys = hp.have[STORE_SYS] ? &hp.sys : nullptr;
     in.stocks = hp.have[STORE_STOCKS] ? &hp.stocks : nullptr;

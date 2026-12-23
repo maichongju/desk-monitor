@@ -1,26 +1,118 @@
 /* Commands on the serial port, one a line, each answered with "OK" when done:
  *   page N | settings 0/1 | menu 0/1 | cover N | weather N | slide 0/1 | state
  *   tap X Y | drag X0 Y0 X1 Y1 MS [HOLD_MS] | release | wiggle X0 X1 Y MS | twice X0 X1 GAP X2 X3 [KEEP] | swipemenu GAP
- *   redraw N | busy MS | dump | frame | mem */
+ *   redraw N | busy MS | dump | frame | mem
+ *   set KEY VALUE | get | fill | forget | contract | restart | churn | wake X Y | clock Y M D H MIN
+ *   focus SECONDS (0 taps "Time is up" away) | pair 0/1 */
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 
+#include "../../core/tests/kv_contract.h"
 #include "bench.h"
+#include "board.h"
 #include "cover.h"
 #include "lvgl.h"
 #include "menu.h"
 #include "probe.h"
+#include "records.h"
 #include "sample_data.h"
 #include "shell.h"
 #include "slide.h"
+#include "time_mark.h"
 
 #define STEP_MS 5
+
+static bench_ctx_t bx;
 
 typedef struct {
     const char *name;
     int         arg, count;
+    const char *line;
 } ui_cmd_t;
+
+static uint32_t clock_now(void)
+{
+    return board_clock()->now_ms(board_clock()->ctx);
+}
+
+/* Every key and what is saved beside them. Secrets are told only by their length. */
+static void get(void)
+{
+    for (int i = 0; i < settings_key_count(); i++) {
+        int32_t v = 0;
+        (void)settings_get(bx.settings, settings_key_name(i), &v);
+        printf("KEY %s %ld\n", settings_key_name(i), (long)v);
+    }
+    printf("WATCH");
+    for (int i = 0; i < settings_watch_count(bx.settings); i++) {
+        printf(" %s", settings_watch_symbol(bx.settings, i));
+    }
+    place_info_t place = {};
+    bool have = settings_get_place(bx.settings, &place);
+    printf("\nPLACE %d '%s' '%s' '%s' %s %.6f %.6f\n", have, place.place.name, place.region, place.country, place.country_code,
+           place.place.latitude, place.place.longitude);
+    char ssid[HAL_KV_STR_MAX] = "", pass[HAL_KV_STR_MAX] = "";
+    (void)bx.kv->get_str(bx.kv->ctx, WIFI_KEY_SSID, ssid, sizeof ssid);
+    (void)bx.kv->get_str(bx.kv->ctx, WIFI_KEY_PASS, pass, sizeof pass);
+    printf("SAVED wifi ssid %u password %u, paired '%s', printer %d token %u\n", (unsigned)strlen(ssid), (unsigned)strlen(pass),
+           pairing_pc(bx.pairing), bx.printer->creds.set, (unsigned)strlen(bx.printer->creds.token));
+    unsigned used, total;
+    board_kv_usage(&used, &total);
+    printf("USAGE %u of %u entries\n", used, total);
+}
+
+/* The largest set of everything that is stored. */
+static void fill(void)
+{
+    static const struct {
+        const char *key;
+        int32_t     value;
+    } VALUES[] = {
+        {"disp.bright", 41}, {"disp.sleep", 900}, {"time.fmt", 2}, {"u.temp", 2}, {"u.wind", 2}, {"focus.mins", 45},
+        {"disp.autooff", 1}, {"disp.off_from", 90}, {"disp.off_to", 420}, {"home.bed", 0}, {"home.bed_from", 1320},
+        {"home.bed_to", 480}, {"loc.auto", 0}, {"clk.manual", 1}, {"st.refresh", 15}, {"st.ext", 0}, {"fl.units", 1},
+        {"fl.radius", 2}, {"home.pc", 0}, {"home.stocks", 0}, {"home.printer", 0}, {"home.plane", 0}, {"home.hot", 2},
+        {"pg.order", 0x01234}, {"pg.hide", 16},
+    };
+    for (size_t i = 0; i < sizeof VALUES / sizeof VALUES[0]; i++) {
+        if (settings_set(bx.settings, VALUES[i].key, VALUES[i].value, clock_now()) != SET_OK) {
+            printf("FILL refused %s\n", VALUES[i].key);
+        }
+    }
+    static const char *const STOCKS[STOCKS_MAX] = {"ABCDEFGH.TO", "BCDEFGHI.TO", "CDEFGHIJ.TO", "DEFGHIJK.TO",
+                                                   "EFGHIJKL.TO", "FGHIJKLM.TO", "GHIJKLMN.TO", "HIJKLMNO.TO"};
+    settings_set_watchlist(bx.settings, STOCKS, STOCKS_MAX, clock_now());
+    place_info_t place = {.place = {.latitude = -89.123456, .longitude = -179.123456}, .country_code = "CA"};
+    memset(place.place.name, 'n', sizeof place.place.name - 1);
+    memset(place.region, 'r', sizeof place.region - 1);
+    memset(place.country, 'c', sizeof place.country - 1);
+    settings_set_place(bx.settings, &place, clock_now());
+
+    char ssid[HAL_WIFI_SSID_MAX + 1] = {}, pass[HAL_WIFI_PASS_MAX + 1] = {};
+    memset(ssid, 's', HAL_WIFI_SSID_MAX);
+    memset(pass, 'p', HAL_WIFI_PASS_MAX);
+    bool ok = bx.kv->set_str(bx.kv->ctx, WIFI_KEY_SSID, ssid) && bx.kv->set_str(bx.kv->ctx, WIFI_KEY_PASS, pass) &&
+              bx.kv->commit(bx.kv->ctx);
+
+    char token[PAIRING_TOKEN_LEN + 1], code[PRINTER_SETUP_CODE_LEN + 1];
+    ok = pairing_open(bx.pairing) && ok;
+    ok = pairing_redeem(bx.pairing, pairing_code(bx.pairing), "a-pc-with-a-name-of-31-letters.", token, sizeof token) ==
+             PAIRING_OK && ok;
+    static char longest[PRINTER_TOKEN_MAX + 1];
+    memset(longest, 'T', PRINTER_TOKEN_MAX);
+    ok = printer_setup_open(bx.printer) && ok;
+    snprintf(code, sizeof code, "%s", printer_setup_code(bx.printer));
+    ok = printer_setup_submit(bx.printer, code, longest, "0123456789ABCDE", PRINTER_REGION_GLOBAL) == PRINTER_SETUP_OK && ok;
+    printf("FILL %s\n", ok ? "done" : "FAILED");
+}
+
+static void forget(void)
+{
+    wifi_forget(bx.wifi);
+    pairing_forget(bx.pairing);
+    printer_setup_forget(bx.printer);
+}
 
 /* Where the pages are, for following a slide. */
 static void trace(void *p)
@@ -48,6 +140,43 @@ static void on_ui(void *p)
         shell_show_menu(c->arg);
         lv_refr_now(nullptr);
         printf("MENU %s drawn in %lld us\n", c->arg ? "open" : "close", (long long)(board_us() - start));
+    } else if (!strcmp(c->name, "set")) {
+        char key[HAL_KV_KEY_MAX + 1] = {};
+        long value = 0;
+        if (sscanf(c->line, "set %15s %ld", key, &value) == 2) {
+            printf("SET %s %ld: %d\n", key, value, (int)settings_set(bx.settings, key, (int32_t)value, clock_now()));
+        }
+    } else if (!strcmp(c->name, "get")) {
+        get();
+    } else if (!strcmp(c->name, "fill")) {
+        fill();
+    } else if (!strcmp(c->name, "forget")) {
+        forget();
+    } else if (!strcmp(c->name, "contract")) {
+        printf("CONTRACT %d failures\n", kv_contract_check(bx.kv));
+    } else if (!strcmp(c->name, "restart")) {
+        printf("OK restart\n");
+        board_restart();
+    } else if (!strcmp(c->name, "clock")) {
+        wall_time_t w = {};
+        if (sscanf(c->line, "clock %d %d %d %d %d", &w.year, &w.month, &w.day, &w.hour, &w.minute) == 5) {
+            printf("CLOCK %d\n", manual_clock_set(bx.manual, &w));
+        }
+    } else if (!strcmp(c->name, "focus")) {
+        focus_t *f = shell_focus();
+        if (c->arg > 0) {
+            focus_stop(f);
+            focus_toggle(f, lv_tick_get());
+            f->remaining_ms = (uint32_t)c->arg * 1000;
+        } else {
+            focus_dismiss(f);
+        }
+    } else if (!strcmp(c->name, "pair")) {
+        if (c->arg) {
+            (void)pairing_open(bx.pairing);
+        } else {
+            pairing_close(bx.pairing);
+        }
     } else if (!strcmp(c->name, "cover")) {
         shell_show_cover((cover_kind_t)c->arg);
     } else if (!strcmp(c->name, "weather")) {
@@ -57,6 +186,10 @@ static void on_ui(void *p)
     } else if (!strcmp(c->name, "state")) {
         printf("STATE page %d menu %d cover %d sliding %d, unix time %lld, backlight %d\n", shell_page(), menu_shown(), (int)cover_shown(),
                slide_active(), (long long)time(nullptr), board_light());
+        time_rec_t t = {.hour = -1};
+        (void)store_read(bx.store, STORE_TIME, &t, sizeof t, clock_now(), nullptr);
+        printf("TIME shown %d:%02d %d-%d, mark %d, up %lu ms\n", t.hour, t.minute, t.month, t.day,
+               (int)time_mark_read(board_kept_words()), (unsigned long)clock_now());
     } else if (!strcmp(c->name, "redraw")) {
         display_stats_t before = display_stats();
         uint64_t total = 0, most = 0;
@@ -226,6 +359,36 @@ static void swipe_menu(int gap)
     follow(400, since);
 }
 
+/* A touch on a dark screen: how long until there is light. */
+static void wake(int x, int y)
+{
+    int64_t start = board_us(), lit = 0;
+    touch_inject(x, y, true);
+    while (lit == 0 && board_us() - start < 2'000'000) {
+        probe_sleep_ms(1);
+        if (board_light() > 0) {
+            lit = board_us();
+        }
+    }
+    printf("WAKE light after %lld us\n", lit != 0 ? (long long)(lit - start) : -1);
+    probe_sleep_ms(50);
+    touch_inject(x, y, false);
+}
+
+/* Writes without pause, for a reset in the middle of a write (from the PC). */
+static void churn(void)
+{
+    printf("CHURN\n");
+    for (int i = 0;; i++) {
+        char symbol[12];
+        snprintf(symbol, sizeof symbol, "CH%05d", i % 100000);
+        (void)bx.kv->set_i32(bx.kv->ctx, "disp.bright", 40 + i % 21);
+        (void)bx.kv->set_str(bx.kv->ctx, "st.s0", symbol);
+        (void)bx.kv->commit(bx.kv->ctx);
+        probe_sleep_ms(2);
+    }
+}
+
 static void busy(int ms)
 {
     display_stats_t before = display_stats();
@@ -265,6 +428,10 @@ static void script(void)
             touch_inject(a[0], a[1], false);
         } else if (!strcmp(name, "wiggle")) {
             wiggle(a[0], a[1], a[2], a[3]);
+        } else if (!strcmp(name, "wake")) {
+            wake(a[0], a[1]);
+        } else if (!strcmp(name, "churn")) {
+            churn();
         } else if (!strcmp(name, "busy")) {
             busy(a[0]);
         } else if (!strcmp(name, "dump") || !strcmp(name, "frame")) {
@@ -272,13 +439,14 @@ static void script(void)
         } else if (!strcmp(name, "mem")) {
             probe_memory();
         } else {
-            probe_on_ui(on_ui, &(ui_cmd_t){.name = name, .arg = a[0], .count = a[0] > 0 ? a[0] : 1});
+            probe_on_ui(on_ui, &(ui_cmd_t){.name = name, .arg = a[0], .count = a[0] > 0 ? a[0] : 1, .line = line});
         }
         printf("OK %s\n", line);
     }
 }
 
-void bench_start(void)
+void bench_start(const bench_ctx_t *ctx)
 {
+    bx = *ctx;
     probe_start(script);
 }

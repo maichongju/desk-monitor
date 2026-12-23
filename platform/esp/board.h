@@ -13,6 +13,16 @@ extern "C" {
  * turn of LVGL's timers. Does not return. Only `step` and `start`, and what they call, may use LVGL. */
 void board_run(void (*start)(void), void (*step)(uint32_t now_ms));
 
+/* Restarts the program, running what board_on_restart() was given. */
+void board_restart(void);
+/* The settings store's entries, used and in all (32 bytes each). */
+void board_kv_usage(unsigned *used, unsigned *total);
+
+/* `fn` runs before a restart made by the program (not after a crash). */
+void board_on_restart(void (*fn)(void));
+
+/* The settings store, on NVS. The first call opens it; when that fails every value reads as not stored. */
+hal_kv_t              *board_kv(void);
 const hal_clock_t     *board_clock(void);
 const hal_lock_t      *board_lock_new(void);   /* nullptr when out of memory */
 const hal_runner_t    *board_runner(void);     /* one task per spawn */
@@ -22,8 +32,15 @@ const hal_http_t      *board_http_offline(void);   /* every request fails: there
 const hal_backlight_t *board_backlight(void);
 const hal_slide_t     *board_slide(void);
 
-/* Sets the wall clock. The chip keeps it across a reset, but not across a power cut. */
-void board_clock_set(int64_t unix_s);
+/* The chip's clock: milliseconds since 1970. It keeps running through a reset, not through a power cut, and holds
+ * whatever it was last set to (or counts from 0); core/time_mark.h says whether that is a real time. With `utc` the
+ * value is UTC and board_clock()->unix_s() answers with it; without, unix_s() stays 0. */
+void    board_clock_set_ms(int64_t ms, bool utc);
+int64_t board_clock_ms(void);
+void    board_clock_trust_utc(void);   /* what the chip's clock holds is UTC */
+
+/* Three words in memory that survives a reset. After a power cut they are zero. */
+uint32_t *board_kept_words(void);
 
 #ifdef __cplusplus
 }

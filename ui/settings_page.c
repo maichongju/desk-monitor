@@ -2,6 +2,7 @@
  * of the categories and the smaller screens are in the files of settings_blocks.h. */
 #include "settings_page.h"
 
+#include "printer_blocks.h"
 #include "settings_blocks.h"
 #include "shell.h"
 #include "text.h"
@@ -286,6 +287,12 @@ lv_obj_t *settings_page_build(lv_obj_t *parent, settings_t *settings)
     lv_timer_pause(sp.timer);
     settings_subscribe(settings, on_setting, nullptr);
     return sp.page;
+}
+
+bool settings_page_code_shown(void)
+{
+    bool pairing = settings_pc_code_shown(), printer = printer_setup_screen_code_shown();   /* both close an old window */
+    return pairing || printer;
 }
 
 void settings_page_open(void)
