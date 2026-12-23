@@ -476,8 +476,10 @@ bool pclink_run(void *self)
         l->was_connected = false;
         return true;
     }
-    if (!l->was_connected) {
+    uint32_t session = io->session != nullptr ? io->session(io->ctx) : 0;
+    if (!l->was_connected || session != l->session) {
         l->was_connected = true;
+        l->session = session;
         l->linked = false;
         l->full = false;
         l->last_rx_ms = l->last_tx_ms = now;

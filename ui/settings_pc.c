@@ -27,12 +27,18 @@ static struct {
     bool            asking;          /* whether to remove the PC */
     lv_obj_t       *page, *valid;    /* while the screen is open and shows a number */
     char            code[PAIRING_CODE_LEN + 1];
+    char            host[64];
 } pc;
 
 void settings_page_set_pairing(pairing_t *pairing, const pclink_t *link)
 {
     pc.pairing = pairing;
     pc.link = link;
+}
+
+void settings_page_set_agent_host(const char *host)
+{
+    snprintf(pc.host, sizeof pc.host, "%s", host != nullptr ? host : "");
 }
 
 static bool connected(void)
@@ -74,7 +80,11 @@ static void show_window(void)
     constexpr layout_rect_t AT = GRID_PAGE;
     int x = AT.x + LEFT, words_x = x + CODE_STEPS_WORDS_X;
     code_steps_add(pc.page, x, AT.y + STEP_Y[0], "1", "On the PC, open a command window and run");
-    text_place(text_create(pc.page, STYLE_TITLE, STYLE_TEXT, "pc-agent pair"), words_x, AT.y + COMMAND_Y, LV_TEXT_ALIGN_LEFT);
+    char command[sizeof pc.host + 40] = "pc-agent pair";
+    if (pc.host[0] != '\0') {
+        snprintf(command, sizeof command, "pc-agent pair --url ws://%s/ws", pc.host);
+    }
+    text_place(text_create(pc.page, STYLE_TITLE, STYLE_TEXT, command), words_x, AT.y + COMMAND_Y, LV_TEXT_ALIGN_LEFT);
     code_steps_add(pc.page, x, AT.y + STEP_Y[1], "2", "Type this number there");
     code_steps_code(pc.page, words_x, AT.y + CODE_Y, pc.code);
     pc.valid = text_at(pc.page, x, AT.y + VALID_Y, LV_TEXT_ALIGN_LEFT, STYLE_BODY, STYLE_QUIET);

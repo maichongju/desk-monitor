@@ -48,7 +48,7 @@
 #include "printer/printer_setup_api.h"
 #include "flights_page.h"
 #include "weather/weather_fetch.h"
-#include "webapi.h"
+#include "web_service.h"
 #include "websrv_sim.h"
 #include "weather_presets.h"
 #include "wifi.h"
@@ -139,16 +139,9 @@ extern const unsigned long web_page_len;
 extern const unsigned char printer_setup_page[];   /* web/printer-setup.html, served at /printer-setup */
 extern const unsigned long printer_setup_page_len;
 
-typedef struct {
-    settings_t      *settings;
-    printer_setup_t *printer;
-} web_ctx_t;
-
 static int web_handler(void *ctx, const char *method, const char *path, const char *body, size_t body_len, char *out, size_t cap)
 {
-    web_ctx_t *w = ctx;
-    int        status = printer_setup_api_handle(w->printer, method, path, body, body_len, out, cap);   /* 0: not its path */
-    return status != 0 ? status : webapi_handle(w->settings, method, path, body, body_len, SDL_GetTicks(), out, cap);
+    return web_service_api(ctx, method, path, body, body_len, SDL_GetTicks(), out, cap);
 }
 
 /* The time record: the PC's clock, or the manual clock (Settings > Time & place > Clock) when that is chosen.
@@ -939,10 +932,10 @@ int main(int argc, char **argv)
     net.idle_wait_ms = 100;   /* a triggered job starts within 100 ms */
     web.listener = -1;
     if (web_port > 0 && web_port < 65536) {
-        static web_ctx_t web_ctx;
-        web_ctx = (web_ctx_t){.settings = &settings, .printer = &printer_setup};
+        static web_service_t web_ctx;
+        web_ctx = (web_service_t){.settings = &settings, .printer = &printer_setup};
         if (websrv_open(&web, (uint16_t)web_port, (const char *)web_page, web_page_len, web_handler, &web_ctx)) {
-            websrv_add_page(&web, "/printer-setup", (const char *)printer_setup_page, printer_setup_page_len);
+            websrv_add_page(&web, (const char *)printer_setup_page, printer_setup_page_len);
             LOG_I("web page: http://localhost:%d/  PC agent: ws://localhost:%d/ws", web_port, web_port);
         } else {
             LOG_W("cannot open the web page on port %d", web_port);

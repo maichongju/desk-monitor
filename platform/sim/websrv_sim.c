@@ -1,5 +1,6 @@
 #include "websrv_sim.h"
 
+#include "web_service.h"
 #include "ws_proto.h"
 
 #include <ctype.h>
@@ -42,10 +43,10 @@ static bool ws_connected(void *ctx);
 static size_t ws_recv(void *ctx, char *buf, size_t cap);
 static bool ws_send_msg(void *ctx, const char *msg, size_t len);
 static void ws_close_link(void *ctx);
+static uint32_t ws_session(void *ctx);
 
-void websrv_add_page(websrv_t *w, const char *path, const char *page, size_t page_len)
+void websrv_add_page(websrv_t *w, const char *page, size_t page_len)
 {
-    w->extra_path = path;
     w->extra_page = page;
     w->extra_len = page_len;
 }
@@ -63,7 +64,8 @@ bool websrv_open(websrv_t *w, uint16_t port, const char *page, size_t page_len, 
     w->ctx = ctx;
     w->port = port;
     w->ws.sock = -1;
-    w->pclink = (hal_pclink_t){.ctx = w, .connected = ws_connected, .recv = ws_recv, .send = ws_send_msg, .close = ws_close_link};
+    w->pclink = (hal_pclink_t){.ctx = w, .connected = ws_connected, .recv = ws_recv, .send = ws_send_msg, .close = ws_close_link,
+                              .session = ws_session};
 #ifdef _WIN32
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
@@ -193,14 +195,11 @@ static bool origin_ok(const websrv_t *w, const char *h, size_t n)
     if (!header_find(h, n, "origin:", &origin, &len)) {
         return true;
     }
-    char own[48];
-    for (int i = 0; i < 2; i++) {
-        int m = snprintf(own, sizeof own, "http://%s:%u", i == 0 ? "localhost" : "127.0.0.1", (unsigned)w->port);
-        if (m > 0 && (size_t)m == len && memcmp(origin, own, len) == 0) {
-            return true;
-        }
-    }
-    return false;
+    char local[32], loop[32];
+    snprintf(local, sizeof local, "localhost:%u", (unsigned)w->port);
+    snprintf(loop, sizeof loop, "127.0.0.1:%u", (unsigned)w->port);
+    const char *const own[] = {local, loop};
+    return web_service_origin_ok(origin, len, own, 2);
 }
 
 static void ws_drop(websrv_t *w)
@@ -230,6 +229,7 @@ static void ws_upgrade(websrv_t *w, websrv_conn_t *c, const char *key, size_t he
     }
     ws_drop(w);   /* a new agent replaces the old link */
     w->ws.sock = c->sock;
+    w->ws.session++;
     size_t extra = c->in_len > head_len ? c->in_len - head_len : 0;   /* a frame sent right behind the request */
     if (extra > 0 && extra <= sizeof w->ws.in) {
         memcpy(w->ws.in, c->in + head_len, extra);
@@ -268,7 +268,8 @@ static bool try_request(websrv_t *w, websrv_conn_t *c)
         return true;
     }
     char key[64], upgrade[24];
-    if (strcmp(method, "GET") == 0 && strcmp(path, "/ws") == 0) {
+    web_route_t route = web_service_route(method, path);
+    if (route == WEB_ROUTE_AGENT) {
         if (!origin_ok(w, c->in, head_len)) {
             error_reply(c, 403, "forbidden_origin");
         } else if (header_value(c->in, head_len, "upgrade:", upgrade, sizeof upgrade) && strncasecmp(upgrade, "websocket", 9) == 0 &&
@@ -279,11 +280,11 @@ static bool try_request(websrv_t *w, websrv_conn_t *c)
         }
         return true;
     }
-    if (strcmp(method, "GET") == 0 && (strcmp(path, "/") == 0 || strcmp(path, "/index.html") == 0)) {
+    if (route == WEB_ROUTE_WATCHLIST_PAGE) {
         reply(c, 200, "text/html; charset=utf-8", w->page, w->page_len, true);
         return true;
     }
-    if (strcmp(method, "GET") == 0 && w->extra_path != nullptr && strcmp(path, w->extra_path) == 0) {
+    if (route == WEB_ROUTE_PRINTER_PAGE && w->extra_page != nullptr) {
         reply(c, 200, "text/html; charset=utf-8", w->extra_page, w->extra_len, true);
         return true;
     }
@@ -391,6 +392,11 @@ static size_t ws_recv(void *ctx, char *buf, size_t cap)
     }
     memcpy(buf, s->msg, n);
     return n;
+}
+
+static uint32_t ws_session(void *ctx)
+{
+    return ((websrv_t *)ctx)->ws.session;
 }
 
 static bool ws_send_msg(void *ctx, const char *msg, size_t len)

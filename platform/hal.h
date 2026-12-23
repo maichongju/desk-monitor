@@ -201,6 +201,9 @@ typedef struct hal_pclink {
     bool (*send)(void *ctx, const char *msg, size_t len);
     /* Drops the connection (bad token, wrong version, silence). The agent reconnects by itself. */
     void (*close)(void *ctx);
+    /* Optional (nullptr: never). A number that changes when a new connection has taken the place of the old one without
+     * a moment in between, so the new one is not mistaken for the session before it. */
+    uint32_t (*session)(void *ctx);
 } hal_pclink_t;
 
 /* The light behind the screen. A platform that has one dims with it; without one (the simulator) the UI dims by drawing a

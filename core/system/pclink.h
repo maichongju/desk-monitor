@@ -122,6 +122,7 @@ typedef struct {
     bool         settings_due; /* the settings changed (or the agent just linked): send the state at the next run */
     char         tx[SETTINGS_API_STATE_MAX];   /* the settings message being built */
     bool         was_connected;
+    uint32_t     session;      /* of the connection being served (hal_pclink_t.session) */
     bool         welcome_due;
     uint32_t     last_rx_ms, last_tx_ms;
     int64_t      last_seq;

@@ -52,6 +52,9 @@ void settings_page_set_search(city_search_t *search);
 void settings_page_set_manual_clock(manual_clock_t *clock);
 void settings_page_set_wifi(wifi_t *wifi);
 void settings_page_set_pairing(pairing_t *pairing, const pclink_t *link);
+/* Where the agent finds this device, for the command the pairing screen shows: an address or a host name. Without one
+ * (nullptr or "", the simulator) the command has none. */
+void settings_page_set_agent_host(const char *host);
 
 /* `store` has the state of the printer link. The setup itself is the screen of printer_blocks.h, given to it with
  * printer_page_set_setup(). */

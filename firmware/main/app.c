@@ -6,6 +6,7 @@
 #define LOG_TAG "app"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "sdkconfig.h"
 
@@ -42,7 +43,9 @@
 #include "wifi_sim.h"
 #else
 #include "base/scheduler.h"
+#include "esp_heap_caps.h"
 #include "feeds.h"
+#include "web_service.h"
 #endif
 
 #define UI_TICK_MS   250
@@ -54,6 +57,20 @@ static store_t         store;
 static wifi_t          wifi;
 static manual_clock_t  manual;
 static uint32_t        next_tick, next_wifi;
+static printer_setup_t printer_setup;
+static printer_link_t  printer_link;
+static plate_pic_t     plate;   /* the picture of the print */
+
+/* Where others find this device, on the printer setup screen (and its QR code) and the pairing screen: its address on
+ * the network, or its name while it has none. */
+static void show_address(const char *ip)
+{
+    const char *host = ip[0] != '\0' ? ip : BOARD_HOST_NAME ".local";
+    char url[96];
+    snprintf(url, sizeof url, "http://%s/printer-setup", host);
+    printer_page_set_setup(&printer_setup, url, &printer_link);
+    settings_page_set_agent_host(host);
+}
 
 /* One slot for each kind of data the pages show (base/store.h). */
 static bool bind_records(void)
@@ -91,7 +108,7 @@ static void on_stock_selected(const char *symbol, void *user)
 #else
 static sched_t  net;       /* the net manager: every job that waits on the network */
 static feeds_t  feeds;
-static pclink_t pc_link;   /* no transport yet: the PC pages say no PC is connected */
+static pclink_t pc_link;   /* the agent, over the web server's WebSocket */
 static bool     online, time_asked;
 
 static void on_refresh(void *user)
@@ -106,27 +123,51 @@ static void on_stock_selected(const char *symbol, void *user)
     feeds_stock_selected(&feeds, symbol);
 }
 
-static bool no_agent(void *ctx)
+/* The web pages (the .html files of web/, gzipped and compiled in by CMake). */
+extern const unsigned char web_page[];
+extern const unsigned long web_page_len;
+extern const unsigned char printer_setup_page[];
+extern const unsigned long printer_setup_page_len;
+
+/* One API request, on the UI task like a touch (board_web_poll). */
+static int web_api(void *ctx, const char *method, const char *path, const char *body, size_t body_len, char *out, size_t cap)
 {
-    (void)ctx;
-    return false;
+    return web_service_api(ctx, method, path, body, body_len, board_clock()->now_ms(board_clock()->ctx), out, cap);
 }
 
-static size_t no_message(void *ctx, char *buf, size_t cap)
+static void start_web(printer_setup_t *printer)
 {
-    (void)ctx, (void)buf, (void)cap;
-    return 0;
+    static web_service_t service;
+    service = (web_service_t){&settings, printer};
+    if (!board_web_start(&(board_web_cfg_t){.watch_page = web_page, .watch_page_len = web_page_len,
+                                            .printer_page = printer_setup_page, .printer_page_len = printer_setup_page_len,
+                                            .api = web_api, .ctx = &service})) {
+        LOG_E("no web page and no PC link");
+    }
 }
 
-static bool no_send(void *ctx, const char *msg, size_t len)
+/* The printer link and the plate picture are jobs of the net manager, as in the simulator. */
+static void add_printer_jobs(hal_kv_t *kv)
 {
-    (void)ctx, (void)msg, (void)len;
-    return false;
-}
-
-static void no_close(void *ctx)
-{
-    (void)ctx;
+    static plate_fetch_t plate_fetch;
+    uint8_t *a = heap_caps_malloc(PLATE_PNG_MAX, MALLOC_CAP_SPIRAM), *b = heap_caps_malloc(PLATE_PNG_MAX, MALLOC_CAP_SPIRAM);
+    printer_link_init(&printer_link, &(printer_link_cfg_t){.http = board_http(), .tls = board_tls(), .clock = board_clock(),
+                                                           .kv = kv, .store = &store});
+    uint32_t now = board_clock()->now_ms(board_clock()->ctx);
+    if (sched_add(&net, &(sched_spec_t){.name = "printer", .run_net = printer_link_run, .user = &printer_link,
+                                        .period_ms = PRINTER_LINK_PERIOD_MS, .priority = SCHED_PRIO_NORMAL}, now) < 0) {
+        LOG_E("no room in the scheduler for the printer link");
+    }
+    if (a == nullptr || b == nullptr) {
+        LOG_E("no memory for the picture of the print");
+        return;
+    }
+    plate_pic_init(&plate, a, b);
+    plate_fetch_init(&plate_fetch, board_http(), board_clock(), kv, &store, &plate);
+    if (sched_add(&net, &(sched_spec_t){.name = "plate", .run_net = plate_fetch_run, .user = &plate_fetch,
+                                        .period_ms = PLATE_RUN_PERIOD_MS, .priority = SCHED_PRIO_LOW}, now) < 0) {
+        LOG_E("no room in the scheduler for the picture of the print");
+    }
 }
 
 static void start_feeds(void)
@@ -140,6 +181,7 @@ static void start_feeds(void)
         return;
     }
     (void)feeds_location(&feeds);
+    add_printer_jobs(board_kv());
     if (sched_start_workers(&net, board_clock(), board_runner(), NET_WORKERS) == 0) {
         LOG_E("cannot start the workers: nothing will be fetched");
     }
@@ -152,6 +194,12 @@ static void follow_network(void)
     hal_wifi_status_t st;
     board_wifi()->status(board_wifi()->ctx, &st);
     bool connected = st.state == HAL_WIFI_CONNECTED;
+    static char shown[HAL_WIFI_IP_MAX];
+    const char *ip = connected ? st.ip : "";
+    if (strcmp(shown, ip) != 0) {
+        snprintf(shown, sizeof shown, "%s", ip);
+        show_address(shown);
+    }
     if (connected && !time_asked) {   /* from here on it repeats by itself */
         time_asked = true;
         board_sntp_start();
@@ -159,6 +207,7 @@ static void follow_network(void)
     bool now_online = connected && board_clock()->unix_s(board_clock()->ctx) > 0;
     if (now_online && !online) {
         feeds_reconnected(&feeds);
+        printer_link_retry(&printer_link);
     }
     online = now_online;
 }
@@ -188,7 +237,7 @@ static void start(void)
     board_on_restart(flush_settings);   /* a change of the last two seconds is saved too */
     static pairing_t pairing;
     pairing_init(&pairing, &(pairing_cfg_t){.kv = kv, .clock = board_clock(), .random = board_random()});
-    static printer_setup_t printer_setup;
+    printer_creds_set_lock(board_lock_new());   /* the printer link reads the sign-in from a worker */
     printer_setup_init(&printer_setup, &(printer_setup_cfg_t){.kv = kv, .clock = board_clock(), .random = board_random()});
     store_init(&store, board_lock_new());
     if (!bind_records()) {
@@ -198,7 +247,6 @@ static void start(void)
     sample_data_start(&store, &settings, board_clock());
 #endif
 
-    static plate_pic_t plate;   /* no picture of the print */
     printer_page_set_picture(&plate);
 
     shell_init(lv_screen_active(), &settings, &store);
@@ -228,15 +276,15 @@ static void start(void)
 #ifdef CONFIG_DASH_SAMPLE
     settings_page_set_pairing(&pairing, sample_data_pc_link());
 #else
-    static const hal_pclink_t NO_AGENT = {.connected = no_agent, .recv = no_message, .send = no_send, .close = no_close};
-    pclink_init(&pc_link, &(pclink_cfg_t){.io = &NO_AGENT, .clock = board_clock(), .store = &store,
-                                          .device_version = DASH_VERSION, .settings = &settings});
+    pclink_init(&pc_link, &(pclink_cfg_t){.io = board_web_pclink(), .clock = board_clock(), .store = &store,
+                                          .device_version = DASH_VERSION,
+                                          .verify = pairing_verify, .verify_user = &pairing,
+                                          .pair = pairing_redeem, .pair_user = &pairing, .settings = &settings});
     telemetry_init(&pc_link.cur);
     settings_page_set_pairing(&pairing, &pc_link);
 #endif
-    static printer_link_t printer_link;   /* never run */
     settings_page_set_printer(&printer_setup, &store);
-    printer_page_set_setup(&printer_setup, "http://dashboard.local/printer-setup", &printer_link);
+    show_address("");
     static stock_search_t stock_find;
 #ifdef CONFIG_DASH_SAMPLE
     stock_search_init(&stock_find, stocks_preset_search(board_clock()), board_runner());
@@ -248,6 +296,7 @@ static void start(void)
 
     shell_show_page(PAGE_HOME);
 #ifndef CONFIG_DASH_SAMPLE
+    start_web(&printer_setup);
     start_feeds();
 #endif
     stocks_page_select(0);
@@ -269,6 +318,7 @@ static void step(uint32_t now)
     sample_data_step(now);
 #else
     feeds_poll(&feeds);
+    board_web_poll();
 #endif
     time_keeper_step(now);
     if ((int32_t)(now - next_tick) >= 0) {

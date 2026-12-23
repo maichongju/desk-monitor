@@ -308,6 +308,7 @@ typedef struct {
     char out[QMAX][4096];   /* a settings message is a few KB */
     int  out_n;
     uint32_t now;
+    uint32_t session;
 } fake_t;
 
 static bool f_connected(void *c) { return ((fake_t *)c)->connected; }
@@ -344,6 +345,8 @@ static void f_close(void *c)
     f->connected = false;
 }
 
+static uint32_t f_session(void *c) { return ((fake_t *)c)->session; }
+
 static uint32_t f_now(void *c) { return ((fake_t *)c)->now; }
 
 static void push(fake_t *f, const char *msg)
@@ -360,7 +363,8 @@ static void setup(fake_t *f, hal_pclink_t *io, hal_clock_t *clk, store_t *st, te
                   pclink_verify_fn_t verify)
 {
     *f = (fake_t){.connected = true};
-    *io = (hal_pclink_t){.ctx = f, .connected = f_connected, .recv = f_recv, .send = f_send, .close = f_close};
+    *io = (hal_pclink_t){.ctx = f, .connected = f_connected, .recv = f_recv, .send = f_send, .close = f_close,
+                         .session = f_session};
     *clk = (hal_clock_t){.ctx = f, .now_ms = f_now};
     store_init(st, nullptr);
     assert(store_bind(st, STORE_SYS, body, sizeof *body, TELEMETRY_STALE_AFTER_MS));
@@ -437,6 +441,15 @@ static void test_session(void)
     push(&f, "{\"t\":\"sys\",\"seq\":0,\"cpu\":{\"load\":55}}");
     assert(pclink_run(&l));
     assert(l.linked && l.cur.hist.count == 3 && l.lost_samples == 1);
+
+    /* A new connection that takes the old one's place is a new session: what was proved on the old one is gone. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"token\":\"good\"}");
+    assert(pclink_run(&l) && l.linked && pclink_full_access(&l));
+    f.session++;
+    assert(pclink_run(&l) && !l.linked && !pclink_full_access(&l));
+    push(&f, "{\"t\":\"hello\",\"proto\":1}");
+    assert(pclink_run(&l) && l.linked && !pclink_full_access(&l));
 
     /* Wrong token: an error, then the link is closed. Nothing is published. */
     setup(&f, &io, &clk, &st, &body, &l, only_good);

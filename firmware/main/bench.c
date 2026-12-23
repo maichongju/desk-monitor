@@ -6,7 +6,7 @@
  *   focus SECONDS (0 taps "Time is up" away) | pair 0/1
  * With sample data (CONFIG_DASH_SAMPLE) only: weather N | fill | forget | contract | churn, which write test data into
  * the saved settings. Live only:
- *   net | scan (starts one) | found (how many the last one saw; no names) | feeds | radio 0/1 (the station off and on) | join wrong/none/saved (a wrong password for the saved network,
+ *   net | ip (this device's address on the local network) | scan (starts one) | found (how many the last one saw; no names) | feeds | radio 0/1 (the station off and on) | join wrong/none/saved (a wrong password for the saved network,
  *   a network that is not there, the saved one again) | rejoin (as typing the saved password again: it is saved once more)
  *   | wifiscreen (Settings, Wi-Fi) | city NAME (the city search, searching at once) | refresh (every feed now) | fetch URL (one request; the answer's status and first bytes)
  * No command prints a password, a network name or the place. */
@@ -294,6 +294,10 @@ static void on_ui(void *p)
         feeds_state();
     } else if (!strcmp(c->name, "net")) {
         net_state();
+    } else if (!strcmp(c->name, "ip")) {
+        hal_wifi_status_t st;
+        board_wifi()->status(board_wifi()->ctx, &st);
+        printf("IP %s\n", st.ip);
     } else if (!strcmp(c->name, "scan")) {
         printf("SCAN %d\n", wifi_scan(bx.wifi));
     } else if (!strcmp(c->name, "found")) {

@@ -84,3 +84,14 @@ CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_CROSS_SIGNED_VERIFY=y
 
 # Network time is asked for once a day.
 CONFIG_LWIP_SNTP_UPDATE_DELAY=86400000
+
+# The web server: the pages, their API and the PC agent's WebSocket (platform/esp/web_server.c). Its sockets and the
+# program's own requests share lwIP's.
+CONFIG_HTTPD_WS_SUPPORT=y
+CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT=y
+CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
+CONFIG_LWIP_MAX_SOCKETS=16
+# mDNS keeps its task and memory in PSRAM.
+CONFIG_MDNS_TASK_CREATE_FROM_SPIRAM=y
+CONFIG_MDNS_MEMORY_ALLOC_SPIRAM=y

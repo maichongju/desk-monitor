@@ -53,6 +53,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.6.1
+  espressif/mdns:
+    component_hash: 29c9a54a0ac5bc47ef6bc6fad0e25562e93e4daba858a9742b7a8e3c3077503f
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.16.1
   espressif/wifi_remote_over_eppp:
     component_hash: 1fd6968af20f0b19e421f6b519b0a8caf81d689afc3783b564c28559e45f66ef
     dependencies:
@@ -105,7 +115,8 @@ dependencies:
 direct_dependencies:
 - espressif/esp_hosted
 - espressif/esp_wifi_remote
+- espressif/mdns
 - lvgl/lvgl
-manifest_hash: 80fc496cd90e8e43836f8759eb4a3d16ac40c9033ebeaf3bda946833bc8f6f85
+manifest_hash: 64f47666ee6e99bee0bf025714b5af7b8bd7b51cc8fdab91a262b46e77b89dd0
 target: esp32p4
 version: 3.0.0

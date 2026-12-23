@@ -9,6 +9,8 @@
 extern "C" {
 #endif
 
+#define BOARD_HOST_NAME "dashboard"   /* dashboard.local */
+
 /* Brings up the screen, the touch and LVGL, then runs the program on the UI task: `start` once, then `step` after every
  * turn of LVGL's timers. Does not return. Only `step` and `start`, and what they call, may use LVGL. */
 void board_run(void (*start)(void), void (*step)(uint32_t now_ms));
@@ -29,12 +31,28 @@ const hal_runner_t    *board_runner(void);     /* one task per spawn, its stack 
 const hal_random_t    *board_random(void);
 const hal_log_sink_t  *board_log_sink(void);
 const hal_http_t      *board_http(void);           /* HTTPS through the radio; call it once before starting workers */
+const hal_tls_t       *board_tls(void);            /* one connection at a time: the printer link's */
 const hal_http_t      *board_http_offline(void);   /* every request fails: for what must not ask the network */
 const hal_backlight_t *board_backlight(void);
 /* The radio (the ESP32-C5 behind ESP-Hosted). The first call starts bringing it up, on a task of its own. */
 const hal_wifi_t      *board_wifi(void);
 void                   board_wifi_off(bool off);   /* the station off and on again, for tests */
 const hal_slide_t     *board_slide(void);
+
+/* The web server (web_server.c): the watchlist page, the printer setup page, their API and the PC agent's WebSocket.
+ * The pages are gzipped bytes that stay. `api` answers one API request (core/web_service.h) and is called from
+ * board_web_poll(), so on the UI task. */
+typedef struct {
+    const unsigned char *watch_page, *printer_page;
+    size_t               watch_page_len, printer_page_len;
+    int (*api)(void *ctx, const char *method, const char *path, const char *body, size_t body_len, char *out, size_t cap);
+    void *ctx;
+} board_web_cfg_t;
+
+/* Call once, after board_wifi(). False when it could not start; the other two then do nothing. */
+bool board_web_start(const board_web_cfg_t *cfg);
+void board_web_poll(void);                 /* UI task, every turn */
+const hal_pclink_t *board_web_pclink(void);
 
 /* The chip's clock: milliseconds since 1970. It keeps running through a reset, not through a power cut, and holds
  * whatever it was last set to (or counts from 0); core/time_mark.h says whether that is a real time. With `utc` the

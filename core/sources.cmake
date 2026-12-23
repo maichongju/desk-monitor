@@ -59,4 +59,5 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/wifi_link.c
     ${CMAKE_CURRENT_LIST_DIR}/manual_clock.c
     ${CMAKE_CURRENT_LIST_DIR}/settings_api.c
-    ${CMAKE_CURRENT_LIST_DIR}/webapi.c)
+    ${CMAKE_CURRENT_LIST_DIR}/webapi.c
+    ${CMAKE_CURRENT_LIST_DIR}/web_service.c)

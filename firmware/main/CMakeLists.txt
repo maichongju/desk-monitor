@@ -1,4 +1,5 @@
 if(NOT CMAKE_SCRIPT_MODE_FILE)
+  set(DASH_WEB_GZIP ON)   # the board sends the pages gzipped
   include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/web_assets.cmake)
 endif()
 

@@ -2,7 +2,8 @@
  * page at "/" and hands every other request to a handler (core/webapi.c in the simulator). Polled from
  * the main loop, so it needs no thread. It listens on the loopback address only: v1 has no login, and a
  * development PC should not offer its settings to the network. The board's version is esp_http_server
- * behind the same handler.
+ * behind the same handler; which path
+ * is what is core/web_service.h for both.
  *
  * It also accepts one WebSocket at /ws, the PC agent's link, and exposes it as a hal_pclink_t (protocol/README.md).
  * One message is one text frame; a new connection replaces the old one, since an agent that reconnects after a
@@ -53,6 +54,7 @@ typedef struct {
     uint8_t  msg[WEBSRV_WS_MSG_MAX];       /* the next message for recv, when have_msg */
     size_t   msg_len;
     bool     have_msg;
+    uint32_t session;    /* counts the connections taken */
 } websrv_ws_t;
 
 typedef struct {
@@ -60,8 +62,7 @@ typedef struct {
     uint16_t         port;
     const char      *page;       /* served at "/" and "/index.html", not copied */
     size_t           page_len;
-    const char      *extra_path;   /* a second page, served at this path (websrv_add_page); nullptr = none */
-    const char      *extra_page;
+    const char      *extra_page;   /* the printer setup page (websrv_add_page); nullptr = none */
     size_t           extra_len;
     websrv_handler_t handler;
     void            *ctx;
@@ -73,8 +74,8 @@ typedef struct {
 /* Starts listening on 127.0.0.1:`port`. False when the port is taken or sockets are unavailable. */
 bool websrv_open(websrv_t *w, uint16_t port, const char *page, size_t page_len, websrv_handler_t handler, void *ctx);
 
-/* Serves one more static page at `path` (for example "/printer-setup"). Not copied. A second call replaces the first. */
-void websrv_add_page(websrv_t *w, const char *path, const char *page, size_t page_len);
+/* Serves the printer setup page too, at the path core/web_service.h gives it. Not copied. */
+void websrv_add_page(websrv_t *w, const char *page, size_t page_len);
 
 /* Accepts, reads, answers and closes whatever is ready; never blocks. Call every loop turn. */
 void websrv_poll(websrv_t *w, uint32_t now_ms);

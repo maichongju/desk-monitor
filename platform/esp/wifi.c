@@ -502,6 +502,8 @@ const hal_wifi_t *board_wifi(void)
         esp_log_level_set("esp_netif_handlers", ESP_LOG_WARN);
         /* Here and not on the task: whatever asks the network before the radio is up then gets an ordinary failure. */
         ESP_ERROR_CHECK(esp_netif_init());
+        /* The web server and mDNS start at once and want the event loop. */
+        ESP_ERROR_CHECK(esp_event_loop_create_default());
         shared.mutex = xSemaphoreCreateMutex();
         shared.queue = xQueueCreate(16, sizeof(event_t));
         assert(shared.mutex != nullptr && shared.queue != nullptr);

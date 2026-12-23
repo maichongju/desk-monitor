@@ -136,8 +136,9 @@ static bool spawn(void *ctx, const char *name, hal_task_fn_t entry, void *arg)
         return false;
     }
     *job = (job_t){entry, arg};
-    /* A secure request needs some kilobytes of stack; PSRAM has room, internal RAM does not. */
-    if (xTaskCreateWithCaps(job_run, name, 10'240, job, 4, nullptr, MALLOC_CAP_SPIRAM) != pdPASS) {
+    /* A secure request needs some kilobytes of stack, and the printer's sign-in some more beside it; PSRAM has room,
+     * internal RAM does not. */
+    if (xTaskCreateWithCaps(job_run, name, 16'384, job, 4, nullptr, MALLOC_CAP_SPIRAM) != pdPASS) {
         vPortFree(job);
         return false;
     }
@@ -153,7 +154,9 @@ const hal_runner_t *board_runner(void)
 static bool fill(void *ctx, void *buf, size_t len)
 {
     (void)ctx;
-    esp_fill_random(buf, len);   /* true random only while a radio runs; nothing secret is made from it yet */
+    /* True random: the ESP32-P4 has no radio of its own and keeps its noise source on from start (ESP-IDF, "Random
+     * Number Generation"). The pairing code and token come from here. */
+    esp_fill_random(buf, len);
     return true;
 }
 
