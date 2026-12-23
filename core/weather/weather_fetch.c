@@ -119,6 +119,6 @@ net_result_t weather_fetch_run(void *user)
         LOG_E("cannot publish the record");
         return net_result(NET_ERROR_OTHER);
     }
-    LOG_I("updated for %s: %s", rec->city, weather_condition(rec->code, rec->is_day));
+    LOG_I("updated");   /* the place stays out of the log */
     return (net_result_t){.status = NET_OK, .http_code = res.status};
 }

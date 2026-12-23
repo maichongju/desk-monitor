@@ -2,7 +2,7 @@
 
 A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 screen. It shows the time, weather, a stock watchlist, aircraft overhead and PC telemetry (CPU, GPU, RAM, network), with themes and layouts loaded from a microSD card.
 
-**Status:** the Home, System, Stocks, Weather, Flights and Printer pages and Settings run in the PC simulator, with host unit tests for the core logic, and on the board: screen, touch, swiping, backlight, saved settings, sleep, Wi-Fi, network time, and live weather, stocks and flights. The PC link, the web page and the printer are not on the board yet.
+**Status:** the Home, System, Stocks, Weather, Flights and Printer pages and Settings run in the PC simulator, with host unit tests for the core logic, and on the board: screen, touch, swiping, backlight, saved settings, sleep, Wi-Fi, network time, live weather, stocks and flights, the web page at `http://dashboard.local`, the PC link and pairing, and the printer.
 
 ## Parts
 

@@ -100,8 +100,7 @@ net_result_t ipgeo_run(void *user)
     bool changed = !g->have_last || !same_place(&g->last, &found);
     g->last = found;
     g->have_last = true;
-    LOG_I("%s: %s, %s (%.4f, %.4f)", changed ? "found" : "unchanged", found.place.name, found.country,
-          found.place.latitude, found.place.longitude);
+    LOG_I("place %s", changed ? "found" : "unchanged");   /* where it is stays out of the log */
     if (changed && g->on_place != nullptr) {
         g->on_place(g->user, &found);
     }

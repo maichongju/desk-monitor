@@ -24,6 +24,8 @@ go build -o pc-agent
 ./pc-agent --url ws://localhost:8080/ws
 ```
 
+That address is the simulator's. For the board use `--url ws://dashboard.local/ws` (pairing saves it).
+
 On Windows the file is `pc-agent.exe`. Stop it with Ctrl+C; it closes the link cleanly.
 
 | Command | What it does |

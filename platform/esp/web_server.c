@@ -59,6 +59,8 @@ typedef struct {
 static struct {
     int       fd;          /* -1: no agent */
     uint32_t  session;
+    uint32_t  seen;        /* the session the UI task knows of. Until it has asked, it neither reads nor sends: a new
+                            * connection must not get what the one it replaced had proved */
     message_t *slot;       /* SLOTS of them, a ring */
     int       head, count;
 } agent = {.fd = -1};
@@ -351,6 +353,15 @@ static int current_fd(void)
     return fd;
 }
 
+/* The link the UI task knows of; -1 when it is gone or another took its place. */
+static int seen_fd(void)
+{
+    lock();
+    int fd = agent.session == agent.seen ? agent.fd : -1;
+    unlock();
+    return fd;
+}
+
 static bool link_connected(void *ctx)
 {
     (void)ctx;
@@ -364,7 +375,7 @@ static uint32_t link_session(void *ctx)
         return 0;
     }
     lock();
-    uint32_t session = agent.session;
+    uint32_t session = agent.seen = agent.session;
     unlock();
     return session;
 }
@@ -377,7 +388,7 @@ static size_t link_recv(void *ctx, char *buf, size_t cap)
     }
     size_t n = 0;
     lock();
-    if (agent.count > 0) {
+    if (agent.count > 0 && agent.session == agent.seen) {
         message_t *m = &agent.slot[agent.head];
         n = m->len > cap ? cap : m->len;   /* cap: too long for the caller, who can tell */
         if (m->len <= cap) {
@@ -394,7 +405,7 @@ static size_t link_recv(void *ctx, char *buf, size_t cap)
 static bool link_send(void *ctx, const char *msg, size_t len)
 {
     (void)ctx;
-    int fd = server != nullptr ? current_fd() : -1;
+    int fd = server != nullptr ? seen_fd() : -1;
     return fd >= 0 && len > 0 && len <= PCLINK_MAX_MSG && atomic_load(&sends) < SENDS_MAX && queue_send(fd, msg, len);
 }
 
@@ -404,7 +415,7 @@ static void link_close(void *ctx)
     if (server == nullptr) {
         return;
     }
-    int fd = current_fd();
+    int fd = seen_fd();
     if (fd < 0) {
         return;
     }

@@ -1,5 +1,5 @@
 /* The dashboard on the board: the real pages with touch and swiping, saved settings, sleep, a clock that survives a
- * restart, Wi-Fi, network time and live weather, stocks and flights. The PC and printer pages wait for their stage.
+ * restart, Wi-Fi, network time, live weather, stocks and flights, the web page, the PC link and the printer.
  * This file puts the parts together, as simulator/main.c does; only platform/ includes ESP-IDF headers.
  *
  * The measuring build can instead show made-up data over a made-up radio (CONFIG_DASH_SAMPLE). */

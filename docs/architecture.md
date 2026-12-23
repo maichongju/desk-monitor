@@ -1,6 +1,6 @@
 # System architecture (draft 1)
 
-Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator. On the board, the screen, touch, backlight, saved settings, sleep, Wi-Fi, network time and live weather, stocks and flights run; the PC link, web page and printer are not built there yet. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
+Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator. On the board, the screen, touch, backlight, saved settings, sleep, Wi-Fi, network time, live weather, stocks and flights, the web page, the PC link and the printer run. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
 
 ## 1. Parts and how they connect
 
@@ -98,7 +98,7 @@ The scheduler (`core/base/scheduler.c`) is also the **net manager**. No code on 
 - **Status.** A job returns a `net_result_t` (`core/base/net_status.h`): `NET_OK`, `NET_NOT_FOUND` (a valid "no such thing", counted as success), `NET_NO_CONNECTION`, `NET_TIMEOUT`, `NET_RATE_LIMITED` (with the server's retry-after), `NET_SERVER_ERROR`, `NET_BAD_REPLY`, `NET_CANCELLED` and the catch-all `NET_ERROR_OTHER` (with the platform's raw code). The HAL's `hal_http_result_t` becomes one in a single place, `net_from_http()`. The scheduler backs off by status: no connection looks again every 10 s without climbing the back-off, a rate limit waits at least what the server asked, a cancelled run goes again at once, every other failure doubles from 30 s up to 15 min. `sched_last()` gives a screen the last status of a job.
 - **Leaving a page.** The shell pauses the jobs the new page does not need at once, and `sched_pause()` asks a request already in flight to stop: fetchers pass `sched_cancelled` as `hal_http_req_t.cancelled`, the HAL polls it (libcurl's progress callback, about once a second) and drops the request with `HAL_HTTP_ERR_CANCELLED`, which is `NET_CANCELLED`, so the worker is free within about a second and the plane or symbol is not marked as failed. `sched_stop()` does the same for shutdown. **Arriving** is the other way round: a page's jobs resume only after it has stayed on screen for 400 ms (`FEEDS_SETTLE_MS`), so swiping through pages starts no request nobody looks at.
 - **One wiring.** `ui/feeds.c` adds the fetch jobs, pauses them by page and applies settings and a found place, for the simulator and the board alike. With the screen off or showing the bedside clock only the weather goes on (it is what a waking screen shows first, and it brings the time zone); stocks and planes rest and are asked at once on waking.
-- **Workers on the board.** Two, each with a 10 KB stack in PSRAM. Every job runs again when the network comes (back), once the time is known.
+- **Workers on the board.** Two, each with a 16 KB stack in PSRAM (the printer link and the plate picture are jobs on them; about 7 KB used). Every job runs again when the network comes (back), once the time is known.
 - **Flights** are two jobs for that reason: the positions (high, every 8 s) and the route and type lookups (low, one request per second), so the slow decoration never holds up the radar.
 - **Cheap local jobs** (time, PC link) stay on a second scheduler stepped by the main loop, because the web server they use is polled from there.
 
@@ -109,7 +109,7 @@ The scheduler (`core/base/scheduler.c`) is also the **net manager**. No code on 
 | `touch` | high | 4 KB | reads the touch controller when it signals |
 | LVGL draw threads (2) | LVGL | 8 KB each (about 1.3 KB used) | drawing |
 | `net` workers (2 to 4, `sched_start_workers`) | medium | 8 KB each | the net manager: Wi-Fi events, and every job that waits on the network, taken by priority, one run per job at a time |
-| `httpd` | medium | 6 KB | web page, REST, WebSocket server |
+| `httpd` | medium | 6 KB, in PSRAM | web page, REST, WebSocket server; API requests are handed to the `ui` task |
 | `store` (writer) | low | 4 KB | NVS and SD writes, flushes caches |
 | esp_hosted / lwIP | system | | Wi-Fi to the C5 over SDIO |
 
@@ -241,7 +241,7 @@ The owner opens Settings > PC > Pair a PC on the device, which shows a 6-digit c
 
 ## 5. Web page
 
-**Built (v1).** `web/index.html` is one self-contained file (inline CSS and JS, about 7 KB, light and dark by the browser's setting) that edits the stocks watchlist only (add, remove, reorder), with Save and Revert; it re-reads the device every 5 s while nothing is being edited. The simulator serves it from `platform/sim/websrv_sim.c`, a small non-blocking socket server (no library, polled from the main loop, listening on `localhost:8080` only; `--web-port n` changes it, 0 turns it off). CMake compiles the page into the simulator, so it runs from any folder. The board will serve the same file from flash with `esp_http_server` behind the same `webapi_handle`. Not built: symbol search on the page, the sections below.
+**Built (v1).** `web/index.html` is one self-contained file (inline CSS and JS, about 7 KB, light and dark by the browser's setting) that edits the stocks watchlist only (add, remove, reorder), with Save and Revert; it re-reads the device every 5 s while nothing is being edited. The simulator serves it from `platform/sim/websrv_sim.c`, a small non-blocking socket server (no library, polled from the main loop, listening on `localhost:8080` only; `--web-port n` changes it, 0 turns it off). CMake compiles the page into the simulator, so it runs from any folder. The board serves the same files, compressed, from the program with `esp_http_server` (`platform/esp/web_server.c`); both route and answer requests with `core/web_service.c`. Not built: symbol search on the page, the sections below.
 
 Static single-page app, gzip, stored in the flash data partition (about 100 to 200 KB budget, starting estimate), no external CDN so it works offline. Sections: Overview (live state, provider status), Stocks (watchlist, key, source), Place and units, Display, Pages, Assets, About. It talks only to section 4. Plain HTML, CSS and small vanilla JS; no framework or build step unless it proves necessary.
 
@@ -255,7 +255,7 @@ Build and run: `go build -o pc-agent` in `pc-agent/` (`pc-agent.exe` on Windows)
 
 ## 7. Memory and storage
 
-16 MB flash and 32 MB PSRAM (confirmed). Measured on the board with Wi-Fi and live data: the program is 2.7 MB of an 8 MB partition, about 218 KB of internal RAM stays free after every page has been opened (lowest 217 KB) and about 7.9 MB of PSRAM. What keeps it so: LVGL's memory comes from PSRAM alone (its allocator is in `platform/esp/display.c`; a page is thousands of pieces of a few dozen bytes, and through `malloc()` they took more than 100 KB of internal RAM for good); the program's other allocations over 256 bytes and TLS's go to PSRAM; the `.bss` of `ui/` and `firmware/main/` is placed there (`linker.lf`); LVGL's draw threads have 8 KB stacks and the screen task 20 KB. The radio link's buffers stay internal: with ESP-Hosted's own PSRAM switch the SDIO send fails and the driver restarts the chip.
+16 MB flash and 32 MB PSRAM (confirmed). Measured on the board with Wi-Fi and live data: the program is 2.7 MB of an 8 MB partition, about 205 KB of internal RAM stays free with the web page, a paired PC and the printer all running (lowest 203 KB) and about 6.3 MB of PSRAM. What keeps it so: LVGL's memory comes from PSRAM alone (its allocator is in `platform/esp/display.c`; a page is thousands of pieces of a few dozen bytes, and through `malloc()` they took more than 100 KB of internal RAM for good); the program's other allocations over 256 bytes and TLS's go to PSRAM; the `.bss` of `ui/` and `firmware/main/` is placed there (`linker.lf`); LVGL's draw threads have 8 KB stacks and the screen task 20 KB. The radio link's buffers stay internal: with ESP-Hosted's own PSRAM switch the SDIO send fails and the driver restarts the chip.
 
 The budget below was written before the board arrived; the parts not built yet are still estimates, and the image cache and pack caps have to shrink to fit.
 
@@ -299,7 +299,7 @@ M5 status: the web page's API is `core/webapi.c` (section 4.2): one pure handler
 | M6 Assets | SD packs, Assets screens, Reload | yes |
 | M7 Polish | display schedule, bedside screen, soak | yes |
 
-Board stage 1 (2026-12): screen, touch, swiping and backlight run the real pages with sample data. Stage 2: saved settings (NVS), sleep and turning off, and the clock. Stage 3: Wi-Fi, network time with the place's zone, and live weather, stocks and flights. The PC link, web page and printer follow.
+Board stage 1 (2026-12): screen, touch, swiping and backlight run the real pages with sample data. Stage 2: saved settings (NVS), sleep and turning off, and the clock. Stage 3: Wi-Fi, network time with the place's zone, and live weather, stocks and flights. Stage 4: the web page, mDNS, the PC link and pairing, and the printer.
 
 The simulator-first order let M2 to M4 proceed before the board arrived. The UI font sizes are those of [v2-guide.md](v2-guide.md), section 4.
 

@@ -27,7 +27,7 @@ Current version: `proto` = 1. Status: the device side is implemented in `core/sy
 | agent to device | `sys` | one telemetry sample, below |
 | either | `ping`, `pong` | no fields; send `ping` after 10 s of silence and answer with `pong`; 15 s of silence closes the link |
 
-A connection starts with either `hello` or `pair`, never both. `hello` needs no login: without a `token` the device links with `access: "telemetry"` and takes samples. With a `token` that is right, `access` is `"full"` (anything beyond telemetry, such as settings, needs it); with one that is wrong, the device answers `error` `auth` and closes, so the agent knows it must pair again (see Pairing below). A new WebSocket replaces the current one. The device accepts its own `proto` and one older.
+A connection starts with either `hello` or `pair`, never both. `hello` needs no login: without a `token` the device links with `access: "telemetry"` and takes samples. With a `token` that is right, `access` is `"full"` (anything beyond telemetry, such as settings, needs it); with one that is wrong, the device answers `error` `auth` and closes, so the agent knows it must pair again (see Pairing below). A new WebSocket replaces the current one, and the device starts the new one from nothing (it waits for `hello` or `pair` again). On the board the page's own host is the device's address or `dashboard.local`. The device accepts its own `proto` and one older.
 
 ## Pairing
 
