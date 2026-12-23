@@ -6,6 +6,7 @@
  *   focus SECONDS (0 taps "Time is up" away) | pair 0/1
  * With sample data (CONFIG_DASH_SAMPLE) only: weather N | fill | forget | contract | churn, which write test data into
  * the saved settings. Live only:
+ *   log list | log tail [N] | log read NAME (the log saved on the card) | crash (a crash on purpose)
  *   net | ip (this device's address on the local network) | scan (starts one) | found (how many the last one saw; no names) | feeds | radio 0/1 (the station off and on) | join wrong/none/saved (a wrong password for the saved network,
  *   a network that is not there, the saved one again) | rejoin (as typing the saved password again: it is saved once more)
  *   | wifiscreen (Settings, Wi-Fi) | city NAME (the city search, searching at once) | refresh (every feed now) | fetch URL (one request; the answer's status and first bytes)
@@ -14,12 +15,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <dirent.h>
+#include <sys/stat.h>
 
 #include "sdkconfig.h"
 #ifdef CONFIG_DASH_SAMPLE
 #include "../../core/tests/kv_contract.h"
 #endif
 #include "bench.h"
+#include "card.h"
 #include "board.h"
 #include "cover.h"
 #include "lvgl.h"
@@ -28,9 +32,8 @@
 #include "records.h"
 #ifdef CONFIG_DASH_SAMPLE
 #include "sample_data.h"
-#else
-#include "esp_heap_caps.h"
 #endif
+#include "esp_heap_caps.h"
 #include "settings_page.h"
 #include "shell.h"
 #include "slide.h"
@@ -93,7 +96,7 @@ static void fill(void)
         {"disp.autooff", 1}, {"disp.off_from", 90}, {"disp.off_to", 420}, {"home.bed", 0}, {"home.bed_from", 1320},
         {"home.bed_to", 480}, {"loc.auto", 0}, {"clk.manual", 1}, {"st.refresh", 15}, {"st.ext", 0}, {"fl.units", 1},
         {"fl.radius", 2}, {"home.pc", 0}, {"home.stocks", 0}, {"home.printer", 0}, {"home.plane", 0}, {"home.hot", 2},
-        {"pg.order", 0x01234}, {"pg.hide", 16},
+        {"pg.order", 0x01234}, {"pg.hide", 16}, {"log.save", 0}, {"log.size", 100}, {"log.all", 1}, {"log.detail", 1},
     };
     for (size_t i = 0; i < sizeof VALUES / sizeof VALUES[0]; i++) {
         if (settings_set(bx.settings, VALUES[i].key, VALUES[i].value, clock_now()) != SET_OK) {
@@ -268,10 +271,7 @@ static void on_ui(void *p)
     } else if (!strcmp(c->name, "settings")) {
         shell_show_settings(c->arg);
     } else if (!strcmp(c->name, "menu")) {
-        int64_t start = board_us();
         shell_show_menu(c->arg);
-        lv_refr_now(nullptr);
-        printf("MENU %s drawn in %lld us\n", c->arg ? "open" : "close", (long long)(board_us() - start));
     } else if (!strcmp(c->name, "set")) {
         char key[HAL_KV_KEY_MAX + 1] = {};
         long value = 0;
@@ -422,7 +422,27 @@ static void drag(int x0, int y0, int x1, int y1, int ms, int hold_ms)
     printf("DRAG first slide frame %lld us, first drawn frame %lld us\n", slide_first ? (long long)(slide_first - start) : -1,
            drawn_first ? (long long)(drawn_first - start) : -1);
     if (hold_ms >= 0) {
-        probe_sleep_ms((uint32_t)hold_ms);
+        /* what still moves after the finger has stopped, such as the menu */
+        uint32_t seen = slide_stats().frames, steps = 0;
+        uint64_t copied = slide_stats().draw_us;
+        int64_t  stopped = board_us(), one = 0, last = 0, longest = 0;
+        while (board_us() - stopped < hold_ms * 1000LL) {
+            probe_sleep_ms(1);
+            uint32_t f = slide_stats().frames;
+            if (f != seen) {
+                int64_t t = board_us();
+                longest = last != 0 && t - last > longest ? t - last : longest;
+                one = one != 0 ? one : t;
+                last = t;
+                steps += f - seen;
+                seen = f;
+            }
+        }
+        if (steps > 0) {
+            printf("AFTER first step %lld ms, %u steps in %lld ms, longest gap %lld ms, copy %llu us each\n",
+                   (long long)(one - stopped) / 1000, (unsigned)steps, (long long)(last - one) / 1000, (long long)longest / 1000,
+                   (unsigned long long)((slide_stats().draw_us - copied) / steps));
+        }
         touch_inject(x1, y1, false);
     }
 }
@@ -459,6 +479,74 @@ static void wiggle(int x0, int x1, int y, int ms)
                (double)(board_ui_busy_us() - busy) / 1e4 / seconds);
     }
     touch_inject(x0, y, false);
+}
+
+/* The saved log: its files, the last lines of the newest one, or one file whole. */
+static void print_file(const char *name, int tail)
+{
+    char path[80];
+    snprintf(path, sizeof path, "%s/%s", CARD_LOG_DIR, name);
+    FILE *f = fopen(path, "r");
+    char *text = heap_caps_malloc(LOGSAVE_PART_MAX * 2, MALLOC_CAP_SPIRAM);
+    size_t n = f != nullptr && text != nullptr ? fread(text, 1, LOGSAVE_PART_MAX * 2, f) : 0;
+    if (f != nullptr) {
+        fclose(f);
+    }
+    size_t from = n > 0 && tail > 0 ? n - 1 : 0;
+    while (from > 0 && tail > 0) {
+        if (text[from - 1] == '\n') {
+            tail--;
+        }
+        from -= tail > 0 ? 1 : 0;
+    }
+    if (n > 0) {
+        fwrite(text + from, 1, n - from, stdout);
+    } else {
+        printf("LOG cannot read %s\n", name);
+    }
+    free(text);
+}
+
+static void log_command(const char *line)
+{
+    char what[8] = {}, arg[LOGSAVE_NAME_MAX] = {};
+    (void)sscanf(line, "log %7s %31s", what, arg);
+    if (!strcmp(what, "read") && arg[0] != '\0' && strchr(arg, '/') == nullptr) {
+        print_file(arg, 0);
+        return;
+    }
+    DIR *dir = opendir(CARD_LOG_DIR);
+    if (dir == nullptr) {
+        printf("LOG no card or no log\n");
+        return;
+    }
+    char newest[LOGSAVE_NAME_MAX] = "";
+    uint32_t newest_seq = 0, seq = 0, date = 0;
+    uint64_t total = 0;
+    int count = 0;
+    for (struct dirent *e; (e = readdir(dir)) != nullptr;) {
+        if (!logsave_parse_name(e->d_name, &seq, &date)) {
+            continue;
+        }
+        char path[320];
+        struct stat st = {};
+        snprintf(path, sizeof path, "%s/%s", CARD_LOG_DIR, e->d_name);
+        (void)stat(path, &st);
+        if (!strcmp(what, "list")) {
+            printf("LOG %s %ld\n", e->d_name, (long)st.st_size);
+        }
+        total += (uint64_t)st.st_size;
+        count++;
+        if (seq >= newest_seq) {
+            newest_seq = seq;
+            snprintf(newest, sizeof newest, "%.31s", e->d_name);
+        }
+    }
+    closedir(dir);
+    if (!strcmp(what, "tail") && count > 0) {
+        print_file(newest, atoi(arg) > 0 ? atoi(arg) : 20);
+    }
+    printf("LOG %d files, %llu bytes\n", count, (unsigned long long)total);
 }
 
 static unsigned steps_before;
@@ -595,6 +683,10 @@ static void script(void)
             drag(a[0], a[1], a[2], a[3], a[4] > 0 ? a[4] : 300, n > 5 ? a[5] : 0);
         } else if (!strcmp(name, "twice")) {
             twice(a[0], a[1], a[2], a[3], a[4], a[5]);
+        } else if (!strcmp(name, "log")) {
+            log_command(line);
+        } else if (!strcmp(name, "crash")) {
+            abort();
         } else if (!strcmp(name, "swipemenu")) {
             swipe_menu(a[0]);
         } else if (!strcmp(name, "release")) {

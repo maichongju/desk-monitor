@@ -4,6 +4,7 @@
 #define BOARD_H
 
 #include "hal.h"
+#include "logsave.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -66,6 +67,12 @@ void    board_clock_trust_utc(void);   /* what the chip's clock holds is UTC */
 void board_sntp_start(void);                    /* call once, after board_wifi() */
 bool board_sntp_take(void);                     /* true once after each answer */
 bool board_net_unix_ms(int64_t *unix_ms);       /* false before the first answer */
+
+/* The log saved to the memory card (logtask.c). Call once, early: lines from before a reset are taken over, ESP-IDF's
+ * warnings and errors are gathered from here on, and a low priority task writes. The caller adds its sink to the logger
+ * and sets the options and the time. nullptr when there is no memory for it. */
+logsave_t  *board_log_start(void);
+const char *board_reset_reason(void);   /* why the chip started, in words */
 
 /* Three words in memory that survives a reset. After a power cut they are zero. */
 uint32_t *board_kept_words(void);

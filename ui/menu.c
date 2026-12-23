@@ -17,6 +17,10 @@ constexpr layout_rect_t REFRESH_AT = {928, TILE_Y, 301, TILE_H};
 constexpr int TILE_BUTTON_Y = 74;
 constexpr int PULL = 40;                 /* a drag this long opens the menu, or closes it upwards */
 constexpr uint32_t HIDE_MS = 8000;       /* it closes this long after the last touch */
+constexpr uint32_t OPEN_MS = 240;
+constexpr uint32_t CLOSE_MS = 180;
+
+typedef enum : uint8_t { AT_REST, ASKED, MOVING } motion_t;   /* ASKED: menu_frame() has to start it */
 
 static struct {
     settings_t           *settings;
@@ -30,6 +34,11 @@ static struct {
     lv_timer_t           *hide_timer;
     lv_point_t            from;                                     /* where a drag started */
     bool                  dragging;
+    bool                  open;          /* or opening */
+    motion_t              motion;
+    const hal_slide_t    *slide;
+    lv_draw_buf_t        *picture;       /* the menu while it opens, the page while it closes */
+    bool                  by_pictures;   /* this motion */
 } mn;
 
 /* ---- the words ---- */
@@ -93,7 +102,7 @@ static void refresh_percent(void)
 void menu_refresh(const menu_info_t *info)
 {
     mn.info = *info;
-    if (menu_shown()) {
+    if (mn.open) {
         refresh_focus();
         refresh_tile();
         refresh_percent();
@@ -114,17 +123,126 @@ static void hide_cb(lv_timer_t *timer)
 
 bool menu_shown(void)
 {
-    return !lv_obj_is_hidden(mn.panel);
+    return mn.open || mn.motion != AT_REST;
+}
+
+bool menu_moving(void)
+{
+    return mn.motion != AT_REST;
+}
+
+/* The menu's top at row `y`: one step of the motion. */
+static void place(void *panel, int32_t y)
+{
+    if (!mn.by_pictures) {
+        lv_obj_set_y(panel, y);
+        return;
+    }
+    hal_part_t part = {.from_x = GRID_MENU.x, .from_y = GRID_MENU.y, .x = GRID_MENU.x, .w = GRID_MENU.w, .h = GRID_MENU.h};
+    if (mn.open) {
+        part.pixels = mn.picture->data;
+        part.pixels_w = GRID_MENU.w;
+        part.pixels_h = GRID_MENU.h;
+        part.from_x = part.from_y = 0;
+    }
+    mn.slide->lay(mn.slide->ctx, mn.open ? nullptr : mn.picture->data, &part, y);
+}
+
+/* Gets the pictures ready. While it opens, the menu moves over the darkened page, drawn here; while it closes, the menu as
+ * it is on screen moves over the page without it. LVGL draws nothing until finish(). */
+static bool take_pictures(lv_display_t *disp)
+{
+    lv_obj_set_hidden(mn.panel, mn.open);
+    lv_refr_now(disp);
+    if (!mn.slide->begin(mn.slide->ctx)) {
+        return false;
+    }
+    lv_display_enable_invalidation(disp, false);
+    lv_obj_set_hidden(mn.panel, !mn.open);
+    lv_obj_set_hidden(mn.scrim, !mn.open);
+    bool ok = lv_snapshot_take_to_draw_buf(mn.open ? mn.panel : lv_screen_active(), LV_COLOR_FORMAT_RGB888, mn.picture) ==
+              LV_RESULT_OK;
+    lv_obj_set_hidden(mn.scrim, false);   /* no touch reaches the page before the menu has gone */
+    if (!ok) {
+        lv_display_enable_invalidation(disp, true);
+    }
+    return ok;
+}
+
+static void start(void)
+{
+    mn.motion = MOVING;
+    mn.by_pictures = mn.slide != nullptr && take_pictures(lv_obj_get_display(mn.panel));
+    lv_obj_set_hidden(mn.panel, false);
+    constexpr int AWAY = -GRID_MENU.h;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, mn.panel);
+    lv_anim_set_exec_cb(&a, place);
+    lv_anim_set_values(&a, mn.open ? AWAY : GRID_MENU.y, mn.open ? GRID_MENU.y : AWAY);
+    lv_anim_set_duration(&a, mn.open ? OPEN_MS : CLOSE_MS);
+    lv_anim_set_path_cb(&a, mn.open ? lv_anim_path_ease_out : lv_anim_path_ease_in);
+    lv_anim_start(&a);
+}
+
+/* The motion is over, or cut short. */
+static void finish(void)
+{
+    lv_anim_delete(mn.panel, place);
+    bool by_pictures = mn.motion == MOVING && mn.by_pictures;
+    mn.motion = AT_REST;
+    if (by_pictures) {
+        mn.slide->wait(mn.slide->ctx);
+        lv_display_enable_invalidation(lv_obj_get_display(mn.panel), true);
+    }
+    lv_obj_set_y(mn.panel, GRID_MENU.y);
+    lv_obj_set_hidden(mn.scrim, !mn.open);
+    lv_obj_set_hidden(mn.panel, !mn.open);
+    if (by_pictures) {
+        lv_obj_invalidate(lv_screen_active());
+        lv_obj_invalidate(lv_display_get_layer_top(lv_obj_get_display(mn.panel)));
+    }
+}
+
+void menu_frame(void)
+{
+    if (mn.motion == ASKED) {
+        start();
+    } else if (mn.motion == MOVING && lv_anim_get(mn.panel, place) == nullptr) {
+        bool drawn = mn.by_pictures;
+        finish();
+        if (drawn) {
+            lv_refr_now(lv_obj_get_display(mn.panel));   /* now: a swipe that begins before it would keep the old screen */
+        }
+    }
+}
+
+void menu_set_slide(const hal_slide_t *slide)
+{
+    mn.picture = lv_draw_buf_create(LAYOUT_SCREEN_W, LAYOUT_SCREEN_H, LV_COLOR_FORMAT_RGB888, 0);
+    mn.slide = mn.picture != nullptr ? slide : nullptr;
+}
+
+void menu_close_now(void)
+{
+    menu_show(false);
+    if (mn.motion != AT_REST) {
+        finish();
+    }
 }
 
 void menu_show(bool on)
 {
-    if (on == menu_shown()) {
+    if (on == mn.open) {
         return;
     }
-    lv_obj_set_hidden(mn.scrim, !on);
-    lv_obj_set_hidden(mn.panel, !on);
+    if (mn.motion != AT_REST) {
+        finish();
+    }
+    mn.open = on;
+    mn.motion = ASKED;
     if (on) {
+        lv_obj_set_hidden(mn.scrim, false);
         lv_obj_move_foreground(mn.scrim);
         lv_obj_move_foreground(mn.panel);
         menu_refresh(&mn.info);
@@ -202,14 +320,14 @@ static void stop_clicked(lv_event_t *e)
 static void settings_clicked(lv_event_t *e)
 {
     (void)e;
-    menu_show(false);
+    menu_close_now();
     mn.actions->settings();
 }
 
 static void off_clicked(lv_event_t *e)
 {
     (void)e;
-    menu_show(false);
+    menu_close_now();
     mn.actions->screen_off();
 }
 
@@ -217,7 +335,7 @@ static void refresh_clicked(lv_event_t *e)
 {
     (void)e;
     if (mn.info.wifi_lost) {
-        menu_show(false);
+        menu_close_now();
         mn.actions->wifi();
         return;
     }

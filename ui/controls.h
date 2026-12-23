@@ -36,6 +36,9 @@ void controls_button_set_icon(lv_obj_t *button, icon_t icon);
 /* A normal or square button on a block that can do nothing now: it steps back and takes no touch. */
 void controls_button_disable(lv_obj_t *button);
 
+/* A switch or a choice bar that can do nothing now: dimmed, and it takes no touch. */
+void controls_disable(lv_obj_t *control);
+
 /* Listen for LV_EVENT_VALUE_CHANGED, which only a touch sends. The same holds for the choice bar and the slider. */
 lv_obj_t *controls_switch(lv_obj_t *parent, bool on);
 void controls_switch_set(lv_obj_t *sw, bool on);

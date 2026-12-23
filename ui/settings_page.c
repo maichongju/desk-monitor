@@ -37,6 +37,7 @@ static const struct {
     [SETTINGS_PC]      = {"PC", ICON_PC, &SETTINGS_PANE_PC},
     [SETTINGS_PRINTER] = {"Printer", ICON_PRINTER, &SETTINGS_PANE_PRINTER},
     [SETTINGS_ABOUT]   = {"About", ICON_INFO, &SETTINGS_PANE_ABOUT},
+    [SETTINGS_DEVELOPER] = {"Developer", ICON_CODE, &SETTINGS_PANE_DEVELOPER},
 };
 
 static struct {

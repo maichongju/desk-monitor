@@ -7,6 +7,7 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/base/scheduler.c
     ${CMAKE_CURRENT_LIST_DIR}/base/url.c
     ${CMAKE_CURRENT_LIST_DIR}/settings.c
+    ${CMAKE_CURRENT_LIST_DIR}/logsave.c
     ${CMAKE_CURRENT_LIST_DIR}/settings_view.c
     ${CMAKE_CURRENT_LIST_DIR}/keys.c
     ${CMAKE_CURRENT_LIST_DIR}/clockfmt.c

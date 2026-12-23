@@ -171,7 +171,7 @@ pairing_result_t pairing_redeem(void *self, const char *code, const char *pc, ch
     save(p);
     end(p, PAIRING_ENDED_PAIRED);
     p->revision++;
-    LOG_I("paired with %s", p->pc);
+    LOG_I("paired with a PC");   /* its name stays out of the log */
     return PAIRING_OK;
 }
 

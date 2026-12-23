@@ -228,6 +228,29 @@ static void test_printer(void)
     assert(strcmp(m.sentence, "Time is up") == 0);
 }
 
+static void test_log_and_card(void)
+{
+    char t[40];
+    settings_view_log_saved(t, sizeof t, 0, 0);
+    assert(strcmp(t, "Nothing yet") == 0);
+    settings_view_log_saved(t, sizeof t, 100, 1);
+    assert(strcmp(t, "1 KB, 1 day") == 0);
+    settings_view_log_saved(t, sizeof t, 3'355'443, 6);
+    assert(strcmp(t, "3.2 MB, 6 days") == 0);
+    settings_view_log_saved(t, sizeof t, 48ULL << 20, 71);
+    assert(strcmp(t, "48 MB, 71 days") == 0);
+    settings_view_log_saved(t, sizeof t, 2048, 0);
+    assert(strcmp(t, "2 KB") == 0);
+    settings_view_card(t, sizeof t, false, false, 0, 0);
+    assert(strcmp(t, "--") == 0);
+    settings_view_card(t, sizeof t, true, false, 0, 0);
+    assert(strcmp(t, "None") == 0);
+    settings_view_card(t, sizeof t, true, true, 31'902'400'000, 31'800'000'000);
+    assert(strcmp(t, "32 GB, 31 GB free") == 0);
+    settings_view_card(t, sizeof t, true, true, 31'902'400'000, 40'000'000);
+    assert(strcmp(t, "32 GB, 40 MB free") == 0);
+}
+
 int main(void)
 {
     test_times();
@@ -240,6 +263,7 @@ int main(void)
     test_wifi();
     test_join();
     test_printer();
+    test_log_and_card();
     printf("test_settings_view: ok\n");
     return 0;
 }

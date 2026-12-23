@@ -4,6 +4,7 @@
 #define SETTINGS_PAGE_H
 
 #include "base/store.h"
+#include "logsave.h"
 #include "lvgl.h"
 #include "manual_clock.h"
 #include "place/city_search.h"
@@ -31,6 +32,7 @@ typedef enum : uint8_t {
     SETTINGS_PC,
     SETTINGS_PRINTER,
     SETTINGS_ABOUT,
+    SETTINGS_DEVELOPER,
     SETTINGS_CATEGORY_COUNT
 } settings_category_t;
 
@@ -55,6 +57,9 @@ void settings_page_set_pairing(pairing_t *pairing, const pclink_t *link);
 /* Where the agent finds this device, for the command the pairing screen shows: an address or a host name. Without one
  * (nullptr or "", the simulator) the command has none. */
 void settings_page_set_agent_host(const char *host);
+
+/* The saved log, for the Developer rows and the card in About. */
+void settings_page_set_log(logsave_t *log);
 
 /* `store` has the state of the printer link. The setup itself is the screen of printer_blocks.h, given to it with
  * printer_page_set_setup(). */

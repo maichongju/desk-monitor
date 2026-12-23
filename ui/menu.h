@@ -4,6 +4,7 @@
 #define MENU_H
 
 #include "focus.h"
+#include "hal.h"
 #include "lvgl.h"
 #include "settings.h"
 
@@ -30,8 +31,16 @@ typedef struct {
 /* `settings`, `focus` and `actions` must outlive the UI. The menu starts, pauses and stops the timer; somebody else ticks it. */
 void menu_create(lv_obj_t *parent, settings_t *settings, focus_t *focus, const menu_actions_t *actions);
 
+/* The menu slides in from the top and out again. With a hal_slide_t finished pictures move, without one LVGL draws the
+ * steps. `slide` must outlive the UI. */
+void menu_set_slide(const hal_slide_t *slide);
 void menu_show(bool on);
-bool menu_shown(void);
+void menu_close_now(void);      /* without sliding: something else takes the screen */
+bool menu_shown(void);          /* also while it slides out */
+bool menu_moving(void);
+
+/* Call after every lv_timer_handler(), but not while pages move. */
+void menu_frame(void);
 
 /* Call on every tick; it only draws while the menu is open. */
 void menu_refresh(const menu_info_t *info);

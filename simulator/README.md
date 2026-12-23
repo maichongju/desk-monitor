@@ -86,6 +86,8 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--bedside` | Start with the bedside clock (it stays only inside its hours, see `--manual-time`) |
 | `--pc-mock 0..7` | What the mock PC does (live, no GPU, no sensors, bad values, slow, silent, absent, hot GPU) |
 | `--data-age min` | The canned weather and stocks, and the stale printer of `--printer-mock 5`, arrived this many minutes ago, for the old-data look; Refresh brings them anew |
+| `--card-mock usual\|much\|none\|full` | The pretend memory card of Settings, Developer: 3.2 MB of 6 days (the default), 48 MB of 71 days, no card, or a card with no room. Only names and sizes are kept |
+| `--log-dir folder` | Saves the log to this folder instead of the pretend card, as the board does to its card |
 | `--settings` | Start in Settings |
 | `--settings-wifi-join ssid` | Open the Wi-Fi password screen for a listed network (screenshots) |
 | `--settings-wifi-other` | Open the "Another network" screen for a network that hides its name (screenshots; the fake radio accepts the name `MyHiddenNet`) |

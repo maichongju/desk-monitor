@@ -102,6 +102,16 @@ void controls_button_disable(lv_obj_t *button)
     }
 }
 
+void controls_disable(lv_obj_t *control)
+{
+    lv_obj_set_style_opa(control, (LV_OPA_COVER * 35) / 100, 0);
+    lv_obj_add_state(control, LV_STATE_DISABLED);
+    lv_obj_set_clickable(control, false);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(control); i++) {
+        lv_obj_set_clickable(lv_obj_get_child(control, (int32_t)i), false);
+    }
+}
+
 /* ---- switch ---- */
 
 lv_obj_t *controls_switch(lv_obj_t *parent, bool on)
@@ -257,7 +267,7 @@ static void row_cb(lv_event_t *e)
 {
     lv_obj_t *row = lv_event_get_current_target_obj(e);
     lv_obj_t *sw = child_of(controls_row_slot(row), &lv_switch_class);
-    if (sw != nullptr) {
+    if (sw != nullptr && !lv_obj_has_state(sw, LV_STATE_DISABLED)) {
         controls_switch_set(sw, !controls_switch_on(sw));
         lv_obj_send_event(sw, LV_EVENT_VALUE_CHANGED, nullptr);
     }

@@ -111,6 +111,7 @@ void shell_set_backlight(const hal_backlight_t *light)
 void shell_set_slide(const hal_slide_t *slide, const store_t *store)
 {
     slide_init(slide, ui.tv, ui.tiles, store);
+    menu_set_slide(slide);
 }
 
 void shell_frame(void)
@@ -125,6 +126,9 @@ void shell_frame(void)
         lv_refr_now(disp);
         ui.waking = false;
         refresh_dim();   /* the light comes on over a finished picture */
+    }
+    if (!slide_active()) {
+        menu_frame();
     }
     slide_frame(ui.page, !ui.in_settings && cover_shown() == COVER_NONE && !menu_shown());
 }
@@ -332,7 +336,7 @@ static void apply_cover(cover_kind_t kind)
 {
     cover_kind_t was = cover_shown();
     if (kind != COVER_NONE) {
-        menu_show(false);
+        menu_close_now();
     }
     bool wake = was == COVER_OFF && kind != COVER_OFF;
     if (wake) {
@@ -565,8 +569,8 @@ void shell_tick(uint32_t now_ms)
 {
     ui.tick_now = now_ms;
     ui.tick_lv = lv_tick_get();
-    if (slide_active()) {
-        return;   /* refreshing the pages takes longer than a step of the slide: they are brought up to date after it */
+    if (slide_active() || menu_moving()) {
+        return;   /* refreshing the pages takes longer than a step of the motion: they are brought up to date after it */
     }
     /* The time record is the only source of the clock. Without one it keeps "--:--". */
     time_rec_t t;

@@ -239,7 +239,7 @@ net_result_t flights_positions_run(void *user)
     }
     publish(f);
     lock_give(f->lock);
-    LOG_I("positions: %zu aircraft", n);
+    LOG_D("positions: %zu aircraft", n);
     return got;
 }
 
@@ -337,7 +337,7 @@ net_result_t flights_details_run(void *user)
     }
 
     reply_t reply = {.buf = f->dreply, .cap = sizeof f->dreply};
-    net_result_t got = get(f, q.url, adsbdb_headers(), q.route ? q.callsign : q.hex, &reply, FLIGHTS_HTTP_TIMEOUT_MS);
+    net_result_t got = get(f, q.url, adsbdb_headers(), q.route ? "route" : "type", &reply, FLIGHTS_HTTP_TIMEOUT_MS);
     f->dlen = reply.len;
     f->doverflow = reply.over;
     if (got.status == NET_OK && reply.over) {

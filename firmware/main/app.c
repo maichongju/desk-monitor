@@ -11,6 +11,7 @@
 #include "sdkconfig.h"
 
 #include "base/logger.h"
+#include "logsave.h"
 #include "base/store.h"
 #include "bench.h"
 #include "flights/flights.h"
@@ -45,6 +46,7 @@
 #include "base/scheduler.h"
 #include "esp_heap_caps.h"
 #include "feeds.h"
+#include "place/tz.h"
 #include "web_service.h"
 #endif
 
@@ -60,6 +62,75 @@ static uint32_t        next_tick, next_wifi;
 static printer_setup_t printer_setup;
 static printer_link_t  printer_link;
 static plate_pic_t     plate;   /* the picture of the print */
+
+#ifndef CONFIG_DASH_SAMPLE
+static logsave_t *saver;   /* the log on the memory card */
+
+/* The log settings: whether it is saved, how much of it, and how much goes into it. */
+static void apply_log(void)
+{
+    int32_t save = 1, mb = 5, all = 0, detail = 0;
+    (void)settings_get(&settings, "log.save", &save);
+    (void)settings_get(&settings, "log.size", &mb);
+    (void)settings_get(&settings, "log.all", &all);
+    (void)settings_get(&settings, "log.detail", &detail);
+#ifdef DASH_BENCH
+    logger_set_level(HAL_LOG_DEBUG);   /* the serial port shows it in any case */
+#else
+    logger_set_level(detail != 0 ? HAL_LOG_DEBUG : HAL_LOG_INFO);
+#endif
+    if (saver != nullptr) {
+        logsave_set_options(saver, &(logsave_options_t){.on = save != 0, .keep_all = all != 0, .detail = detail != 0,
+                                                        .limit = (uint64_t)mb * 1024 * 1024});
+    }
+}
+
+static void on_log_setting(const char *key, void *user)
+{
+    (void)user;
+    if (strncmp(key, "log.", 4) == 0) {
+        apply_log();
+    }
+}
+
+/* The log's lines carry the time on the wall, where the device is; its files are named by that date. */
+static void log_time(uint32_t now)
+{
+    static uint32_t next;
+    if (saver == nullptr || (int32_t)(now - next) < 0) {
+        return;
+    }
+    next = now + 1000;
+    int64_t local = 0;
+    if (settings.v.clock_manual != 0) {
+        local = manual_clock_local_ms(&manual) / 1000;
+    } else {
+        int64_t     utc = board_clock()->unix_s(board_clock()->ctx);
+        const char *rule = tz_rule(settings_zone(&settings));
+        int32_t     offset = 0;
+        if (utc > 0 && rule != nullptr && tz_offset(rule, utc, &offset)) {
+            local = utc + offset;
+        }
+    }
+    logsave_set_time(saver, local, board_clock()->now_ms(board_clock()->ctx));
+}
+
+/* Connections that came or went since the last look. No name or address. */
+static void log_links(hal_wifi_state_t wifi_state, bool agent)
+{
+    static const char *const NAMES[] = {"lost", "joining", "connected", "refused the sign-in", "not found"};
+    static hal_wifi_state_t  wifi_was;
+    static bool              agent_was;
+    if (wifi_state != wifi_was && (unsigned)wifi_state < sizeof NAMES / sizeof NAMES[0]) {
+        wifi_was = wifi_state;
+        LOG_I("network %s", NAMES[wifi_state]);
+    }
+    if (agent != agent_was) {
+        agent_was = agent;
+        LOG_I("PC agent %s", agent ? "connected" : "gone");
+    }
+}
+#endif
 
 /* Where others find this device, on the printer setup screen (and its QR code) and the pairing screen: its address on
  * the network, or its name while it has none. */
@@ -194,6 +265,7 @@ static void follow_network(void)
     hal_wifi_status_t st;
     board_wifi()->status(board_wifi()->ctx, &st);
     bool connected = st.state == HAL_WIFI_CONNECTED;
+    log_links(st.state, pc_link.linked);
     static char shown[HAL_WIFI_IP_MAX];
     const char *ip = connected ? st.ip : "";
     if (strcmp(shown, ip) != 0) {
@@ -229,12 +301,21 @@ static void start(void)
 #ifdef CONFIG_DASH_SAMPLE
     LOG_I("dashboard %s, sample data", DASH_VERSION);
 #else
-    LOG_I("dashboard %s", DASH_VERSION);
+    saver = board_log_start();
+    if (saver != nullptr) {
+        hal_log_sink_t sink = logsave_sink(saver);
+        logger_add_sink(&sink);
+    }
+    LOG_I("dashboard %s, last reset: %s", DASH_VERSION, board_reset_reason());
 #endif
 
     hal_kv_t *kv = board_kv();
     settings_init(&settings, kv);
     board_on_restart(flush_settings);   /* a change of the last two seconds is saved too */
+#ifndef CONFIG_DASH_SAMPLE
+    apply_log();
+    (void)settings_subscribe(&settings, on_log_setting, nullptr);
+#endif
     static pairing_t pairing;
     pairing_init(&pairing, &(pairing_cfg_t){.kv = kv, .clock = board_clock(), .random = board_random()});
     printer_creds_set_lock(board_lock_new());   /* the printer link reads the sign-in from a worker */
@@ -284,6 +365,9 @@ static void start(void)
     settings_page_set_pairing(&pairing, &pc_link);
 #endif
     settings_page_set_printer(&printer_setup, &store);
+#ifndef CONFIG_DASH_SAMPLE
+    settings_page_set_log(saver);
+#endif
     show_address("");
     static stock_search_t stock_find;
 #ifdef CONFIG_DASH_SAMPLE
@@ -319,6 +403,7 @@ static void step(uint32_t now)
 #else
     feeds_poll(&feeds);
     board_web_poll();
+    log_time(now);
 #endif
     time_keeper_step(now);
     if ((int32_t)(now - next_tick) >= 0) {

@@ -140,7 +140,7 @@ Implemented as specified in design.md "SD card packs". Structure:
 - `assets` module scans the card at boot and on insert/Reload, validates manifests (size, CRC, format, firmware version), and builds a **resolver** table: slot name to built-in or pack asset.
 - The UI never opens files. It asks `asset_font(slot)`, `asset_image(id)`, `asset_theme()`, `asset_layout(page)` and always gets an answer (built-in on any failure).
 - The image cache is a size-bounded LRU in PSRAM (8 MB starting value).
-- The card is read-only in v1 except the optional `wifi.json` first-boot import (read, then the user deletes it).
+- The card is read-only for packs in v1 except the optional `wifi.json` first-boot import (read, then the user deletes it). The saved log (section 2.7) is what the program writes to it.
 
 ### 2.6 Display and power
 
@@ -159,7 +159,20 @@ The `display` module owns brightness (PWM, applied immediately while the slider 
 - **Setup rule.** Register the clock, level and sinks once at startup before other tasks log. The sink table is not locked.
 - **Simulator sinks:** console (stdout) and a file, `dash_sim.log` next to the executable and rewritten each run (`--log-file`, `--debug`).
 - **Board sink:** forwards to `esp_log` (`platform/esp/services.c`).
-- **Later:** a RAM ring buffer sink so the web page and PC agent can show recent lines, and optionally a file on the SD card for crash history. Neither is in v1 scope yet.
+- **Saved log (board):** a second sink writes the log to the memory card (below).
+- **Later:** a way for the PC agent to show recent lines. Not on the web page, which has no login.
+
+**The saved log.** `core/logsave.c` decides what goes where and is tested on a PC; it reaches the files through `hal_logfs_t` (the card: `platform/esp/card.c`; a folder: `platform/sim/logfs_sim.c`, the simulator's `--log-dir`). `platform/esp/logtask.c` is its low priority task on the board; the UI task never touches the card.
+
+- Saved: the start with the reason of the last reset, the logger's lines, ESP-IDF's own warnings and errors, connection changes, and once a minute the free memory and the uptime.
+- Never saved: passwords, tokens, network names, addresses, device names or serials, the place, or which aircraft are near. Addresses, queries of URLs and whatever follows `ssid` or `password` are also cut out of every line, but a new log call must not rely on that.
+- Lines gather in PSRAM and are written every 5 s, an error almost at once.
+- The last 20 lines are also kept in RTC memory, so after a crash or a restart they are written again under "the last lines before the reset". A power cut loses them.
+- Files are `dashlog/log-NNNNNN-YYYY-MM-DD.txt` (`nodate` until the time is known), one a day or more, each at most an eighth of the size limit and never over 1 MB. The lowest number is the oldest. Only files of that pattern are ever removed.
+- Settings keys: `log.save` (on), `log.size` (1, 5, 20 or 100 MB, default 5), `log.all` (keep everything; off), `log.detail` (debug lines; off). Settings > Developer has them, with the size saved and a Delete (v2-guide.md). With keep everything, or when the card has less than 64 MB free, saving stops instead.
+- No card, a full one or a failing one: the program runs as usual and says so once. A full or failing card is tried again every minute; one that was not there at the start is found at the next restart. The card is never formatted.
+- The card shares the SDMMC controller with the radio (slot 0, the radio on slot 1), so it must never be torn down: `card.c` leaves the controller's start to the radio. Measured: writing 4 KB every 200 ms did not slow swiping, the menu, the web page or the feeds.
+- Reading it, in the measuring build over USB: `log list`, `log tail N`, `log read NAME`.
 
 ## 3. Platform layer (HAL) and the simulator
 

@@ -92,6 +92,14 @@ typedef struct {
 } settings_wifi_join_t;
 [[nodiscard]] settings_wifi_join_t settings_view_wifi_join(const hal_wifi_status_t *st, const char *ssid);
 
+/* ---- the saved log and the memory card ---- */
+
+/* "3.2 MB, 6 days"; "Nothing yet". `days` 0, when no file has a date, is left out. */
+void settings_view_log_saved(char *buf, size_t cap, uint64_t bytes, uint32_t days);
+
+/* "32 GB, 31 GB free"; "None" without a card; "--" while it has not been looked for. */
+void settings_view_card(char *buf, size_t cap, bool looked, bool card, uint64_t size, uint64_t free_bytes);
+
 /* ---- the PC and the printer ---- */
 
 /* What the pairing screen says once its window has closed by itself. */

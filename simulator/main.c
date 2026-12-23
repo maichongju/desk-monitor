@@ -20,6 +20,8 @@
 #include "http_sim.h"
 #include "tls_sim.h"
 #include "log_sim.h"
+#include "logfs_sim.h"
+#include "logsave.h"
 #include "base/lockutil.h"
 #include "base/logger.h"
 #include "lvgl.h"
@@ -665,11 +667,31 @@ static int run_parts(int sheet, const char *shot_path, uint32_t shot_after_ms, u
     return result;
 }
 
+/* The log in a folder: its settings, this PC's time, and what is due. */
+static void save_log(logsave_t *saver, const settings_t *settings, uint32_t now)
+{
+    int32_t save = 1, mb = 5, all = 0, detail = 0;
+    (void)settings_get(settings, "log.save", &save);
+    (void)settings_get(settings, "log.size", &mb);
+    (void)settings_get(settings, "log.all", &all);
+    (void)settings_get(settings, "log.detail", &detail);
+    logsave_set_options(saver, &(logsave_options_t){.on = save != 0, .keep_all = all != 0, .detail = detail != 0,
+                                                    .limit = (uint64_t)mb * 1024 * 1024});
+    time_t     utc = time(nullptr);
+    struct tm *local = localtime(&utc);
+    int        hours = local->tm_hour - (int)(utc / 3600 % 24), minutes = local->tm_min - (int)(utc / 60 % 60);
+    int        offset = ((hours * 60 + minutes) % 1440 + 1440 + 720) % 1440 - 720;   /* minutes east of UTC, to 12 h */
+    logsave_set_time(saver, (int64_t)utc + offset * 60, tick_cb());
+    logsave_run(saver, tick_cb());
+}
+
 int main(int argc, char **argv)
 {
     const char *shot_path = nullptr;
     const char *settings_path = "sim_settings.ini";
     const char *log_path = nullptr;   /* default: dash_sim.log next to the executable */
+    const char *log_dir = nullptr;    /* where the saved log goes; without --log-dir to a pretend card */
+    logfs_mock_t card_mock = LOGFS_MOCK_USUAL;
     bool pc_link_ws = false;          /* --pc-link ws: the real agent over the WebSocket instead of the mock */
     bool printer_setup_open_at_start = false;   /* --printer-setup-open: start with the printer setup window open */
     bool pair_open = false;           /* --pair-open: start with the pairing window open (its code is logged) */
@@ -826,6 +848,12 @@ int main(int argc, char **argv)
             web_port = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--log-file") && i + 1 < argc) {
             log_path = argv[++i];
+        } else if (!strcmp(argv[i], "--log-dir") && i + 1 < argc) {
+            log_dir = argv[++i];
+        } else if (!strcmp(argv[i], "--card-mock") && i + 1 < argc) {
+            const char *how = argv[++i];
+            card_mock = !strcmp(how, "much") ? LOGFS_MOCK_MUCH : !strcmp(how, "none") ? LOGFS_MOCK_NONE
+                        : !strcmp(how, "full") ? LOGFS_MOCK_FULL : LOGFS_MOCK_USUAL;
         } else if (!strcmp(argv[i], "--debug")) {
             log_debug = true;
         } else if (!strcmp(argv[i], "--quiet")) {
@@ -837,7 +865,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--exit-after") && i + 1 < argc) {
             exit_after_ms = (uint32_t)atoi(argv[++i]);
         } else {
-            printf("Usage: %s [--parts 0..13] [--page 0..3] [--shade] [--settings] [--settings-file path]\n"
+            printf("Usage: %s [--log-dir folder] [--card-mock usual|much|none|full] [--parts 0..13] [--page 0..3] [--shade] [--settings] [--settings-file path]\n"
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off] [--wifi-empty]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
@@ -871,6 +899,13 @@ int main(int argc, char **argv)
     } else {
         LOG_W("cannot open log file %s", log_path);
     }
+    static logsave_t saver;   /* the board saves its log to the memory card; here to a folder or a pretend card */
+    static char      log_lines[2][16 * 1024];
+    logsave_init(&saver, &(logsave_cfg_t){.fs = log_dir != nullptr ? hal_sim_logfs(log_dir) : hal_sim_logfs_mock(card_mock),
+                                          .lock = hal_sim_lock_new(), .lines = {log_lines[0], log_lines[1]},
+                                          .cap = sizeof log_lines[0], .reserve = 1});
+    hal_log_sink_t log_sink = logsave_sink(&saver);
+    logger_add_sink(&log_sink);
     LOG_I("Smart Dashboard simulator, version %s, %s build", DASH_VERSION, DASH_BUILD_TYPE);
     LOG_I("compiler %s, LVGL %d.%d.%d, SDL %d.%d.%d", DASH_COMPILER, LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR,
           LVGL_VERSION_PATCH, SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL);
@@ -1111,6 +1146,7 @@ int main(int argc, char **argv)
         return 2;
     }
     settings_page_set_pairing(&pairing, &pc_link);
+    settings_page_set_log(&saver);
     char setup_url[96];
     snprintf(setup_url, sizeof setup_url, "http://localhost:%d/printer-setup", web_port);   /* the device shows its LAN address */
     settings_page_set_printer(&printer_setup, &store);
@@ -1235,6 +1271,7 @@ int main(int argc, char **argv)
             next_ui_tick = now + 250;
         }
         settings_tick(&settings, now);
+        save_log(&saver, &settings, now);
         websrv_poll(&web, now);
 #ifdef DASH_DEV_BUILD
         devstats_tick(&g_dev, sim_now());
@@ -1289,6 +1326,7 @@ int main(int argc, char **argv)
     settings_flush(&settings);
     websrv_close(&web);
     LOG_I("exit");
+    logsave_run(&saver, tick_cb() + LOGSAVE_FLUSH_MS);   /* writes what waits, also in a short run */
     SDL_DelEventWatch(event_watch, nullptr);
     /* lv_display_delete() deletes the sys/top/bottom layers, which are not in the display's screen list, so
      * LVGL itself warns "No screen found" for each. Nothing here is wrong; silence its log for the teardown. */

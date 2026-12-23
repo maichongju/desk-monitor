@@ -75,6 +75,10 @@ extern const settings_pane_t SETTINGS_PANE_PAGES;     /* settings_pages.c */
 extern const settings_pane_t SETTINGS_PANE_PC;        /* settings_pc.c */
 extern const settings_pane_t SETTINGS_PANE_PRINTER;   /* settings_printer.c */
 extern const settings_pane_t SETTINGS_PANE_ABOUT;
+extern const settings_pane_t SETTINGS_PANE_DEVELOPER;   /* settings_panes.c */
+
+/* The memory card as About says it (settings_view_card). settings_panes.c */
+void settings_card_text(char *buf, size_t cap);
 
 const char *settings_wifi_address(void);   /* of this device; nullptr without a connection. settings_wifi.c */
 

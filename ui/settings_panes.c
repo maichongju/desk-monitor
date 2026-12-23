@@ -1,4 +1,5 @@
-/* The categories of Settings whose rows only turn settings: Display, Time and place, Units, Home, Stocks and Flights. A
+/* The categories of Settings whose rows mostly turn settings: Display, Time and place, Units, Home, Stocks, Flights and
+ * Developer. A
  * control is bound to its key, so a change made elsewhere moves the control in place; what changes words or rows builds the
  * pane again. */
 #include "settings_blocks.h"
@@ -17,6 +18,7 @@ constexpr int SLIDER_H = 44;
 constexpr int PERCENT_W = 72;
 constexpr int BRIGHTNESS_MIN = 5;
 constexpr int BOUND_MAX = 6;
+constexpr uint32_t DELETE_ASK_MS = 5000;
 constexpr int OPTIONS_MAX = 4;
 
 /* ---- bound controls ---- */
@@ -397,3 +399,136 @@ static void flights_changed(const char *key)
 }
 
 const settings_pane_t SETTINGS_PANE_FLIGHTS = {.build = build_flights, .changed = flights_changed};
+
+/* ---- Developer ---- */
+
+/* What the rows say about the saved log, so that they are built again only when it changes. */
+typedef struct {
+    const char *trouble;      /* under "Save log"; nullptr for nothing */
+    bool        no_card;
+    char        saved[40];    /* under "Saved"; "" for none */
+    bool        can_delete;
+} log_words_t;
+
+static struct {
+    logsave_t  *log;
+    log_words_t shown;
+    bool        asking;
+    uint32_t    asked_at;
+} dev;
+
+void settings_page_set_log(logsave_t *log)
+{
+    dev.log = log;
+}
+
+static logsave_info_t log_info(void)
+{
+    logsave_info_t info = {};
+    if (dev.log != nullptr) {
+        logsave_info(dev.log, &info);
+    }
+    return info;
+}
+
+void settings_card_text(char *buf, size_t cap)
+{
+    logsave_info_t info = log_info();
+    settings_view_card(buf, cap, info.looked, info.card, info.size, info.free);
+}
+
+static log_words_t log_words(void)
+{
+    logsave_info_t info = log_info();
+    log_words_t words = {};
+    words.no_card = info.looked && info.state == LOGSAVE_NO_CARD;
+    words.trouble = words.no_card                  ? "No memory card"
+                    : info.state == LOGSAVE_FULL   ? "The card is full"
+                    : info.state == LOGSAVE_FAILED ? "The card cannot be written"
+                                                   : nullptr;
+    if (info.card) {
+        settings_view_log_saved(words.saved, sizeof words.saved, info.used, info.days);
+        words.can_delete = info.used > 0;
+    }
+    return words;
+}
+
+static void delete_clicked(lv_event_t *e)
+{
+    (void)e;
+    dev.asking = true;
+    dev.asked_at = lv_tick_get();
+    settings_pane_redraw();
+}
+
+static void keep_clicked(lv_event_t *e)
+{
+    (void)e;
+    dev.asking = false;
+    settings_pane_redraw();
+}
+
+static void delete_sure_clicked(lv_event_t *e)
+{
+    logsave_delete(dev.log);   /* the log's own task removes the files */
+    keep_clicked(e);
+}
+
+static void build_developer(lv_obj_t *pane)
+{
+    start();
+    dev.shown = log_words();
+    const log_words_t *w = &dev.shown;
+    add_switch(settings_row(pane, "Save log", w->trouble), "log.save");
+    add_choice(settings_row(pane, "Size limit", nullptr), "log.size", 4, (const char *const[]){"1 MB", "5 MB", "20 MB", "100 MB"},
+               (const int32_t[]){1, 5, 20, 100});
+    bool keep_all = value_of("log.all") != 0;
+    add_switch(settings_row(pane, "Keep everything", keep_all ? "Old logs are not deleted" : nullptr), "log.all");
+    add_switch(settings_row(pane, "Detailed log", nullptr), "log.detail");
+    lv_obj_t *row = settings_row(pane, "Saved", w->saved[0] != '\0' ? w->saved : nullptr);
+    if (w->saved[0] == '\0') {
+        (void)settings_value(row, "--");
+    } else if (w->can_delete && dev.asking) {
+        (void)settings_button(row, CONTROLS_NORMAL, CONTROLS_NO_ICON, "Keep", keep_clicked);
+        (void)settings_button(row, CONTROLS_DANGER, CONTROLS_NO_ICON, "Delete all?", delete_sure_clicked);
+    } else if (w->can_delete) {
+        (void)settings_button(row, CONTROLS_DANGER, CONTROLS_NO_ICON, "Delete", delete_clicked);
+    }
+    if (w->no_card) {
+        controls_switch_set(st.bound[0].control, false);   /* the setting stays as it is */
+        for (int i = 0; i < st.count; i++) {
+            controls_disable(st.bound[i].control);
+        }
+    } else if (keep_all) {
+        controls_disable(st.bound[1].control);
+    }
+}
+
+static void developer_refresh(void)
+{
+    if (dev.asking && lv_tick_elaps(dev.asked_at) >= DELETE_ASK_MS) {
+        dev.asking = false;
+        settings_pane_redraw();
+    }
+    log_words_t now = log_words();
+    if (now.trouble != dev.shown.trouble || now.can_delete != dev.shown.can_delete || strcmp(now.saved, dev.shown.saved) != 0) {
+        settings_pane_redraw();
+    }
+}
+
+static void developer_changed(const char *key)
+{
+    if (strcmp(key, "log.all") == 0 || dev.shown.no_card) {
+        settings_pane_redraw();
+    } else {
+        follow(key);
+    }
+}
+
+static void developer_leave(void)
+{
+    dev.asking = false;
+}
+
+const settings_pane_t SETTINGS_PANE_DEVELOPER = {.build = build_developer, .leave = developer_leave,
+                                                 .refresh = developer_refresh, .changed = developer_changed};

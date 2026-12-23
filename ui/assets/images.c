@@ -891,3 +891,30 @@ const lv_image_dsc_t icon_resume_72 = {
     .data_size = 5184,
     .data = icon_resume_72_map,
 };
+
+alignas(4) static const uint8_t icon_code_24_map[] = {
+#embed "icon_code_24.bin"
+};
+const lv_image_dsc_t icon_code_24 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 24, .h = 24, .stride = 24},
+    .data_size = 576,
+    .data = icon_code_24_map,
+};
+
+alignas(4) static const uint8_t icon_code_36_map[] = {
+#embed "icon_code_36.bin"
+};
+const lv_image_dsc_t icon_code_36 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 36, .h = 36, .stride = 36},
+    .data_size = 1296,
+    .data = icon_code_36_map,
+};
+
+alignas(4) static const uint8_t icon_code_72_map[] = {
+#embed "icon_code_72.bin"
+};
+const lv_image_dsc_t icon_code_72 = {
+    .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_A8, .flags = 0, .w = 72, .h = 72, .stride = 72},
+    .data_size = 5184,
+    .data = icon_code_72_map,
+};

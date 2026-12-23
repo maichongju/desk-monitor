@@ -348,7 +348,7 @@ static net_result_t apply_day(stocks_fetch_t *f, int i, uint32_t now, net_result
     *s = fresh;
     f->slot[i].day_wait_ms = wait_after_day(f, i);
     publish(f);
-    LOG_I("%s: %s %s", s->symbol, stocks_session_word(s->session), s->price.valid ? "ok" : "no price");
+    LOG_D("%s: %s %s", s->symbol, stocks_session_word(s->session), s->price.valid ? "ok" : "no price");
     return got;
 }
 

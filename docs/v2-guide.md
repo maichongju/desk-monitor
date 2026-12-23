@@ -159,7 +159,7 @@ The graphics hardware copies **solid pictures**, turns them by quarter turns and
 - Compose anything that moves into one small solid picture, as the weather picture does.
 - Mix dimmed colours beforehand. Old data at 50% is a darker colour, not a see-through layer.
 - Dim with the backlight (`hal_backlight_t`). The simulator has none and draws a see-through layer.
-- Slide finished pictures when changing page (`hal_slide_t`, `ui/slide.c`).
+- Slide finished pictures when changing page (`hal_slide_t`, `ui/slide.c`), and when the menu opens or closes (`ui/menu.c`).
 
 **Do not**
 
@@ -279,7 +279,12 @@ The categories are a list that scrolls, at the left; the rows of the chosen one 
 - **Units** say what Auto means now. A distance keeps its step when the flight units change. The heat limit reads in the temperature unit; the stored step is the same.
 - **The two times** of the night and the bedside clock are saved as they turn; the title bar says how long they are, also across midnight. The same time twice is "Never off" or "Never on", as the clock does it. Minutes step by five; other minutes set from outside stay until the minute drum is turned.
 - **Set time** changes nothing before "Set". A day past the end of a month becomes its last.
-- **About** shows `--` where nothing knows the value.
+- **About** shows `--` where nothing knows the value. "SD card" has the card's size and free space, or "None".
+- **Developer**, the last category, is the saved log ([architecture.md](architecture.md), section 2.7): "Save log", "Size limit" (1, 5, 20 or 100 MB), "Keep everything", "Detailed log" and "Saved", the size and the number of days with a red "Delete"; "Nothing yet" and no button while there is nothing.
+  - "Keep everything" dims the size limit, which then takes no touch, and says "Old logs are not deleted".
+  - "Delete" asks in the same row for five seconds, "Keep" or "Delete all?", then goes back by itself. The log goes on in a new file.
+  - Without a card "Save log" is off with "No memory card", every control is dimmed and "Saved" shows `--`. The settings themselves stay. A card put in is found at the next restart.
+  - A full or failing card is said under "Save log": "The card is full", "The card cannot be written".
 - The pairing code is good for two minutes and three tries. Its window closes with the screen.
 - The keyboard has small and capital letters and two pages of signs, which together hold every printable ASCII character. A city name starts each word with a capital.
 
@@ -287,7 +292,7 @@ The categories are a list that scrolls, at the left; the rows of the chosen one 
 
 - Tap a block on Home to open its page. The back arrow returns to Home.
 - Swipe left and right to change page, as today. Pages has their order.
-- Swipe down from the top for the menu: brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings. It closes on a tap beside it, a swipe up, or after 8 seconds without a touch. It appears at once instead of sliding, so a pull costs one drawing.
+- Swipe down from the top for the menu: brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings. It closes on a tap beside it, a swipe up, or after 8 seconds without a touch. It slides in from the top over the darkened page (0.24 s) and out again (0.18 s); on the board that is one finished picture moving, not a drawing for every step. Settings and Screen off take the screen at once.
 - A tap on a lit "Time is up" or "Print failed" only sends it away. A tap on the running Focus timer opens the menu, where its buttons are.
 - After sunset every page is about 20% dimmer.
 - The bedside clock comes during its hours after one minute without a touch, but not over Settings, an edit screen or a Focus timer. A touch goes back to Home. How it combines with sleep and the night hours is in [design.md](design.md), section 6.
@@ -326,7 +331,7 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | `ui/stocks_page.c` | Stocks: which of its screens shows, the period tiles, touches. The big block is in `ui/stocks_detail.c`, the stock tiles in `ui/stocks_list.c`, "Edit stocks" in `ui/stock_edit_screen.c`, "Add stock" in `ui/stock_add_screen.c`; they share `ui/stocks_blocks.h` |
   | `ui/flights_page.c` | Flights: the chosen plane's block, the states, touches. The radar is in `ui/flights_radar.c`, the list in `ui/flights_list.c`; they share `ui/flights_blocks.h` |
   | `ui/printer_page.c` | Printer: which of its screens shows, the states, touches. The picture and progress are in `ui/printer_picture.c` and `ui/printer_print.c`, the spools in `ui/printer_filament.c`, `ui/printer_temperatures.c`, the warnings in `ui/printer_warnings.c`, the setup in `ui/printer_setup_screen.c`, which Settings opens too; they share `ui/printer_blocks.*` |
-  | `ui/settings_page.c` | Settings: the names, the pane, the smaller screen that has the page, the one timer. The categories are in `ui/settings_panes.c` (Display to Flights), `ui/settings_pages.c` (Pages, About), `ui/settings_wifi.c`, `ui/settings_pc.c` and `ui/settings_printer.c`; the screens in `ui/settings_city_screen.c`, `ui/settings_wifi_screen.c`, `ui/settings_range_screen.c` and `ui/settings_time_screen.c`; they share `ui/settings_blocks.h` |
+  | `ui/settings_page.c` | Settings: the names, the pane, the smaller screen that has the page, the one timer. The categories are in `ui/settings_panes.c` (Display to Flights, and Developer), `ui/settings_pages.c` (Pages, About), `ui/settings_wifi.c`, `ui/settings_pc.c` and `ui/settings_printer.c`; the screens in `ui/settings_city_screen.c`, `ui/settings_wifi_screen.c`, `ui/settings_range_screen.c` and `ui/settings_time_screen.c`; they share `ui/settings_blocks.h` |
   | `ui/drum.*`, `ui/text_field.*`, `ui/code_steps.*` | numbers to turn; a field to type in; the numbered steps and the large code |
   | `ui/stock_line.*` | the small day line and the colour of a change, for Home and Stocks |
   | `ui/keyboard.*` | the keyboard. Which key types what is in `core/keys.c`; with `.symbols` it has capital letters only, for stock symbols |

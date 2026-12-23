@@ -47,6 +47,25 @@ typedef struct hal_log_sink {
     void (*write)(void *ctx, hal_log_level_t level, uint32_t ms, const char *tag, const char *msg);
 } hal_log_sink_t;
 
+/* The folder the saved log lives in (core/logsave.h): a memory card on the board, a folder on a PC. One task uses it at a
+ * time. Names are plain file names; every call returns false when it did not work. */
+typedef void (*hal_logfs_each_t)(void *user, const char *name, uint64_t size);
+
+typedef struct hal_logfs {
+    void *ctx;
+    /* Mounts the card and makes the folder; false without one. May take a second. */
+    bool (*open)(void *ctx);
+    /* Lets go, after a failure: the next open() starts over. */
+    void (*close)(void *ctx);
+    bool (*list)(void *ctx, hal_logfs_each_t each, void *user);
+    /* Adds to the end of the file, making it, and has it on the card when it returns. */
+    bool (*append)(void *ctx, const char *name, const void *data, size_t len);
+    bool (*remove)(void *ctx, const char *name);
+    bool (*rename)(void *ctx, const char *from, const char *to);
+    /* Bytes the card holds and bytes still free. */
+    bool (*space)(void *ctx, uint64_t *total, uint64_t *free_bytes);
+} hal_logfs_t;
+
 /* Time, locking and tasks, the three things the scheduler and the store need from the system.
  * On the board these wrap esp_timer, a FreeRTOS mutex and xTaskCreate; the simulator is single
  * threaded and cooperative, so its lock is absent and its runner spawns nothing. */
@@ -213,6 +232,14 @@ typedef struct hal_backlight {
     void (*set)(void *ctx, int percent);   /* 0 (dark) to 100 */
 } hal_backlight_t;
 
+/* A part of a picture that lies over a page (hal_slide_t.lay). */
+typedef struct {
+    const void *pixels;           /* nullptr: the kept screen, `pixels_w` and `pixels_h` are not read then */
+    int         pixels_w, pixels_h;
+    int         from_x, from_y;   /* the part's place in it */
+    int         x, w, h;          /* its columns on screen, and its size */
+} hal_part_t;
+
 /* Changing page by sliding two finished pictures, where drawing the moving pages anew for every step is too slow (the
  * board). The UI calls these from its own task; nothing is drawn by LVGL between `begin` and `end`. A platform without it
  * (the simulator) lets LVGL draw every step. */
@@ -225,6 +252,9 @@ typedef struct hal_slide {
      * rows above `top` show the kept screen, not moved. Returns at once; a newer call replaces one that has not been shown
      * yet. A picture passed here must stay unchanged until wait() returns. */
     void (*show)(void *ctx, const void *left, const void *right, int offset, int top);
+    /* Shows a whole screen (as in show()) with a part of another picture over it, the part's top at row `y`, which may be
+     * above the screen. `page` and `part` stay the same from one begin() to the next. Otherwise as show(). */
+    void (*lay)(void *ctx, const void *page, const hal_part_t *part, int y);
     /* Returns when the last picture asked for is on screen; no picture is read after that. */
     void (*wait)(void *ctx);
 } hal_slide_t;

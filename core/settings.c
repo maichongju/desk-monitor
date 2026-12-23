@@ -31,6 +31,11 @@ static bool page_order_valid(int32_t v)
     return (v >> (4 * SETTINGS_PAGE_COUNT)) == 0;
 }
 
+static bool log_size_valid(int32_t v)
+{
+    return v == 1 || v == 5 || v == 20 || v == 100;
+}
+
 /* Defaults are starting values; sleep_s and brightness are tuned on the real device. */
 static const key_def_t keys[] = {
     KEY("disp.bright", brightness,  5, 100, 80),
@@ -59,6 +64,10 @@ static const key_def_t keys[] = {
     KEY("home.hot",    pc_hot,          0, 2, 1),
     {"pg.order", offsetof(settings_values_t, page_order), 0, 0x44444, PAGE_ORDER_DEFAULT, page_order_valid},
     KEY("pg.hide",     page_hidden,     0, (1 << SETTINGS_PAGE_COUNT) - 1, 0),
+    KEY("log.save",    log_save,        0, 1, 1),
+    {"log.size", offsetof(settings_values_t, log_mb), 1, 100, 5, log_size_valid},
+    KEY("log.all",     log_all,         0, 1, 0),
+    KEY("log.detail",  log_detail,      0, 1, 0),
 };
 #define KEY_COUNT ((int)(sizeof keys / sizeof keys[0]))
 

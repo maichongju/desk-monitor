@@ -1,6 +1,7 @@
 /* Pages and About, two categories of Settings. The order of the pages, and which of them a swipe finds; shell.c follows at
  * once. */
 #include "settings_blocks.h"
+#include "text.h"
 
 #include <string.h>
 
@@ -79,15 +80,27 @@ const settings_pane_t SETTINGS_PANE_PAGES = {.build = build_pages, .changed = pa
 
 /* ---- About ---- */
 
+static lv_obj_t *about_card;
+
+/* The card is found some seconds after the start. */
+static void about_refresh(void)
+{
+    char card[40];
+    settings_card_text(card, sizeof card);
+    text_set(about_card, card);
+}
+
 static void build_about(lv_obj_t *pane)
 {
     const char *address = settings_wifi_address();
     (void)settings_value(settings_row(pane, "Web page", nullptr), "dashboard.local");
     (void)settings_value(settings_row(pane, "Address", nullptr), address != nullptr ? address : "--");
     (void)settings_value(settings_row(pane, "Version", nullptr), DASH_VERSION);
-    (void)settings_value(settings_row(pane, "SD card", nullptr), "--");   /* nothing reads one yet */
+    char card[40];
+    settings_card_text(card, sizeof card);
+    about_card = settings_value(settings_row(pane, "SD card", nullptr), card);
     (void)settings_value(settings_row(pane, "Weather data", nullptr), "Open-Meteo.com, CC BY 4.0");
     (void)settings_value(settings_row(pane, "Flight data", nullptr), "adsb.fi and adsbdb.com");
 }
 
-const settings_pane_t SETTINGS_PANE_ABOUT = {.build = build_about};
+const settings_pane_t SETTINGS_PANE_ABOUT = {.build = build_about, .refresh = about_refresh};

@@ -180,6 +180,41 @@ settings_wifi_join_t settings_view_wifi_join(const hal_wifi_status_t *st, const 
 
 /* ---- the PC and the printer ---- */
 
+void settings_view_log_saved(char *buf, size_t cap, uint64_t bytes, uint32_t days)
+{
+    constexpr uint64_t MB = 1024 * 1024;
+    if (bytes == 0) {
+        snprintf(buf, cap, "Nothing yet");
+        return;
+    }
+    char size[24];
+    if (bytes < MB) {
+        snprintf(size, sizeof size, "%u KB", (unsigned)((bytes + 1023) / 1024));
+    } else if (bytes < 10 * MB) {
+        unsigned tenths = (unsigned)((bytes * 10 + MB / 2) / MB);
+        snprintf(size, sizeof size, "%u.%u MB", tenths / 10, tenths % 10);
+    } else {
+        snprintf(size, sizeof size, "%u MB", (unsigned)((bytes + MB / 2) / MB));
+    }
+    if (days == 0) {
+        snprintf(buf, cap, "%s", size);
+    } else {
+        snprintf(buf, cap, "%s, %u %s", size, (unsigned)days, days == 1 ? "day" : "days");
+    }
+}
+
+void settings_view_card(char *buf, size_t cap, bool looked, bool card, uint64_t size, uint64_t free_bytes)
+{
+    constexpr uint64_t GB = 1'000'000'000;   /* as cards are sold */
+    if (!looked || !card || size == 0) {
+        snprintf(buf, cap, "%s", !looked ? "--" : "None");
+    } else if (free_bytes < GB) {
+        snprintf(buf, cap, "%u GB, %u MB free", (unsigned)((size + GB / 2) / GB), (unsigned)(free_bytes / 1'000'000));
+    } else {
+        snprintf(buf, cap, "%u GB, %u GB free", (unsigned)((size + GB / 2) / GB), (unsigned)(free_bytes / GB));
+    }
+}
+
 void settings_view_pairing_over(pairing_ended_t ended, printer_message_t *out)
 {
     const char *sentence = "It is closed", *hint = "Start again to get a new number.";
