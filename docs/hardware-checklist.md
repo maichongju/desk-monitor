@@ -1,4 +1,6 @@
-# Hardware facts (from the board schematic and HL062 manual PDFs, read 2026-11-01; NOT yet tested on the board)
+# Hardware facts (from the board schematic and HL062 manual PDFs, read 2026-11-01)
+
+Tested on the board 2026-12-22: screen (60 Hz), touch at 0x3B, backlight dimming, 16 MB flash, 32 MB PSRAM. The motion sensor on the board is an SC7A20, not the QMI8658A of the schematic.
 
 ## Board: "Esp32p4-Aibox" schematic V1.0 (file dated 2026-07-14; product page says rev R5)
 - SoC module: MK-MCU-ESP32-P4NRW32; C5: ESP32-C5-MINI-1-N4 (SDIO slave), C5 UART header U14

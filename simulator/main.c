@@ -1237,7 +1237,7 @@ int main(int argc, char **argv)
     settings_page_set_printer(&printer_setup, &store);
     printer_page_set_setup(&printer_setup, setup_url, &printer_link);
     static stock_search_t stock_find;
-    stock_search_init(&stock_find, stocks_mock >= 0 && !offline ? stocks_preset_search() : hal_sim_http(), hal_sim_worker_runner());
+    stock_search_init(&stock_find, stocks_mock >= 0 && !offline ? stocks_preset_search(hal_sim_clock()) : hal_sim_http(), hal_sim_worker_runner());
     stocks_page_set_search(&stock_find);
     stocks_page_on_select(on_stock_selected, &stocks_link);
     shell_show_page(page);
@@ -1427,6 +1427,7 @@ int main(int argc, char **argv)
         }
 
         uint32_t wait = lv_timer_handler();
+        shell_frame();
         SDL_Delay(wait > 16 ? 16 : (wait < 2 ? 2 : wait));
 
         if (shot_path && !shot_done && now >= shot_after_ms) {

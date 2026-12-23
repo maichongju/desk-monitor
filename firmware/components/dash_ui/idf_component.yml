@@ -1,0 +1,2 @@
+dependencies:
+  lvgl/lvgl: "9.6.0"   # the simulator's LVGL (simulator/CMakeLists.txt, DASH_LVGL_TAG)

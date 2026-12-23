@@ -10,6 +10,7 @@
 #include "pages.h"
 #include "records.h"
 #include "settings_page.h"
+#include "slide.h"
 #include "style.h"
 #include "title_bar.h"
 #include "weather/weather.h"
@@ -29,6 +30,7 @@ static struct {
     void          *refresh_user;
     lv_obj_t      *tv, *tiles[PAGE_COUNT];
     lv_obj_t      *settings_screen, *bar, *dim;
+    const hal_backlight_t *light;          /* nullptr: dim with the see-through layer */
     int            page;
     time_rec_t     time;
     bool           have_time;
@@ -80,12 +82,34 @@ static void update_bar(void)
     lv_obj_set_scrollable(ui.tv, !busy);
 }
 
-/* The overlay stands in for the backlight. 100 percent = no overlay; the lowest setting (5 percent) still stays readable.
- * The bedside clock is dark enough by itself. */
+/* The slider, the night and Screen off all come through here. With a backlight it is set, else a see-through black layer
+ * stands in for it: 100 percent = no layer, and the lowest setting (5 percent) still stays readable. The bedside clock is
+ * dark enough by itself. */
 static void refresh_dim(void)
 {
     int percent = (int)ui.settings->v.brightness * (ui.night && cover_shown() != COVER_BEDSIDE ? NIGHT_PERCENT : 100) / 100;
+    if (ui.light != nullptr) {
+        ui.light->set(ui.light->ctx, cover_shown() == COVER_OFF ? 0 : percent);
+        return;
+    }
     lv_obj_set_style_bg_opa(ui.dim, (lv_opa_t)((100 - percent) * 255 * 9 / 1000), 0);
+}
+
+void shell_set_backlight(const hal_backlight_t *light)
+{
+    ui.light = light;
+    lv_obj_set_hidden(ui.dim, light != nullptr);
+    refresh_dim();
+}
+
+void shell_set_slide(const hal_slide_t *slide, const store_t *store)
+{
+    slide_init(slide, ui.tv, ui.tiles, store);
+}
+
+void shell_frame(void)
+{
+    slide_frame(ui.page, !ui.in_settings && cover_shown() == COVER_NONE && !menu_shown());
 }
 
 /* Nothing on a page moves while something covers it. */
@@ -342,6 +366,7 @@ static void refresh_wifi(void)
 static void on_setting(const char *key, void *user)
 {
     (void)user;
+    slide_forget();   /* a setting can change any page */
     if (strcmp(key, "disp.bright") == 0) {
         refresh_dim();
     } else if (strcmp(key, "time.fmt") == 0) {
@@ -454,6 +479,9 @@ static void refresh_dev(uint32_t now)
 
 void shell_tick(uint32_t now_ms)
 {
+    if (slide_active()) {
+        return;   /* refreshing the pages takes longer than a step of the slide: they are brought up to date after it */
+    }
     /* The time record is the only source of the clock. Without one it keeps "--:--". */
     time_rec_t t;
     if (store_read(ui.store, STORE_TIME, &t, sizeof t, now_ms, nullptr) &&

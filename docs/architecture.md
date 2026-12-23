@@ -1,6 +1,6 @@
 # System architecture (draft 1)
 
-Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator; the board side is not. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
+Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator. On the board, the screen, touch and backlight run with sample data; saved settings, the clock, sleep, Wi-Fi and everything that needs the network are not built there yet. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
 
 ## 1. Parts and how they connect
 
@@ -102,13 +102,16 @@ The scheduler (`core/base/scheduler.c`) is also the **net manager**. No code on 
 
 | Task | Priority | Stack | Role |
 | --- | --- | --- | --- |
-| `ui` (LVGL timer handler) | high | 8 KB | only task that touches LVGL; takes display lock |
+| `ui` (LVGL timer handler) | 5, core 0 | 32 KB (about 7 KB used) | only task that touches LVGL |
+| `slide` | high, core 0 | 4 KB | copies the two page pictures into the frame buffer during a swipe |
+| `touch` | high | 4 KB | reads the touch controller when it signals |
+| LVGL draw threads (2) | LVGL | 32 KB each (under 2 KB used so far) | drawing |
 | `net` workers (2 to 4, `sched_start_workers`) | medium | 8 KB each | the net manager: Wi-Fi events, and every job that waits on the network, taken by priority, one run per job at a time |
 | `httpd` | medium | 6 KB | web page, REST, WebSocket server |
 | `store` (writer) | low | 4 KB | NVS and SD writes, flushes caches |
 | esp_hosted / lwIP | system | | Wi-Fi to the C5 over SDIO |
 
-Providers run one at a time on the `net` task. HTTPS to three or four hosts at modest cadence does not need parallel requests, and one TLS session at a time keeps RAM predictable (a TLS session is roughly 40 to 50 KB, starting estimate). Sizes and priorities are starting values for the first bring-up.
+Providers run one at a time on the `net` task. HTTPS to three or four hosts at modest cadence does not need parallel requests, and one TLS session at a time keeps RAM predictable (a TLS session is roughly 40 to 50 KB, starting estimate). The `ui`, `slide`, `touch` and draw tasks exist on the board; the rest are starting values for the stages that add them.
 
 LVGL is single-threaded. Any code outside the `ui` task asks the UI to do something by posting to a queue (`ui_post(intent)`); the `ui` task also reads the store snapshot. This avoids `lv_lock()` scattered through app code.
 
@@ -139,7 +142,7 @@ Implemented as specified in design.md "SD card packs". Structure:
 
 ### 2.6 Display and power
 
-The `display` module owns brightness (PWM, applied immediately while the slider moves, stored 1 s after the last change), idle sleep, the Auto turn-off window and the bedside screen. State machine: `ACTIVE`, `DIM`, `BEDSIDE`, `OFF`; any touch returns to `ACTIVE` (a touch that wakes the screen is swallowed, not delivered as a tap). Backlight is the SY7200 enable/PWM line. How these windows combine is still open (design.md section 6).
+The `display` module owns brightness (PWM, applied immediately while the slider moves, stored 1 s after the last change), idle sleep, the Auto turn-off window and the bedside screen. State machine: `ACTIVE`, `DIM`, `BEDSIDE`, `OFF`; any touch returns to `ACTIVE` (a touch that wakes the screen is swallowed, not delivered as a tap). Backlight is the SY7200 enable/PWM line, driven by MCPWM at 25 kHz on GPIO30 (the LEDC driver of ESP-IDF 6.1 faulted on this chip). How these windows combine is still open (design.md section 6).
 
 ### 2.7 Logging
 
@@ -153,7 +156,7 @@ The `display` module owns brightness (PWM, applied immediately while the slider 
 - **No malloc.** Lines are formatted into a 192-byte stack buffer; longer messages are cut and end in "...". Line layout: `[    12.345] I net: joined home ch 6`.
 - **Setup rule.** Register the clock, level and sinks once at startup before other tasks log. The sink table is not locked.
 - **Simulator sinks:** console (stdout) and a file, `dash_sim.log` next to the executable and rewritten each run (`--log-file`, `--debug`).
-- **Board sink:** forwards to `esp_log`; written during bring-up.
+- **Board sink:** forwards to `esp_log` (`platform/esp/services.c`).
 - **Later:** a RAM ring buffer sink so the web page and PC agent can show recent lines, and optionally a file on the SD card for crash history. Neither is in v1 scope yet.
 
 ## 3. Platform layer (HAL) and the simulator
@@ -171,7 +174,9 @@ Small interfaces, one implementation each for ESP and the simulator:
 | `hal_log_sink` | `esp_log` | console and `dash_sim.log` |
 | `hal_clock`, `hal_lock`, `hal_runner` (scheduler and store) | `esp_timer`, FreeRTOS mutex, `xTaskCreate` | host monotonic clock, Win32 or pthread mutexes, one detached thread per net worker; the local scheduler is still stepped by the main loop (`hal_sim_runner` spawns nothing) |
 | `hal_wifi` (`hal.h`: scan, connect, disconnect, status, all polled) | esp_hosted / esp_wifi_remote | fake radio: six networks, connected to Home-WiFi at start; a secured network takes any password of 8 to 63 characters |
-| `hal_display`, `hal_touch` | MIPI-DSI and AXS15260D, I2C touch | SDL window and mouse |
+| display and touch (no `hal.h` interface: LVGL's display and input drivers) | MIPI-DSI and AXS15260D, I2C touch (`platform/esp/`) | SDL window and mouse |
+| `hal_backlight` (`hal.h`) | MCPWM | none: the shell draws a see-through layer |
+| `hal_slide` (`hal.h`: begin, show, wait) | two finished pictures copied by the PPA | none: LVGL draws every step |
 
 The simulator can also replay recorded JSON replies (Open-Meteo, Yahoo) and inject faults (timeout, 429, bad JSON, missing fields) to drive the loading, stale and offline states without the network. This is how the states of v2-guide.md section 7 get tested.
 
@@ -246,9 +251,11 @@ Built (v1, console): CPU load, RAM, the main network adapter (most traffic since
 
 Build and run: `go build -o pc-agent` in `pc-agent/` (`pc-agent.exe` on Windows), then `pc-agent --url ws://<device>:8080/ws`; `go test ./...` runs the tests. Cross-compile with `GOOS=linux` or `GOOS=darwin`; those two compile, but have not been run.
 
-## 7. Memory and storage plan (assumptions, unconfirmed)
+## 7. Memory and storage
 
-Assumes 16 MB flash and 32 MB PSRAM (confirm from the first boot log).
+16 MB flash and 32 MB PSRAM (confirmed). Measured on the board with every page built, sample data and no network: the program is 1.9 MB of an 8 MB partition, about 94 KB of internal RAM is free (lowest 65 KB while opening pages) and about 8 MB of PSRAM. The `.bss` of `ui/` and `firmware/main/` is placed in PSRAM (`linker.lf`); without that internal RAM runs out. Wi-Fi (stage 3) needs a good part of what is left.
+
+The budget below was written before the board arrived; the parts not built yet are still estimates, and the image cache and pack caps have to shrink to fit.
 
 | Item | Where | Budget |
 | --- | --- | --- |
@@ -290,7 +297,9 @@ M5 status: the web page's API is `core/webapi.c` (section 4.2): one pure handler
 | M6 Assets | SD packs, Assets screens, Reload | yes |
 | M7 Polish | display schedule, bedside screen, soak | yes |
 
-The simulator-first order lets M2 to M4 proceed while the board is on its way. The UI font sizes are those of [v2-guide.md](v2-guide.md), section 4.
+Board stage 1 (2026-12): screen, touch, swiping and backlight run the real pages with sample data; saved settings, clock and sleep, then Wi-Fi and live data, follow.
+
+The simulator-first order let M2 to M4 proceed before the board arrived. The UI font sizes are those of [v2-guide.md](v2-guide.md), section 4.
 
 ## 10. Risks
 

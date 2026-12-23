@@ -1,0 +1,175 @@
+/* The board's clock, locks, tasks, random numbers and log output (hal.h). */
+#include <stdio.h>
+#include <sys/time.h>
+#include <time.h>
+
+#include "esp_log.h"
+#include "esp_random.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+
+#include "board.h"
+#include "internal.h"
+
+#define WALL_CLOCK_KNOWN 1'700'000'000   /* an earlier time means the clock was never set */
+
+int64_t board_us(void)
+{
+    return esp_timer_get_time();
+}
+
+static uint32_t now_ms(void *ctx)
+{
+    (void)ctx;
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
+
+static void sleep_ms(void *ctx, uint32_t ms)
+{
+    (void)ctx;
+    vTaskDelay(pdMS_TO_TICKS(ms));
+}
+
+static int64_t unix_s(void *ctx)
+{
+    (void)ctx;
+    time_t t = time(nullptr);
+    return t >= WALL_CLOCK_KNOWN ? (int64_t)t : 0;
+}
+
+const hal_clock_t *board_clock(void)
+{
+    static const hal_clock_t CLOCK = {.now_ms = now_ms, .sleep_ms = sleep_ms, .unix_s = unix_s};
+    return &CLOCK;
+}
+
+void board_clock_set(int64_t seconds)
+{
+    struct timeval tv = {.tv_sec = (time_t)seconds};
+    settimeofday(&tv, nullptr);
+}
+
+static void lock(void *ctx)
+{
+    xSemaphoreTake(ctx, portMAX_DELAY);
+}
+
+static void unlock(void *ctx)
+{
+    xSemaphoreGive(ctx);
+}
+
+const hal_lock_t *board_lock_new(void)
+{
+    hal_lock_t *l = pvPortMalloc(sizeof *l);
+    SemaphoreHandle_t mutex = xSemaphoreCreateMutex();
+    if (l == nullptr || mutex == nullptr) {
+        return nullptr;
+    }
+    *l = (hal_lock_t){.ctx = mutex, .lock = lock, .unlock = unlock};
+    return l;
+}
+
+typedef struct {
+    hal_task_fn_t entry;
+    void         *arg;
+} job_t;
+
+static void job_run(void *p)
+{
+    job_t job = *(job_t *)p;
+    vPortFree(p);
+    job.entry(job.arg);
+    vTaskDelete(nullptr);
+}
+
+static bool spawn(void *ctx, const char *name, hal_task_fn_t entry, void *arg)
+{
+    (void)ctx;
+    job_t *job = pvPortMalloc(sizeof *job);
+    if (job == nullptr) {
+        return false;
+    }
+    *job = (job_t){entry, arg};
+    if (xTaskCreate(job_run, name, 8192, job, 4, nullptr) != pdPASS) {
+        vPortFree(job);
+        return false;
+    }
+    return true;
+}
+
+const hal_runner_t *board_runner(void)
+{
+    static const hal_runner_t RUNNER = {.spawn = spawn};
+    return &RUNNER;
+}
+
+static bool fill(void *ctx, void *buf, size_t len)
+{
+    (void)ctx;
+    esp_fill_random(buf, len);   /* true random only while a radio runs; nothing secret is made from it yet */
+    return true;
+}
+
+const hal_random_t *board_random(void)
+{
+    static const hal_random_t RANDOM = {.fill = fill};
+    return &RANDOM;
+}
+
+static void write_line(void *ctx, hal_log_level_t level, uint32_t ms, const char *tag, const char *msg)
+{
+    (void)ctx;
+    (void)ms;
+    static const esp_log_level_t LEVELS[] = {ESP_LOG_ERROR, ESP_LOG_WARN, ESP_LOG_INFO, ESP_LOG_INFO};   /* the logger filters */
+    esp_log_level_t l = LEVELS[level <= HAL_LOG_DEBUG ? level : HAL_LOG_DEBUG];
+    esp_log_write(l, tag, "%c (%lu) %s: %s\n", "EWID"[level <= HAL_LOG_DEBUG ? level : 3], (unsigned long)esp_log_timestamp(),
+                  tag, msg);
+}
+
+const hal_log_sink_t *board_log_sink(void)
+{
+    static const hal_log_sink_t SINK = {.write = write_line};
+    return &SINK;
+}
+
+static hal_http_result_t no_network(void *ctx, const hal_http_req_t *req, hal_http_sink_t sink, void *user)
+{
+    (void)ctx;
+    (void)req;
+    (void)sink;
+    (void)user;
+    return (hal_http_result_t){.err = HAL_HTTP_ERR_NETWORK};
+}
+
+const hal_http_t *board_http_offline(void)
+{
+    static const hal_http_t HTTP = {.get = no_network};
+    return &HTTP;
+}
+
+static int light_now = -1;
+
+int board_light(void)
+{
+    return light_now;
+}
+
+static void set_light(void *ctx, int percent)
+{
+    (void)ctx;
+    static int was = -1;
+    light_now = percent;
+    if (percent != was) {
+        was = percent;
+        panel_light(percent);
+    }
+}
+
+const hal_backlight_t *board_backlight(void)
+{
+    static const hal_backlight_t LIGHT = {.set = set_light};
+    return &LIGHT;
+}

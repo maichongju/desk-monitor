@@ -1,30 +1,14 @@
 # Portable core logic. No LVGL, no platform headers except platform/hal.h.
 
-# One version number for every build, read from the VERSION file at the project root (MAJOR.MINOR.PATCH).
-file(READ ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION DASH_VERSION)
-string(STRIP "${DASH_VERSION}" DASH_VERSION)
-if(NOT DASH_VERSION MATCHES "^([0-9]+)\.([0-9]+)\.([0-9]+)$")
-  message(FATAL_ERROR "VERSION must read MAJOR.MINOR.PATCH, found '${DASH_VERSION}'")
-endif()
-set(DASH_VERSION_MAJOR ${CMAKE_MATCH_1})
-set(DASH_VERSION_MINOR ${CMAKE_MATCH_2})
-set(DASH_VERSION_PATCH ${CMAKE_MATCH_3})
-# Optional text for a dev or hotfix build, for example -DDASH_VERSION_SUFFIX=-dev. Empty for a normal build.
-set(DASH_VERSION_SUFFIX "" CACHE STRING "Text appended to the version, for example -dev or -fix1")
-if(NOT DASH_VERSION_SUFFIX MATCHES "^([-+][0-9A-Za-z.]+)?$")
-  message(FATAL_ERROR "DASH_VERSION_SUFFIX must start with - or + and use letters, digits and dots, found '${DASH_VERSION_SUFFIX}'")
-endif()
-set(DASH_VERSION "${DASH_VERSION}${DASH_VERSION_SUFFIX}")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION)
-configure_file(version.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.h @ONLY)
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/dash_version.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/sources.cmake)
 add_library(telemetry STATIC system/telemetry.c)
 target_include_directories(telemetry PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if(NOT MSVC)
   target_link_libraries(telemetry PUBLIC m)
 endif()
 
-add_library(dash_core STATIC base/rec.c base/store.c base/net_status.c base/scheduler.c settings.c settings_view.c keys.c clockfmt.c home_rows.c home_text.c bedside.c focus.c base/logger.c
-            base/json.c base/sha256.c system/pairing.c system/pclink.c system/sysview.c weather/weather.c weather/weather_draw.c weather/openmeteo.c weather/weather_view.c weather/weather_fetch.c place/ipgeo.c place/geocode.c place/place.c place/city_search.c stocks/stocks.c stocks/yahoo.c stocks/stocks_fetch.c stocks/stock_search.c stocks/stock_view.c stocks/stock_edit.c flights/flights.c flights/adsblol.c flights/adsbdb.c flights/flights_fetch.c flights/flights_view.c printer/printer.c printer/printer_view.c printer/hms.c printer/hms_table.c printer/bambu_report.c printer/printer_creds.c printer/printer_setup.c printer/printer_setup_api.c printer/plate_pic.c printer/mqtt.c printer/printer_link.c wifi.c manual_clock.c settings_api.c webapi.c)
+add_library(dash_core STATIC ${DASH_CORE_SOURCES})
 target_include_directories(dash_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../platform
                            ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(dash_core PUBLIC telemetry)

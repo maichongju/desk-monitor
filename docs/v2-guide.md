@@ -140,7 +140,16 @@ The number of the printer's setup window is the 104 px font with a spacing of 5 
 
 ## 6. What the board can draw
 
-The graphics hardware copies **solid, unscaled, unturned pictures** and fills **square, single-colour areas**. Everything else (round corners, gradients, see-through, turning, text) is drawn by the processor. This was read in LVGL 9.6's driver; nothing has been measured on the board yet.
+The graphics hardware copies **solid pictures**, turns them by quarter turns and fills **square, single-colour areas**. Everything else (round corners, gradients, see-through, other turning, text) is drawn by the processor. Figures are from the board at 60 Hz, RGB888, with the dashboard's own pages (version 0.1.0, sample data).
+
+| What | Time |
+| --- | --- |
+| Turning a whole screen into the panel's buffer | about 21 ms |
+| Drawing a whole page again, from the call to the picture on screen | 70 to 85 ms (drawing about 30, turning about 37, waiting for the panel about 12) |
+| Turning a 36 px icon | about 1.4 ms: cheap |
+| One step of a page slide | about 18 ms, 30 steps a second |
+| The moving weather picture: composing and copying | 3 to 5% of the time (rain 30 times a second, snow and sun 20) |
+| The once-a-second refresh of the charts, System and Home | up to about 80 ms |
 
 **Do**
 
@@ -148,17 +157,17 @@ The graphics hardware copies **solid, unscaled, unturned pictures** and fills **
 - Update only what changed: compare first, then redraw that one label or chart.
 - Compose anything that moves into one small solid picture, as the weather picture does.
 - Mix dimmed colours beforehand. Old data at 50% is a darker colour, not a see-through layer.
-- For night, turn the backlight down.
-- Slide finished pictures when changing page.
+- Dim with the backlight (`hal_backlight_t`). The simulator has none and draws a see-through layer.
+- Slide finished pictures when changing page (`hal_slide_t`, `ui/slide.c`).
 
 **Do not**
 
 - Blur, shadows, glass, or opacity on a block or a page.
-- Turning or scaling pictures while running, beyond the small plane icon.
+- Turning or scaling pictures while running, beyond small icons.
 - Animating a gradient, a full block or the whole screen.
 - Allocating memory on every refresh.
 
-**Memory.** One full-screen picture is 1.7 MB. Keep at most two still pages, the one on screen and the one coming in **(proposed)**. The large weather picture needs about 210 KB while shown. Flash is assumed to be 16 MB until a boot log proves it.
+**Memory.** One full-screen picture is 1.7 MB. All seven still pages may be kept: about 12 MB, and with everything built about 8 MB of PSRAM stays free. Flash is 16 MB.
 
 **How often things change**
 

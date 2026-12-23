@@ -1,4 +1,4 @@
-/* Simulator only: canned stock records for the five market states (open, pre-market, after hours, overnight, closed) and for
+/* Sample data (simulator and the board build): canned stock records for the five market states (open, pre-market, after hours, overnight, closed) and for
  * long numbers, missing values and a stock with a short history. Lets every state of the Stocks page be checked at any hour;
  * `--stocks-mock n` turns the stocks job off and publishes one for the list in the settings. */
 #ifndef STOCKS_PRESETS_H
@@ -17,6 +17,6 @@ bool stocks_preset_fill(int index, const char *const *symbols, int count, const 
 
 /* A canned symbol search: text that starts with SH finds four stocks, SHOP. one, BAD gets a broken answer and the rest finds
  * nothing. As a whole symbol everything but ZZZ exists. */
-const hal_http_t *stocks_preset_search(void);
+const hal_http_t *stocks_preset_search(const hal_clock_t *clock);
 
 #endif

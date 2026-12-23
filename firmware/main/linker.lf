@@ -1,0 +1,11 @@
+# The records, snapshots and buffers these libraries hold are large and used at an easy pace: their zeroed data goes
+# to PSRAM, not the scarce internal RAM.
+[scheme:dash_psram_bss]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:main_to_psram]
+archive: libmain.a
+entries:
+    * (dash_psram_bss)

@@ -1,0 +1,5 @@
+# See main/linker.lf.
+[mapping:dash_ui_to_psram]
+archive: libdash_ui.a
+entries:
+    * (dash_psram_bss)

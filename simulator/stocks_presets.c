@@ -4,7 +4,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <SDL.h>
 
 typedef struct {
     const char *symbol, *name;
@@ -207,8 +206,8 @@ static const char FOUND_ONE[] = "{\"quotes\":[{\"symbol\":\"SHOP.TO\",\"shortnam
 /* Runs on the search's own thread. */
 static hal_http_result_t search_get(void *ctx, const hal_http_req_t *req, hal_http_sink_t sink, void *user)
 {
-    (void)ctx;
-    SDL_Delay(600);   /* long enough to see "Searching..." */
+    const hal_clock_t *clock = ctx;
+    clock->sleep_ms(clock->ctx, 600);   /* long enough to see "Searching..." */
     const char *reply = strstr(req->url, "q=SHOP.") != nullptr   ? FOUND_ONE
                         : strstr(req->url, "q=SH") != nullptr    ? FOUND
                         : strstr(req->url, "/chart/ZZZ") != nullptr ? "{\"chart\":{\"result\":null}}"
@@ -220,8 +219,9 @@ static hal_http_result_t search_get(void *ctx, const hal_http_req_t *req, hal_ht
     return (hal_http_result_t){.err = HAL_HTTP_OK, .status = 200};
 }
 
-const hal_http_t *stocks_preset_search(void)
+const hal_http_t *stocks_preset_search(const hal_clock_t *clock)
 {
-    static const hal_http_t HTTP = {.get = search_get};
+    static hal_http_t HTTP = {.get = search_get};
+    HTTP.ctx = (void *)clock;
     return &HTTP;
 }

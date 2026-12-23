@@ -2,16 +2,16 @@
 
 A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 screen. It shows the time, weather, a stock watchlist, aircraft overhead and PC telemetry (CPU, GPU, RAM, network), with themes and layouts loaded from a microSD card.
 
-**Status:** the Home, System, Stocks, Weather and Flights pages and Settings run in the PC simulator, with host unit tests for the core logic. The board is not in hand, so nothing has been built or tested on it yet.
+**Status:** the Home, System, Stocks, Weather, Flights and Printer pages and Settings run in the PC simulator, with host unit tests for the core logic, and on the board with sample data: screen, touch, swiping and backlight work. The board has no network and saves nothing yet.
 
 ## Parts
 
 | Folder | Purpose | State |
 | --- | --- | --- |
 | `core/` | Portable logic in C23: settings, records and freshness, providers and fetch jobs (weather, stocks, flights, place), PC link and pairing, formatting. No LVGL; talks to the platform only through `platform/hal.h` | working: tests pass |
-| `platform/` | Platform interfaces (`hal.h`) and the simulator implementation (`sim/`); the ESP-IDF implementation comes with the firmware | started |
-| `ui/` | LVGL UI: shell with title bar, swipe pages, pull-down menu, the five pages and Settings; generated fonts and icons in `ui/assets/` | working in the simulator |
-| `firmware/` | ESP-IDF project: board glue, display, network, storage, settings | empty |
+| `platform/` | Platform interfaces (`hal.h`) and the simulator (`sim/`) and board (`esp/`: screen, touch, backlight, tasks) implementations | started |
+| `ui/` | LVGL UI: shell with title bar, swipe pages, pull-down menu, the six pages and Settings; generated fonts and icons in `ui/assets/` | working in the simulator and on the board |
+| `firmware/` | ESP-IDF project: builds `core/`, `ui/` and the web page for the board; sample data until there is a network | runs on the board |
 | `simulator/` | PC simulator (SDL) that runs `core/` and `ui/`, with live weather, stocks and flights | working, see [simulator/README.md](simulator/README.md) |
 | `pc-agent/` | PC agent in Go (Windows first, Linux and macOS compile) that sends telemetry and, once paired, edits settings | console version works, see [pc-agent/README.md](pc-agent/README.md) |
 | `web/` | The web page the device serves: edits the stock watchlist | working in the simulator |
@@ -36,9 +36,28 @@ Details and open questions: [docs/hardware-checklist.md](docs/hardware-checklist
 
 ESP-IDF v6.1, target `esp32p4`. Exact versions and the vendor baseline are recorded in [docs/versions.md](docs/versions.md).
 
+## Build and flash the board
+
+In a terminal with the ESP-IDF 6.1 environment, with the board's "Serial" USB-C port connected:
+
+```
+cd firmware
+idf.py build
+idf.py -p <port> flash monitor
+```
+
+The first build downloads LVGL 9.6.0 into `firmware/managed_components/`; `firmware/dependencies.lock` pins it.
+
+**Measuring build** (made-up touches, timings, pictures of the screen over the serial port; the commands are listed at the top of `firmware/main/bench.c`), in a build folder of its own:
+
+```
+idf.py -B build/bench -D SDKCONFIG=build/bench/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.bench" build
+idf.py -B build/bench -p <port> flash
+```
+
 ## Vendor baseline
 
-The firmware starts from the vendor's board support (Gitee, no licence file). Bring-up happens in a separate clone of the vendor repo first; code is copied into `firmware/` at a pinned commit afterwards, recorded in [docs/versions.md](docs/versions.md).
+The board code is our own, except the panel driver in `platform/esp/axs15260/`, copied unchanged from the board maker's repository on Gitee (each file marked Apache-2.0). Which commit is recorded in [docs/versions.md](docs/versions.md).
 
 ## Secrets
 

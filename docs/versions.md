@@ -3,7 +3,8 @@
 ## Vendor repo
 - URL: https://gitee.com/Ergou-/esp32-p4xc5-aibox
 - Cloned at: main @ 8c6bc38 (default panel switched to ST7701 2.1")
-- No LICENSE file.
+- No LICENSE file at that commit. Seen 2026-12-22 at 40198c9: a root `LICENSE` with the LGPL-3 text (added 2026-12-01); source files carry their own SPDX lines.
+- Copied into this repository: `components/esp_lcd_axs15260` driver (`.c`, `.h`, marked Apache-2.0), unchanged from 40198c9, now `platform/esp/axs15260/`. Everything else in `platform/esp/` is our own.
 
 ## From main/idf_component.yml
 - espressif/esp_hosted 2.12.9
@@ -40,7 +41,12 @@
 - `idf.py --version` -> ESP-IDF v6.1
 - Python 3.11.9 (vendor README used 3.13), git 2.56
 
+## Firmware (2026-12-22, built and run on the board)
+- ESP-IDF v6.1, ESP32-P4 rev v3.2
+- LVGL 9.6.0 from the ESP component registry (`lvgl/lvgl`), pinned in `firmware/components/dash_ui/idf_component.yml` and `firmware/dependencies.lock`; no other downloaded components
+- Panel at 61.25 MHz (60 Hz), RGB888
+
 ## PC simulator toolchain (2026-11-01)
-- LVGL v9.6.0 (pinned by exact tag via CMake FetchContent in simulator/CMakeLists.txt; the firmware should use the same tag)
+- LVGL v9.6.0 (pinned by exact tag via CMake FetchContent in simulator/CMakeLists.txt; the firmware uses the same version)
 - MSYS2 UCRT64: gcc 16.2.0, cmake 4.4.5, ninja 1.13.2, SDL2 2.32.10
 - Built and run on Windows 11 only; the simulator has not been tried on other platforms

@@ -7,6 +7,7 @@
 #include "base/store.h"
 #include "cover.h"
 #include "focus.h"
+#include "hal.h"
 #include "lvgl.h"
 #include "settings.h"
 #include "wifi.h"
@@ -19,6 +20,18 @@ extern "C" {
  * settings, changes them only through settings_set(), and listens for changes made by anyone else.
  * It only reads the store. */
 void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store);
+
+/* The backlight of a platform that has one; without this the shell dims by drawing over the screen. Call after
+ * shell_init(). `light` must outlive the UI. */
+void shell_set_backlight(const hal_backlight_t *light);
+
+/* A platform that changes page by sliding finished pictures (hal.h); without this LVGL draws every step. Call after
+ * shell_init(). Both must outlive the UI. */
+void shell_set_slide(const hal_slide_t *slide, const store_t *store);
+
+/* Call after every lv_timer_handler(): moves a slide along, and keeps the pictures of the pages next to the one on
+ * screen ready. Does nothing without shell_set_slide(). */
+void shell_frame(void);
 
 /* The connection, to tell a lost Wi-Fi from old data. `wifi` must outlive the UI; without one it never counts as lost. */
 void shell_set_wifi(const wifi_t *wifi);

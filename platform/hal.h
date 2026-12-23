@@ -203,6 +203,29 @@ typedef struct hal_pclink {
     void (*close)(void *ctx);
 } hal_pclink_t;
 
+/* The light behind the screen. A platform that has one dims with it; without one (the simulator) the UI dims by drawing a
+ * see-through black layer over itself. */
+typedef struct hal_backlight {
+    void *ctx;
+    void (*set)(void *ctx, int percent);   /* 0 (dark) to 100 */
+} hal_backlight_t;
+
+/* Changing page by sliding two finished pictures, where drawing the moving pages anew for every step is too slow (the
+ * board). The UI calls these from its own task; nothing is drawn by LVGL between `begin` and `end`. A platform without it
+ * (the simulator) lets LVGL draw every step. */
+typedef struct hal_slide {
+    void *ctx;
+    /* Keeps the screen as it shows now, to slide it. False when that cannot be done; LVGL then draws the steps. */
+    bool (*begin)(void *ctx);
+    /* Shows two whole screens side by side, `left` from its column `offset` (0 to the width less 1) and `right` filling
+     * what is left of the width. Each is a screen of 24-bit pixels (blue, green, red), or nullptr for the kept one. The
+     * rows above `top` show the kept screen, not moved. Returns at once; a newer call replaces one that has not been shown
+     * yet. A picture passed here must stay unchanged until wait() returns. */
+    void (*show)(void *ctx, const void *left, const void *right, int offset, int top);
+    /* Returns when the last picture asked for is on screen; no picture is read after that. */
+    void (*wait)(void *ctx);
+} hal_slide_t;
+
 #ifdef __cplusplus
 }
 #endif

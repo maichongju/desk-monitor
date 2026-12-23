@@ -1,0 +1,6 @@
+config DASH_BENCH
+    bool "Measuring build: take commands on the serial port"
+    default n
+    help
+        Adds bench.c: made-up touches, timings, pictures of the screen and memory figures, driven over the serial port.
+        Not for normal use.
