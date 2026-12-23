@@ -41,7 +41,7 @@ Inside `core/`, modules sit in folders by what they are about, and include each 
 | `base/` | `json`, `logger`, `rec`, `scheduler`, `store` | nothing outside `base/` |
 | `place/` | `place`, `geocode`, `ipgeo`, `city_search` | `base/` |
 | `stocks/` | `stocks`, `yahoo`, `stocks_fetch`, `stock_search`, `stock_view`, `stock_edit` | `base/`, `place/` |
-| `system/` | `telemetry`, `pclink`, `sysview` | `base/` |
+| `system/` | `telemetry`, `pclink`, `sysview`, `usage` | `base/` |
 | `weather/` | `weather`, `openmeteo`, `weather_view`, `weather_draw`, `weather_fetch` | `base/`, `place/`, `settings` |
 | top level | `settings`, `records`, `clockfmt`, `home_rows`, `home_text`, `bedside`, `focus`, `wifi`, `keys`, `settings_view` | any folder |
 
@@ -64,7 +64,7 @@ typedef struct {            /* common header of every record */
 } rec_hdr_t;
 ```
 
-Records: `time`, `weather` (now, hourly and daily), `stock[8]` (quote, session, series, returns), `sys` (cpu, gpu, vram, ram, disks[], net), `device` (wifi, sd, battery-free status flags).
+Records: `time`, `weather` (now, hourly and daily), `stock[8]` (quote, session, series, returns), `sys` (cpu, gpu, vram, ram, disks[], net), `device` (wifi, sd, battery-free status flags), `usage` (the Claude and ChatGPT limits the PC agent reads).
 
 Rules:
 - **Single writer per record** (its provider), many readers. Writers fill a private copy and publish it with one pointer swap under a short mutex, so the UI never reads a half-updated record.

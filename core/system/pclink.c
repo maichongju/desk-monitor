@@ -33,7 +33,7 @@ pclink_msg_t pclink_msg_type(const char *text, size_t len)
                  {"sys", PCLINK_MSG_SYS},     {"ping", PCLINK_MSG_PING},       {"pong", PCLINK_MSG_PONG},
                  {"pair", PCLINK_MSG_PAIR},   {"paired", PCLINK_MSG_PAIRED},
                  {"get", PCLINK_MSG_GET},     {"settings", PCLINK_MSG_SETTINGS},
-                 {"patch", PCLINK_MSG_PATCH}, {"patched", PCLINK_MSG_PATCHED}};
+                 {"patch", PCLINK_MSG_PATCH}, {"patched", PCLINK_MSG_PATCHED}, {"usage", PCLINK_MSG_USAGE}};
     json_t r = root_of(text, len);
     char   t[16];
     if (!json_present(r) || !json_str(json_get(r, "t"), t, sizeof t)) {
@@ -133,6 +133,48 @@ bool pclink_parse_sys(const char *msg, size_t len, telemetry_t *out, int64_t *se
     s.received = out->received;
     s.last_update_ms = out->last_update_ms;
     *out = s;
+    return true;
+}
+
+/* A time between 2020 and 2100 in Unix seconds, else 0. */
+static int64_t unix_time(json_t obj, const char *key)
+{
+    double v;
+    return json_num(json_get(obj, key), &v) && v >= 1'577'836'800.0 && v <= 4'102'444'800.0 ? (int64_t)v : 0;
+}
+
+static usage_window_t window_of(json_t obj)
+{
+    usage_window_t w = {};
+    opt_f32_t      pct = num(obj, "used_pct", 0, 100, false, 1);
+    if (pct.valid) {
+        w = (usage_window_t){.have = true, .pct = (uint8_t)lroundf(pct.v), .resets_at = unix_time(obj, "resets_at")};
+    }
+    return w;
+}
+
+bool pclink_parse_usage(const char *msg, size_t len, usage_rec_t *out)
+{
+    json_t r = root_of(msg, len);
+    if (!json_present(r) || pclink_msg_type(msg, len) != PCLINK_MSG_USAGE) {
+        return false;
+    }
+    usage_rec_t u = {.sent_at = unix_time(r, "now")};
+    if (u.sent_at == 0) {
+        return false;
+    }
+    static const char *const KEYS[USAGE_SERVICES] = {[USAGE_CLAUDE] = "claude", [USAGE_CODEX] = "codex"};
+    for (int i = 0; i < USAGE_SERVICES; i++) {
+        json_t          from = json_get(r, KEYS[i]);
+        usage_service_t s = {.read_at = unix_time(from, "read_at"),
+                             .session = window_of(json_get(from, "session")),
+                             .week = window_of(json_get(from, "week"))};
+        if (s.read_at != 0 && (s.session.have || s.week.have)) {
+            s.have = true;
+            u.service[i] = s;
+        }
+    }
+    *out = u;
     return true;
 }
 
@@ -464,6 +506,17 @@ static void on_sys(pclink_t *l, const char *msg, size_t n, uint32_t now)
     (void)store_publish(l->cfg.store, STORE_SYS, &l->cur, sizeof l->cur, SRC_LIVE, now);
 }
 
+/* Telemetry, so it needs no pairing. */
+static void on_usage(pclink_t *l, const char *msg, size_t n, uint32_t now)
+{
+    usage_rec_t u;
+    if (!l->linked || !pclink_parse_usage(msg, n, &u)) {
+        l->bad_messages++;
+        return;
+    }
+    (void)store_publish(l->cfg.store, STORE_USAGE, &u, sizeof u, SRC_LIVE, now);
+}
+
 bool pclink_run(void *self)
 {
     pclink_t           *l = self;
@@ -513,6 +566,9 @@ bool pclink_run(void *self)
             break;
         case PCLINK_MSG_SYS:
             on_sys(l, buf, n, now);
+            break;
+        case PCLINK_MSG_USAGE:
+            on_usage(l, buf, n, now);
             break;
         case PCLINK_MSG_PING: {
             char pong[24];

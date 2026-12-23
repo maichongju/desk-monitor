@@ -68,26 +68,55 @@ static void test_home_and_pages(void)
     assert(settings_set(&s, "home.hot", 3, 0) == SET_BAD_VALUE);
 
     settings_page_t order[SETTINGS_PAGE_COUNT];
+    static const settings_page_t DEFAULT[SETTINGS_PAGE_COUNT] = {SETTINGS_PAGE_SYSTEM,  SETTINGS_PAGE_WEATHER,
+                                                                SETTINGS_PAGE_STOCKS,  SETTINGS_PAGE_PRINTER,
+                                                                SETTINGS_PAGE_USAGE,      SETTINGS_PAGE_FLIGHTS};
     settings_page_list(&s, order);
     for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
-        assert(order[i] == (settings_page_t)i && !settings_page_hidden(&s, order[i]));
+        assert(order[i] == DEFAULT[i] && !settings_page_hidden(&s, order[i]));
     }
     settings_page_t first = order[0];
-    order[0] = order[4];
-    order[4] = first;
+    order[0] = order[5];
+    order[5] = first;
     assert(settings_set(&s, "pg.order", settings_pack_pages(order), 0) == SET_OK);
     settings_page_list(&s, order);
-    assert(order[0] == SETTINGS_PAGE_FLIGHTS && order[4] == SETTINGS_PAGE_SYSTEM);
+    assert(order[0] == SETTINGS_PAGE_FLIGHTS && order[5] == SETTINGS_PAGE_SYSTEM);
+    assert(s.v.home_usage_on == 1 && settings_set(&s, "home.ai", 0, 0) == SET_OK);
 
     int32_t kept = s.v.page_order;
-    static const int32_t BAD[] = {0, 0x43211, 0x43215, 0x3210, 0x143210, -1};   /* twice, unknown, short, long */
+    static const int32_t BAD[] = {0, 0x43211, 0x43216, 0x3210, 0x143210, 0x1453210, -1};   /* twice, unknown, short, long */
     for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
         assert(!settings_value_ok("pg.order", BAD[i]) && settings_set(&s, "pg.order", BAD[i], 0) == SET_BAD_VALUE);
         assert(s.v.page_order == kept);
     }
     assert(settings_set(&s, "pg.hide", 1 << SETTINGS_PAGE_STOCKS, 0) == SET_OK);
     assert(settings_page_hidden(&s, SETTINGS_PAGE_STOCKS) && !settings_page_hidden(&s, SETTINGS_PAGE_WEATHER));
-    assert(settings_set(&s, "pg.hide", 32, 0) == SET_BAD_VALUE);
+    assert(settings_set(&s, "pg.hide", 64, 0) == SET_BAD_VALUE);
+}
+
+/* An order written before there was an AI usage page keeps its pages and gets the new one after Printer; its hidden
+ * pages stay hidden. */
+static void test_old_page_order(void)
+{
+    static const char PATH[] = "test_settings_order.tmp";
+    static const struct {
+        int32_t old, now;
+    } CASES[] = {{0x43210, 0x453210}, {0x01234, 0x012534}, {0x30214, 0x530214}};
+    for (size_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++) {
+        FILE *fp = fopen(PATH, "w");
+        assert(fp != NULL);
+        fprintf(fp, "pg.order=%d\npg.hide=16\n", (int)CASES[i].old);
+        fclose(fp);
+        static hal_sim_kv_t kv;
+        static settings_t   s;
+        hal_sim_kv_open(&kv, PATH);
+        settings_init(&s, &kv.kv);
+        assert(s.v.page_order == CASES[i].now && settings_page_hidden(&s, SETTINGS_PAGE_FLIGHTS));
+        /* An older editor sends five pages. */
+        assert(settings_value_ok("pg.order", CASES[i].old) && settings_set(&s, "pg.order", CASES[i].old, 0) == SET_OK);
+        assert(s.v.page_order == CASES[i].now);
+    }
+    remove(PATH);
 }
 
 /* A saved file with a key this software does not know (an old one, or a newer version's) loads as if it were not
@@ -104,7 +133,7 @@ static void test_unknown_key_in_the_file(void)
     static settings_t s;
     hal_sim_kv_open(&kv, PATH);
     settings_init(&s, &kv.kv);
-    assert(s.v.brightness == 40 && s.v.pc_hot == 0 && s.v.page_order == 0x43210 && s.v.home_pc_on == 1);
+    assert(s.v.brightness == 40 && s.v.pc_hot == 0 && s.v.page_order == 0x453210 && s.v.home_pc_on == 1);
     assert(settings_set(&s, "disp.bright", 41, 0) == SET_OK && settings_flush(&s));
     hal_sim_kv_open(&kv, PATH);
     settings_init(&s, &kv.kv);
@@ -146,6 +175,7 @@ static void test_old_keys_in_the_file(void)
 int main(void)
 {
     test_home_and_pages();
+    test_old_page_order();
     test_unknown_key_in_the_file();
     test_old_keys_in_the_file();
     test_everything_fits();

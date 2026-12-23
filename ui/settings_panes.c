@@ -341,6 +341,7 @@ static void build_home(lv_obj_t *pane)
     add_switch(settings_row(pane, "Stocks", "The first four on your list"), "home.stocks");
     add_switch(settings_row(pane, "Printer", "Only while something is printing"), "home.printer");
     add_switch(settings_row(pane, "Closest plane", "Hidden when nothing is in range"), "home.plane");
+    add_switch(settings_row(pane, "AI usage", "Claude and ChatGPT limits"), "home.ai");
     constexpr int STEPS = 3;
     char limits[STEPS][8];
     for (int i = 0; i < STEPS; i++) {

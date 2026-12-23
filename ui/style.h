@@ -87,6 +87,7 @@ typedef struct {
 #define STYLE_PRINT    STYLE_RAMP(0xB48CFF, 0xF08FD0)
 #define STYLE_FOCUS    STYLE_RAMP(0x8FC4FF, 0x4F8DFF)
 #define STYLE_FOCUS_UP STYLE_RAMP(0xCFE3FF, 0x8FC4FF)   /* the full ring on the lit "time is up" block */
+#define STYLE_USAGE    STYLE_RAMP(0x8FC4FF, 0xB48CFF)   /* the AI limits */
 #define STYLE_HOT      STYLE_RAMP(0xFFC56B, 0xFF7A4D)   /* any of them in warning */
 
 /* These two run from the top to the bottom. */

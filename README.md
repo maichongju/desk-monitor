@@ -10,7 +10,7 @@ A standalone touch desk dashboard on an ESP32-P4 board with a 6.2" 1280×452 scr
 | --- | --- | --- |
 | `core/` | Portable logic in C23: settings, records and freshness, providers and fetch jobs (weather, stocks, flights, place), PC link and pairing, formatting. No LVGL; talks to the platform only through `platform/hal.h` | working: tests pass |
 | `platform/` | Platform interfaces (`hal.h`) and the simulator (`sim/`) and board (`esp/`: screen, touch, backlight, tasks) implementations | started |
-| `ui/` | LVGL UI: shell with title bar, swipe pages, pull-down menu, the six pages and Settings; generated fonts and icons in `ui/assets/` | working in the simulator and on the board |
+| `ui/` | LVGL UI: shell with title bar, swipe pages, pull-down menu, the seven pages and Settings; generated fonts and icons in `ui/assets/` | working in the simulator and on the board |
 | `firmware/` | ESP-IDF project: builds `core/`, `ui/` and the web page for the board | runs on the board |
 | `simulator/` | PC simulator (SDL) that runs `core/` and `ui/`, with live weather, stocks and flights | working, see [simulator/README.md](simulator/README.md) |
 | `pc-agent/` | PC agent in Go (Windows first, Linux and macOS compile) that sends telemetry and, once paired, edits settings | console version works, see [pc-agent/README.md](pc-agent/README.md) |

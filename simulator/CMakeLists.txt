@@ -55,7 +55,7 @@ target_link_libraries(dash_ui PUBLIC dash_core lvgl)
 
 include(${REPO_ROOT}/cmake/web_assets.cmake)
 
-add_executable(dash_sim main.c parts_screen.c sim_panel.c weather_presets.c stocks_presets.c flights_presets.c printer_presets.c ${DASH_WEB_SOURCES})
+add_executable(dash_sim main.c parts_screen.c sim_panel.c weather_presets.c stocks_presets.c flights_presets.c printer_presets.c usage_presets.c ${DASH_WEB_SOURCES})
 target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_agent)
 target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
 

@@ -153,6 +153,7 @@ static bool bind_records(void)
     static flights_rec_t      flights_body;
     static printer_rec_t      printer_body;
     static printer_link_rec_t printer_link_body;
+    static usage_rec_t        usage_body;
     static uint8_t            device_body[1];
     return store_bind(&store, STORE_TIME, &time_body, sizeof time_body, 3'000) &&
            store_bind(&store, STORE_SYS, &sys_body, sizeof sys_body, TELEMETRY_STALE_AFTER_MS) &&
@@ -160,6 +161,7 @@ static bool bind_records(void)
            store_bind(&store, STORE_STOCKS, &stocks_body, sizeof stocks_body, STOCKS_MAX_AGE_MS) &&
            store_bind(&store, STORE_FLIGHTS, &flights_body, sizeof flights_body, FLIGHTS_MAX_AGE_MS) &&
            store_bind(&store, STORE_PRINTER, &printer_body, sizeof printer_body, PRINTER_MAX_AGE_MS) &&
+           store_bind(&store, STORE_USAGE, &usage_body, sizeof usage_body, (uint32_t)USAGE_OLD_AFTER_S * 1000) &&
            store_bind(&store, STORE_PRINTER_LINK, &printer_link_body, sizeof printer_link_body, 86'400'000) &&
            store_bind(&store, STORE_DEVICE, device_body, sizeof device_body, 60'000);
 }

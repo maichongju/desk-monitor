@@ -23,6 +23,7 @@ typedef enum : uint8_t {
     STORE_PRINTER,
     STORE_PRINTER_LINK,   /* the printer link's state and the printers found (printer/printer_link.h) */
     STORE_SYS,
+    STORE_USAGE,    /* the Claude and ChatGPT limits (system/usage.h) */
     STORE_DEVICE,
 #ifdef DASH_DEV_BUILD
     STORE_DEV,      /* developer statistics (system/devstats.h); not in a release build */

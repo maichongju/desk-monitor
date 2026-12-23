@@ -14,21 +14,45 @@ typedef struct {
 
 #define KEY(name, field, lo, hi, d) { name, offsetof(settings_values_t, field), lo, hi, d, nullptr }
 
-/* System, Weather, Stocks, Printer, Flights. */
-#define PAGE_ORDER_DEFAULT 0x43210
+/* System, Weather, Stocks, Printer, AI usage, Flights. */
+#define PAGE_ORDER_DEFAULT 0x453210
 
-/* Every page exactly once. */
-static bool page_order_valid(int32_t v)
+/* The first `count` pages, each exactly once. */
+static bool order_of(int32_t v, int count)
 {
     unsigned seen = 0;
-    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+    for (int i = 0; i < count; i++) {
         int page = (v >> (4 * i)) & 0xF;
-        if (page >= SETTINGS_PAGE_COUNT || (seen & (1u << page))) {
+        if (page >= count || (seen & (1u << page))) {
             return false;
         }
         seen |= 1u << page;
     }
-    return (v >> (4 * SETTINGS_PAGE_COUNT)) == 0;
+    return (v >> (4 * count)) == 0;
+}
+
+/* An order saved, or sent by an editor, from before there was an AI usage page gets it after Printer. */
+static int32_t page_order_full(int32_t v)
+{
+    if (!order_of(v, SETTINGS_PAGE_USAGE)) {
+        return v;
+    }
+    int32_t out = 0;
+    int     at = 0;
+    for (int i = 0; i < SETTINGS_PAGE_USAGE; i++) {
+        int32_t page = (v >> (4 * i)) & 0xF;
+        out |= page << (4 * at++);
+        if (page == SETTINGS_PAGE_PRINTER) {
+            out |= (int32_t)SETTINGS_PAGE_USAGE << (4 * at++);
+        }
+    }
+    return out;
+}
+
+/* Every page exactly once. */
+static bool page_order_valid(int32_t v)
+{
+    return order_of(page_order_full(v), SETTINGS_PAGE_COUNT);
 }
 
 static bool log_size_valid(int32_t v)
@@ -61,8 +85,9 @@ static const key_def_t keys[] = {
     KEY("home.stocks", home_stocks_on,  0, 1, 1),
     KEY("home.printer", home_printer_on, 0, 1, 1),
     KEY("home.plane",  home_plane_on,   0, 1, 1),
+    KEY("home.ai",     home_usage_on,      0, 1, 1),
     KEY("home.hot",    pc_hot,          0, 2, 1),
-    {"pg.order", offsetof(settings_values_t, page_order), 0, 0x44444, PAGE_ORDER_DEFAULT, page_order_valid},
+    {"pg.order", offsetof(settings_values_t, page_order), 0, 0x555555, PAGE_ORDER_DEFAULT, page_order_valid},
     KEY("pg.hide",     page_hidden,     0, (1 << SETTINGS_PAGE_COUNT) - 1, 0),
     KEY("log.save",    log_save,        0, 1, 1),
     {"log.size", offsetof(settings_values_t, log_mb), 1, 100, 5, log_size_valid},
@@ -287,6 +312,7 @@ void settings_init(settings_t *s, const hal_kv_t *kv)
         }
         *slot(s, k) = v;
     }
+    s->v.page_order = page_order_full(s->v.page_order);
 }
 
 set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_t now_ms)
@@ -299,6 +325,9 @@ set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_
         return SET_BAD_VALUE;
     }
     int32_t *p = slot(s, k);
+    if (p == &s->v.page_order) {
+        value = page_order_full(value);
+    }
     if (*p == value) {
         return SET_OK;
     }
@@ -326,7 +355,7 @@ int settings_pc_hot_degrees(const settings_t *s)
 
 void settings_page_list(const settings_t *s, settings_page_t out[SETTINGS_PAGE_COUNT])
 {
-    int32_t v = page_order_valid(s->v.page_order) ? s->v.page_order : PAGE_ORDER_DEFAULT;
+    int32_t v = page_order_valid(s->v.page_order) ? page_order_full(s->v.page_order) : PAGE_ORDER_DEFAULT;
     for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
         out[i] = (settings_page_t)((v >> (4 * i)) & 0xF);
     }

@@ -10,7 +10,7 @@
 
 static const char *const NAMES[SETTINGS_PAGE_COUNT] = {
     [SETTINGS_PAGE_SYSTEM] = "System",   [SETTINGS_PAGE_WEATHER] = "Weather", [SETTINGS_PAGE_STOCKS] = "Stocks",
-    [SETTINGS_PAGE_PRINTER] = "Printer", [SETTINGS_PAGE_FLIGHTS] = "Flights",
+    [SETTINGS_PAGE_PRINTER] = "Printer", [SETTINGS_PAGE_FLIGHTS] = "Flights", [SETTINGS_PAGE_USAGE] = "AI usage",
 };
 
 static struct {

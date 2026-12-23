@@ -46,6 +46,7 @@
 #include "printer/printer_link.h"
 #include "flights_presets.h"
 #include "printer_presets.h"
+#include "usage_presets.h"
 #include "printer/printer_setup.h"
 #include "printer/printer_setup_api.h"
 #include "flights_page.h"
@@ -703,7 +704,7 @@ int main(int argc, char **argv)
     bool offline = false, panel = true, place_forced = false;
     sim_ctl_t ctl = {};
     uint32_t offline_after_ms = 0, weather_max_age_ms = WEATHER_MAX_AGE_MS;
-    int stocks_mock = -1, stock_select = 0, flights_mock = -1, printer_mock = -1;
+    int stocks_mock = -1, stock_select = 0, flights_mock = -1, printer_mock = -1, usage_mock = -1;
     const char *printer_pic_path = nullptr;
     int link_mock_n = -1;   /* --printer-link-mock: a canned state of the printer link, for screenshots */
     const char *flight_select = nullptr;
@@ -807,6 +808,8 @@ int main(int argc, char **argv)
             link_mock_n = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--printer-mock") && i + 1 < argc) {
             printer_mock = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--usage-mock") && i + 1 < argc) {
+            usage_mock = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--drawn")) {
             log_drawn = true;
         } else if (!strcmp(argv[i], "--flight-select") && i + 1 < argc) {
@@ -865,13 +868,13 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--exit-after") && i + 1 < argc) {
             exit_after_ms = (uint32_t)atoi(argv[++i]);
         } else {
-            printf("Usage: %s [--log-dir folder] [--card-mock usual|much|none|full] [--parts 0..13] [--page 0..3] [--shade] [--settings] [--settings-file path]\n"
+            printf("Usage: %s [--log-dir folder] [--card-mock usual|much|none|full] [--parts 0..13] [--page 0..6] [--shade] [--settings] [--settings-file path]\n"
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off] [--wifi-empty]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
                    "          [--pc-mock 0..7] [--data-age min] [--focus run|paused|done] [--bedside]\n"
                    "          [--tap ms x y] [--longtap ms x y] [--drag ms x y dx] [--pull ms x y dy]\n"
-                   "          [--stocks-mock 0..7] [--stock-select n] [--flights-mock 0..8] [--printer-mock 0..25] [--printer-link-mock 0..6] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms] [--drawn]\n",
+                   "          [--stocks-mock 0..7] [--stock-select n] [--flights-mock 0..8] [--printer-mock 0..25] [--printer-link-mock 0..6] [--usage-mock 0..5] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms] [--drawn]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -936,6 +939,7 @@ int main(int argc, char **argv)
     static stocks_rec_t stocks_body;
     static flights_rec_t flights_body;
     static printer_rec_t printer_body;
+    static usage_rec_t usage_body;
     static printer_link_rec_t printer_link_body;
     static uint8_t device_body[1];   /* its real body arrives with the device status work */
     store_init(&store, hal_sim_lock_new());   /* the net workers publish, the UI reads */
@@ -953,6 +957,7 @@ int main(int argc, char **argv)
                  store_bind(&store, STORE_STOCKS, &stocks_body, sizeof stocks_body, STOCKS_MAX_AGE_MS) &&
                  store_bind(&store, STORE_FLIGHTS, &flights_body, sizeof flights_body, FLIGHTS_MAX_AGE_MS) &&
                  store_bind(&store, STORE_PRINTER, &printer_body, sizeof printer_body, PRINTER_MAX_AGE_MS) &&
+                 store_bind(&store, STORE_USAGE, &usage_body, sizeof usage_body, (uint32_t)USAGE_OLD_AFTER_S * 1000) &&
                  store_bind(&store, STORE_PRINTER_LINK, &printer_link_body, sizeof printer_link_body, 86'400'000) &&
                  store_bind(&store, STORE_DEVICE, device_body, sizeof device_body, 60'000);
     if (!bound) {
@@ -1199,6 +1204,13 @@ int main(int argc, char **argv)
     static printer_rec_t printer_pub;
     if (printer_mock >= 0) {
         (void)printer_preset_fill(printer_mock, &printer_pub);
+    }
+    if (usage_mock >= 0) {
+        usage_rec_t usage;
+        if (usage_preset_fill(usage_mock, (int64_t)time(nullptr), &usage)) {
+            (void)store_publish(&store, STORE_USAGE, &usage, sizeof usage, SRC_LIVE, sim_now());
+        }
+        LOG_I("mock AI usage: %s", usage_preset_name(usage_mock));
     }
 
     int net_workers = sched_start_workers(&net, hal_sim_clock(), hal_sim_worker_runner(), NET_WORKERS);

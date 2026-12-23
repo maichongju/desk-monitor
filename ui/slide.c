@@ -55,14 +55,15 @@ static int neighbour(int page, int side)
 /* A number that changes when something the page shows does. */
 static uint32_t stamp_of(int page)
 {
-    static const uint8_t SHOWN[PAGE_COUNT][7] = {
+    static const uint8_t SHOWN[PAGE_COUNT][8] = {
         /* each list is ended by STORE_COUNT */
-        [PAGE_HOME] = {STORE_TIME, STORE_WEATHER, STORE_STOCKS, STORE_SYS, STORE_PRINTER, STORE_FLIGHTS, STORE_COUNT},
+        [PAGE_HOME] = {STORE_TIME, STORE_WEATHER, STORE_STOCKS, STORE_SYS, STORE_PRINTER, STORE_FLIGHTS, STORE_USAGE, STORE_COUNT},
         [PAGE_SYSTEM] = {STORE_SYS, STORE_COUNT},
         [PAGE_STOCKS] = {STORE_STOCKS, STORE_COUNT},
         [PAGE_WEATHER] = {STORE_WEATHER, STORE_COUNT},
         [PAGE_FLIGHTS] = {STORE_FLIGHTS, STORE_COUNT},
         [PAGE_PRINTER] = {STORE_PRINTER, STORE_COUNT},
+        [PAGE_USAGE] = {STORE_TIME, STORE_USAGE, STORE_COUNT},   /* the time left counts down */
     };
     uint32_t stamp = 0, now = lv_tick_get();
     for (int i = 0; SHOWN[page][i] != STORE_COUNT; i++) {

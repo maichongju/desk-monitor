@@ -14,6 +14,7 @@
 #include "settings_api.h"
 #include "system/pairing.h"
 #include "system/telemetry.h"
+#include "system/usage.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,7 +39,8 @@ typedef enum : uint8_t {
     PCLINK_MSG_GET,        /* agent asks for the settings (full access only) */
     PCLINK_MSG_SETTINGS,   /* the device's settings state */
     PCLINK_MSG_PATCH,      /* agent changes settings (full access only) */
-    PCLINK_MSG_PATCHED     /* the device's answer to a patch */
+    PCLINK_MSG_PATCHED,    /* the device's answer to a patch */
+    PCLINK_MSG_USAGE       /* how much of the AI limits is used */
 } pclink_msg_t;
 
 pclink_msg_t pclink_msg_type(const char *text, size_t len);
@@ -50,6 +52,11 @@ pclink_msg_t pclink_msg_type(const char *text, size_t len);
  * sample's counter or -1. False when the message is unusable as a whole (not a `sys` object, over
  * PCLINK_MAX_MSG); `out` is then untouched. */
 [[nodiscard]] bool pclink_parse_sys(const char *text, size_t len, telemetry_t *out, int64_t *seq);
+
+/* Reads a `usage` message into `out`, replacing all of it. A window or service that is incomplete or out of range is
+ * left out (protocol/README.md, "AI usage"). False when the message is unusable as a whole (not a `usage` object, no
+ * usable `now`); `out` is then untouched. */
+[[nodiscard]] bool pclink_parse_usage(const char *text, size_t len, usage_rec_t *out);
 
 /* ---- handshake ---- */
 

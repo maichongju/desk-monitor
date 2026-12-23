@@ -5,6 +5,7 @@
 #include "printer_page.h"
 #include "stocks_page.h"
 #include "system_page.h"
+#include "usage_page.h"
 #include "weather_page.h"
 
 static const struct {
@@ -17,6 +18,7 @@ static const struct {
     [PAGE_WEATHER] = {"Weather", STORE_WEATHER},
     [PAGE_FLIGHTS] = {"Flights", STORE_FLIGHTS},
     [PAGE_PRINTER] = {"Printer", STORE_PRINTER},
+    [PAGE_USAGE]   = {"AI usage", STORE_USAGE},
 };
 
 static settings_t *page_settings;
@@ -63,7 +65,7 @@ void pages_arrange(lv_obj_t *const tiles[PAGE_COUNT], lv_dir_t swipes[PAGE_COUNT
 {
     static const page_id_t IDS[SETTINGS_PAGE_COUNT] = {
         [SETTINGS_PAGE_SYSTEM] = PAGE_SYSTEM,   [SETTINGS_PAGE_WEATHER] = PAGE_WEATHER, [SETTINGS_PAGE_STOCKS] = PAGE_STOCKS,
-        [SETTINGS_PAGE_PRINTER] = PAGE_PRINTER, [SETTINGS_PAGE_FLIGHTS] = PAGE_FLIGHTS,
+        [SETTINGS_PAGE_PRINTER] = PAGE_PRINTER, [SETTINGS_PAGE_FLIGHTS] = PAGE_FLIGHTS, [SETTINGS_PAGE_USAGE] = PAGE_USAGE,
     };
     settings_page_t order[SETTINGS_PAGE_COUNT];
     page_id_t shown[PAGE_COUNT] = {PAGE_HOME}, hidden[PAGE_COUNT];
@@ -115,6 +117,10 @@ void page_build(page_id_t id, lv_obj_t *tile)
         printer_page_build(tile, page_settings);
         return;
     }
+    if (id == PAGE_USAGE) {
+        usage_page_build(tile, page_settings);
+        return;
+    }
 }
 
 void page_refresh(page_id_t id, const store_t *store, uint32_t now_ms)
@@ -141,6 +147,10 @@ void page_refresh(page_id_t id, const store_t *store, uint32_t now_ms)
     }
     if (id == PAGE_PRINTER) {
         printer_page_refresh(store, now_ms);
+        return;
+    }
+    if (id == PAGE_USAGE) {
+        usage_page_refresh(store, now_ms);
         return;
     }
 }

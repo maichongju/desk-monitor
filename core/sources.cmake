@@ -23,6 +23,7 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/system/pairing.c
     ${CMAKE_CURRENT_LIST_DIR}/system/pclink.c
     ${CMAKE_CURRENT_LIST_DIR}/system/sysview.c
+    ${CMAKE_CURRENT_LIST_DIR}/system/usage.c
     ${CMAKE_CURRENT_LIST_DIR}/weather/weather.c
     ${CMAKE_CURRENT_LIST_DIR}/weather/weather_draw.c
     ${CMAKE_CURRENT_LIST_DIR}/weather/openmeteo.c

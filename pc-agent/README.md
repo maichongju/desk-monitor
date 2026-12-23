@@ -1,8 +1,8 @@
 # PC agent
 
-A small program that runs on your computer and sends its CPU, graphics card, memory, network and disk numbers to the desk dashboard, which shows them on the System page and the Home page.
+A small program that runs on your computer and sends its CPU, graphics card, memory, network and disk numbers to the desk dashboard, which shows them on the System page and the Home page. It also sends how much of your Claude and ChatGPT (Codex) limits is used.
 
-Written in Go. It builds for Windows, Linux and macOS from the same code; Windows is the one that has been run. It is a console program for now: no tray icon and no autostart yet.
+Written in Go. It builds for Windows, Linux and macOS from the same code; Windows is the one that has been run. It is a console program for now, with no tray icon.
 
 ## What it sends
 
@@ -13,6 +13,19 @@ Written in Go. It builds for Windows, Linux and macOS from the same code; Window
 | `ram` | used and total, in GB (2^30 bytes, as Task Manager shows) |
 | `net` | the main adapter (the one with the most traffic since boot) and its download and upload in bytes per second |
 | `disks` | fixed drives only, sorted by id, at most 8 |
+
+## AI usage limits
+
+About every five minutes the agent asks the tools installed on this computer how much of their limits is used, and sends the percentages and reset times of the 5-hour and weekly limits, nothing else.
+
+| Service | What the agent runs |
+| --- | --- |
+| Claude | `claude -p "/usage"` with JSON output, with no saved session, hooks, plugins or MCP servers. The question costs nothing: it is answered by Claude Code itself |
+| ChatGPT | `codex app-server`, asked for `account/rateLimits/read`, then ended |
+
+Both run in a folder of their own in your cache folder. The agent never reads the tools' login files or tokens, never calls the services' web addresses itself, and never logs or sends account, e-mail or plan details.
+
+A tool that is not installed or not signed in is left out. When a reading fails, the last good numbers are sent for two more tries. If an answer does not prove that asking was free (a cost, time spent at a model, or no usage report), Claude is not asked again for three hours. Claude Code marks this report as experimental, so a new version of it may need a new version of the agent. `--no-usage` turns all of this off.
 
 Anything the agent cannot read is left out of the message, never sent as 0. Not sent yet: CPU temperature, clock and power, graphics cards of other makers, ping. The exact message format is in [../protocol/README.md](../protocol/README.md).
 
@@ -36,16 +49,28 @@ On Windows the file is `pc-agent.exe`. Stop it with Ctrl+C; it closes the link c
 | `pc-agent unpair` | forgets the pairing on this PC |
 | `pc-agent settings` | lists the device's settings with their ranges (needs a pairing) |
 | `pc-agent set key=value ...` | changes device settings, all or nothing (needs a pairing) |
+| `pc-agent autostart on`, `off`, `status` | starts the agent when you log in, see below |
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--url` | the paired device, else `ws://localhost:8080/ws` | WebSocket address of the device |
 | `--config` | `desk-monitor/pc-agent.json` in your user configuration folder | where the pairing is kept |
 | `--code` | asked for | `pair` only: the 6-digit code from the device |
+| `--no-usage` | off | `run` only: do not ask Claude Code and Codex for their limits |
 
 The sample interval is not an option: the device sets it in its `welcome` message, and can change it or pause the agent at any time.
 
 If the device is not there or drops the link, the agent keeps trying, waiting 1 second at first and up to 30 seconds between attempts. A new connection replaces the old one on the device.
+
+## Start at login (Windows)
+
+```powershell
+.\pc-agent.exe autostart on
+.\pc-agent.exe autostart status
+.\pc-agent.exe autostart off
+```
+
+`on` adds the program, where it is now, to the Run key of the current user; no administrator is needed. At the next login it starts without a window and writes its log to `pc-agent.log` beside the pairing (`%AppData%\desk-monitor`). `on` does not start it at once, and `off` does not stop one that is running (end `pc-agent.exe` in Task Manager). Turn it off and on again after moving the file.
 
 ## Pairing
 
@@ -109,8 +134,9 @@ Both compile; neither has been run. On Linux and macOS the drive list may need a
 
 | Path | Job |
 | --- | --- |
-| `main.go`, `settings_cmd.go` | the commands (`run`, `pair`, `unpair`, `settings`, `set`), Ctrl+C, wiring |
+| `main.go`, `settings_cmd.go` | the commands (`run`, `pair`, `unpair`, `settings`, `set`, `autostart`), Ctrl+C, wiring |
 | `internal/metrics` | reads the machine into a `Sample` (`System`) |
+| `internal/usage` | asks Claude Code and Codex for their limits, every five minutes, on goroutines of its own |
 | `internal/link` | the protocol: the reconnecting session, `Pair`, and `Control` (read and patch settings) |
 | `internal/config` | the saved device address and token |
 
@@ -118,7 +144,7 @@ Both compile; neither has been run. On Linux and macOS the drive list may need a
 
 - A settings screen: a local page the running agent serves and opens in your browser, so telemetry and settings share the one device link. Until then, `pc-agent settings` and `pc-agent set` on the command line.
 - The token in the system's credential store (DPAPI, Keychain, Secret Service) instead of a file.
-- Installing the agent (copy to a fixed folder, register autostart: Windows Run key, a launchd agent, a systemd user unit).
+- Installing the agent (copy to a fixed folder), and autostart outside Windows (a launchd agent, a systemd user unit).
 - A tray icon.
 - CPU temperature and power (needs a kernel driver and administrator rights on Windows).
 - Finding the device without typing its address.

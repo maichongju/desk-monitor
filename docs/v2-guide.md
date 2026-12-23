@@ -50,6 +50,7 @@ Every column on a page starts at the same top edge and ends at the same bottom e
 | System | CPU, GPU, memory 319 x 376; disks 1014,60,250,240; network 1014,314,250,122. With no GPU the other two are 485 wide |
 | Printer | picture 16,60,300,376; progress 330,60,690,223; filament 330,297,690,139; temperatures x 1034, 230 wide. Ready with two AMS or more: "Ready" 16,60,290,376 and the units from x 320 in two columns |
 | Warning, Set up printer | warning 16,60,908,376 with its QR code 938,60,326,376; setup the other way round. The list of warnings is rows of 88, eight apart |
+| AI usage | two halves at y 60, 617 x 376 (x 16 and 647); with one service one block over the whole width |
 | Flights | radar 16,60,374,376; plane 404,60,860,150; list 404,224,860,212 with 48 px rows |
 | Settings | names 16,60,300,376; controls 330,60,934,376 |
 | Pull-down menu | 16,12,1248,292 |
@@ -91,6 +92,7 @@ All colours live in one header, `ui/style.h` (section 8). A page never writes a 
 | Memory | `#9D9BFF` to `#7CF0D8` |
 | Print | `#B48CFF` to `#F08FD0` |
 | Focus | `#8FC4FF` to `#4F8DFF` |
+| AI usage | `#8FC4FF` to `#B48CFF` |
 | Temperature, top to bottom | `#FFE9B8` to `#6FA8FF` |
 | Rain bar, top to bottom | `#5E9BE8` to `#2C4F8C` |
 | Any of them in warning | `#FFC56B` to `#FF7A4D` |
@@ -187,9 +189,9 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 
 | Situation | Top row | Bottom row |
 | --- | --- | --- |
-| Normal | CPU, GPU, four stocks | print, closest plane |
+| Normal | CPU, GPU, four stocks | print, AI usage, closest plane: the first two that have something |
 | Focus timer runs, printing | same | print, focus |
-| Focus timer runs, not printing | same | focus, closest plane |
+| Focus timer runs, not printing | same | focus, then AI usage or the closest plane |
 | PC off | next four days, four stocks | the same rules; one block alone takes the row |
 | Nothing going on | next four days, wide | four stock tiles |
 | PC too hot | lit row: temperature, CPU, GPU | unchanged; with nothing going on the stocks |
@@ -200,7 +202,9 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 | No stocks, nothing going on **(proposed)** | CPU, GPU | next four days. With the PC off the days take the whole height |
 | No graphics card **(proposed)** | CPU, memory | the same rules |
 
-- A PC that is off is left out, never shown as offline.
+- A PC that is off is left out, never shown as offline. Its AI usage is not: the last numbers stay.
+- The bottom row holds two blocks, in this order: print, running Focus timer, AI usage, closest plane. What does not fit is left out. An alert still takes the whole row.
+- **AI usage** has a row for Claude and one for ChatGPT: name, when the limit resets, percent and a bar. Only a service with numbers has a row; with none, or with "AI usage" off in Settings, there is no block. A row shows the 5-hour limit, and the weekly one while that is at 80% or more and higher, with the weekday as its reset. From 80% the row is orange. After 15 minutes without new numbers the block is dimmed, without the orange clock. Beside a long name a 12-hour time does not fit with "Resets", so both rows then show the time alone. A tap opens the page.
 - When two things want the bottom row, the order is: focus time is up, print failed, print paused, print nearly done **(proposed)**. Nearly done means five minutes or less **(proposed)**.
 - **The heat warning does not flicker.** It comes on at the limit and goes off only when the PC is 3 degrees below it.
 - **A failed print can be tapped away**, like "Time is up". It lights up again only when another print fails. A restart forgets this.
@@ -269,6 +273,15 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 - The picture of the print is decoded once, when it arrives, and kept at 264 x 264.
 - What is shown, the names of the steps and all wording are in `core/printer/printer_view.c`; what counts as a warning is in `core/printer/hms.c`.
 
+### The AI usage page
+
+- Each service has its 5-hour limit, large, and its weekly limit, both with a bar and the time it resets. A limit of 80% or more is orange.
+- A limit whose reset time has passed reads `--` and "Has reset" until a new number comes.
+- "At this rate the week is used up on Friday" appears only when the average use since the week began (seven days before its reset) would reach 100% before the reset, and only after one day of the week. The weekly bar is orange with it.
+- Numbers older than 15 minutes stay, with "Updated 2h 45m ago" in the title bar.
+- With no numbers at all: "No usage yet" and what is needed.
+- The numbers come from the PC app ([protocol](../protocol/README.md), "AI usage"); they are not kept over a restart. The rules and the wording are in `core/system/usage.c`.
+
 ### The Settings page **(proposed where the mockup shows nothing)**
 
 The categories are a list that scrolls, at the left; the rows of the chosen one are at the right. It opens on Wi-Fi. A change made elsewhere (the menu, the PC agent) shows on the open page.
@@ -331,12 +344,13 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | `ui/stocks_page.c` | Stocks: which of its screens shows, the period tiles, touches. The big block is in `ui/stocks_detail.c`, the stock tiles in `ui/stocks_list.c`, "Edit stocks" in `ui/stock_edit_screen.c`, "Add stock" in `ui/stock_add_screen.c`; they share `ui/stocks_blocks.h` |
   | `ui/flights_page.c` | Flights: the chosen plane's block, the states, touches. The radar is in `ui/flights_radar.c`, the list in `ui/flights_list.c`; they share `ui/flights_blocks.h` |
   | `ui/printer_page.c` | Printer: which of its screens shows, the states, touches. The picture and progress are in `ui/printer_picture.c` and `ui/printer_print.c`, the spools in `ui/printer_filament.c`, `ui/printer_temperatures.c`, the warnings in `ui/printer_warnings.c`, the setup in `ui/printer_setup_screen.c`, which Settings opens too; they share `ui/printer_blocks.*` |
+  | `ui/usage_page.c` | AI usage: the two services, or one over the whole width, and the message without numbers |
   | `ui/settings_page.c` | Settings: the names, the pane, the smaller screen that has the page, the one timer. The categories are in `ui/settings_panes.c` (Display to Flights, and Developer), `ui/settings_pages.c` (Pages, About), `ui/settings_wifi.c`, `ui/settings_pc.c` and `ui/settings_printer.c`; the screens in `ui/settings_city_screen.c`, `ui/settings_wifi_screen.c`, `ui/settings_range_screen.c` and `ui/settings_time_screen.c`; they share `ui/settings_blocks.h` |
   | `ui/drum.*`, `ui/text_field.*`, `ui/code_steps.*` | numbers to turn; a field to type in; the numbered steps and the large code |
   | `ui/stock_line.*` | the small day line and the colour of a change, for Home and Stocks |
   | `ui/keyboard.*` | the keyboard. Which key types what is in `core/keys.c`; with `.symbols` it has capital letters only, for stock symbols |
   | `ui/title_bar.*`, `ui/menu.*`, `ui/cover.*` | the title bar; the pull-down menu; the black screen and the bedside clock. `ui/shell.c` decides when each is there |
-  | `ui/home_page.c` | Home: its left block, where the rows go, touches. Its blocks are in `ui/home_pc.c`, `ui/home_lists.c` and `ui/home_activity.c` |
+  | `ui/home_page.c` | Home: its left block, where the rows go, touches. Its blocks are in `ui/home_pc.c`, `ui/home_lists.c`, `ui/home_activity.c` and `ui/home_usage.c` |
 
 - **A page only places parts and fills them.** Aim for 500 lines or fewer. No colour numbers, font names or grid numbers in a page.
 - **Decisions live in `core/`** (what to show, which warning wins, how a number reads) with a test. `ui/` has no rules about data.

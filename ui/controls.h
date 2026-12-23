@@ -57,6 +57,7 @@ int  controls_slider_get(const lv_obj_t *slider);
 /* How full something is: 12 px high, not for touching. */
 lv_obj_t *controls_bar(lv_obj_t *parent, int w, int percent, style_ramp_t color);
 void controls_bar_set(lv_obj_t *bar, int percent, style_ramp_t color);
+void controls_bar_set_height(lv_obj_t *bar, int h);   /* a bar that is not 12 px high */
 
 /* A settings row: a name, a quiet line under it (or nullptr) and room for controls at the right, 66 px high. Put the
  * controls into controls_row_slot(). Tapping anywhere on a row with a switch turns the switch. */

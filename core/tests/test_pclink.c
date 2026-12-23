@@ -371,6 +371,57 @@ static void setup(fake_t *f, hal_pclink_t *io, hal_clock_t *clk, store_t *st, te
     pclink_init(l, &(pclink_cfg_t){.io = io, .clock = clk, .store = st, .device_version = "9.9", .verify = verify});
 }
 
+/* AI usage: the samples, and what is left out of a bad one. Sent after hello, without a token, it reaches the store. */
+static void test_usage(void)
+{
+    usage_rec_t u = {};
+    load("usage.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_USAGE);
+    assert(pclink_parse_usage(file, file_len, &u));
+    assert(u.sent_at == 1'800'000'000 && usage_count(&u) == 2);
+    const usage_service_t *c = &u.service[USAGE_CLAUDE], *x = &u.service[USAGE_CODEX];
+    assert(c->read_at == 1'799'999'940 && c->session.pct == 12 && c->session.resets_at == 1'800'012'000);
+    assert(c->week.pct == 50 && x->session.pct == 7 && x->week.pct == 33 && x->week.resets_at == 1'800'400'000);
+
+    load("usage-one.json");
+    assert(pclink_parse_usage(file, file_len, &u));
+    assert(usage_count(&u) == 1 && !u.service[USAGE_CODEX].have);   /* replaced, not merged */
+    assert(c->session.have && c->session.pct == 0 && c->session.resets_at == 0 && c->week.pct == 100);
+
+    load("usage-bad-values.json");
+    assert(pclink_parse_usage(file, file_len, &u));
+    assert(!c->session.have && c->week.have && c->week.pct == 50 && c->week.resets_at == 0);
+    assert(!u.service[USAGE_CODEX].have);
+
+    static const char *const BAD[] = {"", "x", "{\"t\":\"usage\"}", "{\"t\":\"usage\",\"now\":5}",
+                                      "{\"t\":\"sys\",\"now\":1800000000}", "{\"t\":\"usage\",\"now\":\"1800000000\"}"};
+    u.sent_at = 123;
+    for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
+        assert(!pclink_parse_usage(BAD[i], strlen(BAD[i]), &u) && u.sent_at == 123);
+    }
+    static const char EMPTY[] = "{\"t\":\"usage\",\"now\":1800000000,\"claude\":{\"read_at\":1800000000},\"codex\":7}";
+    assert(pclink_parse_usage(EMPTY, sizeof EMPTY - 1, &u) && usage_count(&u) == 0);
+
+    static fake_t f;
+    static hal_pclink_t io;
+    static hal_clock_t clk;
+    static store_t st;
+    static telemetry_t body;
+    static usage_rec_t slot, got;
+    static pclink_t l;
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    assert(store_bind(&st, STORE_USAGE, &slot, sizeof slot, 600'000));
+    load("usage.json");
+    push(&f, file);
+    assert(pclink_run(&l));
+    store_info_t info;
+    assert(!store_read(&st, STORE_USAGE, &got, sizeof got, 0, &info));   /* not before hello */
+    push(&f, "{\"t\":\"hello\",\"proto\":1}");
+    push(&f, file);
+    assert(pclink_run(&l));
+    assert(store_read(&st, STORE_USAGE, &got, sizeof got, 0, &info) && usage_count(&got) == 2);
+}
+
 static void test_session(void)
 {
     static fake_t f;
@@ -735,6 +786,7 @@ int main(void)
     test_builders();
     test_history();
     test_session();
+    test_usage();
     test_access_and_pairing();
     test_settings_messages();
     puts("test_pclink: ok");

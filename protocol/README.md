@@ -25,6 +25,7 @@ Current version: `proto` = 1. Status: the device side is implemented in `core/sy
 | agent to device | `patch` | `id` (optional whole number, echoed back), `settings` (an object of changes) (full access only) |
 | device to agent | `patched` | `id` (when one was sent), `ok`; on failure `error` and, for `bad_value`, `keys` |
 | agent to device | `sys` | one telemetry sample, below |
+| agent to device | `usage` | how much of the Claude and Codex limits is used, see AI usage below |
 | either | `ping`, `pong` | no fields; send `ping` after 10 s of silence and answer with `pong`; 15 s of silence closes the link |
 
 A connection starts with either `hello` or `pair`, never both. `hello` needs no login: without a `token` the device links with `access: "telemetry"` and takes samples. With a `token` that is right, `access` is `"full"` (anything beyond telemetry, such as settings, needs it); with one that is wrong, the device answers `error` `auth` and closes, so the agent knows it must pair again (see Pairing below). A new WebSocket replaces the current one, and the device starts the new one from nothing (it waits for `hello` or `pair` again). On the board the page's own host is the device's address or `dashboard.local`. The device accepts its own `proto` and one older.
@@ -60,10 +61,35 @@ A paired agent (`access: "full"`) can read and change every setting except secre
 
 - **State.** Right after `welcome` the device sends `settings`, and again whenever a setting changes on the device or through any editor (at most about four a second: a burst is one message), and whenever the agent sends `get`. Each one is the whole state: `settings` maps each key to its value, `limits` gives every integer key's `min`, `max` and `def`, and `st.list` has its `max` length. Under 4 KB, like every message.
 - **Keys.** The flat dotted names of the device's settings table (`disp.bright`, `u.temp`, `home.pc`, and so on; the `settings` message lists them all, with their ranges, so this file does not). Two more are not integers: `st.list`, an array of stock symbols, and `loc.place`, the place the weather is for, `{"name","region","country","country_code","lat","lon"}` (absent while the device has no place saved; `name`, `lat` and `lon` are required in a patch, a country code is two letters).
-- **Home and pages.** `home.pc`, `home.stocks`, `home.printer` and `home.plane` (0 or 1) say what Home shows. `home.hot` is the PC heat warning: 0, 1 or 2 for 80, 85 or 90 degrees C. `pg.order` is the order of the pages after Home, one hex digit per position with the first page in the lowest digit (0 System, 1 Weather, 2 Stocks, 3 Printer, 4 Flights), so the default order is 0x43210, sent as the number 274960; every page must appear exactly once, which `limits` cannot say, and a patch that breaks it is refused. `pg.hide` has bit n set for each page n left out.
+- **Home and pages.** `home.pc`, `home.stocks`, `home.printer` and `home.plane` (0 or 1) say what Home shows. `home.hot` is the PC heat warning: 0, 1 or 2 for 80, 85 or 90 degrees C. `home.ai` (0 or 1) says whether Home shows the AI usage block. `pg.order` is the order of the pages after Home, one hex digit per position with the first page in the lowest digit (0 System, 1 Weather, 2 Stocks, 3 Printer, 4 Flights, 5 AI usage), so the default order is 0x453210, sent as the number 4534800; every page must appear exactly once, which `limits` cannot say, and a patch that breaks it is refused. An order of the first five pages alone, as older firmware wrote it, is still taken: AI usage is put after Printer. `pg.hide` has bit n set for each page n left out.
 - **Not here:** the Wi-Fi network and password, API keys and the pairing token (secrets are never sent and cannot be set), and anything that is not a stored setting (the manual clock's time).
 - **Patch.** `settings` holds the keys to change. **All or nothing:** the device checks every member first, and if any is not allowed it changes nothing and answers `ok: false`, `error` `bad_value`, `keys` naming each offender. A member is not allowed when its key is unknown or given twice, when an integer key's value is not a whole number inside its range (a string, `true` or `null` is not a number here), or when a list or place is invalid. Symbols in `st.list` are made upper case, a place's text is reduced to the letters the screen's fonts have, and both are checked as strictly as the touch screen would. Other errors: `bad_json` (no `settings` object), `empty` (an empty object), `not_paired`, `unsupported` (the device was built without settings). A good patch answers `ok: true`, then the new `settings` follows, also when nothing changed.
 - **Same door as the screen.** A patch goes through the same function as a touch on the device, so the two cannot disagree, and the device saves it the same way.
+
+## AI usage
+
+The agent's answer to "how much of my limits is used". It is a message of its own and not part of `sys`, because it changes every few minutes, not every second, and the device keeps showing it while the PC is off. An older device ignores it; an older agent never sends it. [usage.schema.json](usage.schema.json) describes it.
+
+```json
+{ "t": "usage", "now": 1800000000,
+  "claude": { "read_at": 1799999940,
+    "session": { "used_pct": 12, "resets_at": 1800012000 },
+    "week": { "used_pct": 50, "resets_at": 1800300000 } },
+  "codex": { "read_at": 1799999970,
+    "week": { "used_pct": 33 } } }
+```
+
+| Field | Meaning | Valid |
+| --- | --- | --- |
+| `now` | the PC's clock when the message is sent, Unix seconds | required, 2020 to 2100 |
+| `claude`, `codex` | one service each; absent when there is nothing to show for it | |
+| `read_at` | when its numbers were read, by the same clock | required, 2020 to 2100 |
+| `session` | the 5-hour limit | at least one of `session` and `week` |
+| `week` | the weekly limit, which began seven days before its reset | |
+| `used_pct` | percent used | 0..100, required in a window |
+| `resets_at` | when the window starts again, Unix seconds | optional, 2020 to 2100 |
+
+The agent sends it after `welcome` and after each reading (about every five minutes), also while `interval_ms` is 0. Each message **replaces** the one before, so a service that is absent is gone; before its first successful reading the agent sends none. It needs no pairing. The device reads ages and passed resets against `now` plus the time since the message came, so its own clock does not matter. A field out of range is dropped by itself, a window without `used_pct` is dropped, a service without `read_at` or without a window is dropped, and a message without a usable `now` is dropped whole. Nothing about the accounts is ever sent.
 
 ## The `sys` sample
 
@@ -127,4 +153,6 @@ Notes:
 | `sys-full.json` | everything present, two drives |
 | `sys-minimal.json` | Windows counters only, no sensor driver: CPU load, RAM, network without ping, one drive |
 | `sys-no-gpu.json` | no `gpu` block: the GPU slot is left out of the page |
+| `usage.json`, `usage-one.json` | AI usage with both services, and with one whose 5-hour limit has no reset time |
+| `usage-bad-values.json` | Expect: the Claude 5-hour window (140 percent) dropped, the week kept without a reset time; all of `codex` dropped |
 | `sys-bad-values.json` | `cpu.temp` 300, `gpu.load` 140, `ram.used_gb` above total, drive `D:` with `used_pct` -5. Expect: `cpu.temp`, `gpu.load` and all of `ram` missing; `cpu.load`, `gpu.temp` and the network kept; drive `D:` dropped, `C:` kept |

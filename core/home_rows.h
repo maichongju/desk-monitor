@@ -14,6 +14,7 @@
 #include "records.h"
 #include "settings.h"
 #include "stocks/stocks.h"
+#include "system/usage.h"
 #include "weather/weather.h"
 
 #ifdef __cplusplus
@@ -31,7 +32,8 @@ typedef enum : uint8_t {
     HOME_BLOCK_STOCKS,   /* rows in the top row, tiles in the bottom row */
     HOME_BLOCK_PRINT,
     HOME_BLOCK_PLANE,    /* the closest one */
-    HOME_BLOCK_FOCUS     /* running, paused or time is up */
+    HOME_BLOCK_FOCUS,    /* running, paused or time is up */
+    HOME_BLOCK_USAGE        /* the Claude and ChatGPT limits */
 } home_block_t;
 
 typedef enum : uint8_t {
@@ -97,15 +99,17 @@ typedef struct {
     const stocks_rec_t  *stocks;
     const printer_rec_t *printer;
     const flights_rec_t *flights;
+    const usage_rec_t   *usage;
     const home_memory_t *memory;
     rec_freshness_t      weather_age, sys_age, stocks_age, printer_age, flights_age;
-    uint32_t             weather_age_ms, stocks_age_ms;   /* how long ago they arrived */
+    uint32_t             weather_age_ms, stocks_age_ms, usage_age_ms;   /* how long ago they arrived */
     bool                 wifi_lost;
 } home_input_t;
 
 /* The rules, in short: a PC that is off (or hidden) gives its place to the next days. A hot PC takes the top row.
  * The bottom row is, in this order: time is up, print failed, print paused, print nearly done (each alone and lit);
- * otherwise the print and the running Focus timer, or what there is of the print or Focus and the closest plane.
+ * otherwise what fits of, in this order, the print, the running Focus timer, the AI usage and the closest plane. AI usage
+ * is there while some service has numbers, however old; old ones are dimmed, and do not count for the orange clock.
  * At the very first start, before the weather and any plane was heard, the plane's place is kept with grey shapes.
  * With nothing for the bottom row the stocks move down to it, and without stocks the next days do, unless they are
  * already on top. A switch turned off in the settings hides the block and its warning.

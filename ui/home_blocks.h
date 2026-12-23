@@ -54,6 +54,11 @@ void home_print_refresh(const printer_rec_t *printer, int now_minute, bool use24
 void home_plane_build(home_canvas_t *c, layout_rect_t at, home_data_t data);
 void home_plane_refresh(const flights_rec_t *flights, int units);
 
+/* A row for each service that has numbers. `age_ms` is how long ago the record came; `time` and `zone` give the local
+ * time of a reset. */
+void home_usage_build(home_canvas_t *c, layout_rect_t at, home_data_t data, const usage_rec_t *usage);
+void home_usage_refresh(const usage_rec_t *usage, uint32_t age_ms, const time_rec_t *time, const char *zone, bool use24);
+
 /* The Focus timer: running or paused, or (`up`) "Time is up". */
 void home_focus_build(home_canvas_t *c, layout_rect_t at, bool up);
 void home_focus_refresh(const focus_t *focus, bool use24);

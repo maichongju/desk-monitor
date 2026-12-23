@@ -28,6 +28,7 @@ typedef enum : uint8_t {
     SETTINGS_PAGE_STOCKS,
     SETTINGS_PAGE_PRINTER,
     SETTINGS_PAGE_FLIGHTS,
+    SETTINGS_PAGE_USAGE,
     SETTINGS_PAGE_COUNT
 } settings_page_t;
 
@@ -50,6 +51,7 @@ typedef struct {
     int32_t fl_units;     /* Flights page: 0 aviation (ft, kt, nm), 1 metric (m, km/h, km) */
     int32_t fl_radius;    /* Flights page: the circle around home, step 0..2 (25, 50, 100 nm; 50, 100, 200 km), flights.h */
     int32_t home_pc_on, home_stocks_on, home_printer_on, home_plane_on;   /* 0/1: shown on Home (home_rows.h) */
+    int32_t home_usage_on;   /* 0/1: the AI usage block on Home */
     int32_t pc_hot;       /* the PC heat warning, step 0..2: 80, 85 or 90 degrees C, settings_pc_hot_degrees() */
     int32_t page_order;   /* one hex digit per position, the first page in the lowest: a settings_page_t, each once */
     int32_t page_hidden;  /* bit n set: page n (settings_page_t) is left out */

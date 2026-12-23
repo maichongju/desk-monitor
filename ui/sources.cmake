@@ -15,6 +15,8 @@ set(DASH_UI_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/home_pc.c
     ${CMAKE_CURRENT_LIST_DIR}/home_lists.c
     ${CMAKE_CURRENT_LIST_DIR}/home_activity.c
+    ${CMAKE_CURRENT_LIST_DIR}/home_usage.c
+    ${CMAKE_CURRENT_LIST_DIR}/usage_page.c
     ${CMAKE_CURRENT_LIST_DIR}/weather_page.c
     ${CMAKE_CURRENT_LIST_DIR}/weather_chart.c
     ${CMAKE_CURRENT_LIST_DIR}/weather_side.c

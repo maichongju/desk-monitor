@@ -130,6 +130,10 @@ void home_rows_decide(const home_input_t *in, home_rows_t *out)
         if (focus) {
             add(bottom, HOME_BLOCK_FOCUS, HOME_DATA_READY);
         }
+        if (s->v.home_usage_on != 0 && in->usage != nullptr && usage_count(in->usage) > 0) {
+            bool old = usage_age_s(in->usage, in->usage_age_ms) > USAGE_OLD_AFTER_S;
+            add(bottom, HOME_BLOCK_USAGE, old ? HOME_DATA_OLD : HOME_DATA_READY);
+        }
         if (plane || waiting) {
             add(bottom, HOME_BLOCK_PLANE, plane_data);   /* dropped when the row is already full */
         }

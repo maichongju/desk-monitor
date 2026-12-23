@@ -79,7 +79,8 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 
 | Option | Meaning |
 | --- | --- |
-| `--page 0..5` | Start on that page (Home, System, Stocks, Weather, Flights, Printer) |
+| `--page 0..6` | Start on that page (Home, System, Stocks, Weather, Flights, Printer, AI usage) |
+| `--usage-mock n` | Made-up AI usage: 0 usual, 1 nearly full, 2 one service, 3 a limit that has reset, 4 old (the PC is off), 5 none. Without it there is none, unless a real agent sends some (`--pc-link ws`) |
 | `--parts 0..13` | The parts screen instead of the dashboard: every shared part of version 2 in every look (see below) |
 | `--shade` | Start with the pull-down menu open (`--popup` still works) |
 | `--focus run\|paused\|done` | Start with a Focus timer that runs, is paused, or is up |

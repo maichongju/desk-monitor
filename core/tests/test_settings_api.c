@@ -296,8 +296,10 @@ static void test_every_key(void)
 
     int32_t before = get("pg.order");
     assert(patch("{\"pg.order\":69905}", nullptr, 0) == SETTINGS_PATCH_BAD_VALUE && get("pg.order") == before);   /* 0x11111 */
-    assert(patch("{\"pg.order\":4660}", nullptr, 0) == SETTINGS_PATCH_OK && get("pg.order") == 0x1234);   /* reversed */
-    assert(patch("{\"pg.order\":274960}", nullptr, 0) == SETTINGS_PATCH_OK && get("pg.order") == 0x43210);
+    assert(patch("{\"pg.order\":4660}", nullptr, 0) == SETTINGS_PATCH_OK && get("pg.order") == 0x012534);   /* reversed, five pages: AI usage goes after Printer */
+    assert(patch("{\"pg.order\":274960}", nullptr, 0) == SETTINGS_PATCH_OK && get("pg.order") == 0x453210);   /* five pages, as older editors send them */
+    assert(patch("{\"pg.order\":5456,\"pg.hide\":63}", nullptr, 0) == SETTINGS_PATCH_BAD_VALUE);
+    assert(patch("{\"pg.order\":5517840}", nullptr, 0) == SETTINGS_PATCH_OK && get("pg.order") == 0x543210);
 }
 
 /* There are no secrets in the state and no key that could name one. */

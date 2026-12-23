@@ -37,6 +37,7 @@ typedef struct {
     home_row_t top, bottom;
     int        stock_count;
     bool       hot_gpu, has_gpu;
+    unsigned   services;              /* bit n: AI service n has numbers */
     int        hot_limit;
     home_data_t weather;
 } layout_key_t;
@@ -58,6 +59,8 @@ static struct {
     stocks_rec_t  stocks;
     printer_rec_t printer;
     flights_rec_t flights;
+    usage_rec_t   usage;
+    uint32_t      usage_age_ms;
     uint16_t      version[STORE_COUNT];
     bool          have[STORE_COUNT];
 } hp = {.minute = -2};
@@ -224,6 +227,9 @@ static void build_block(home_canvas_t *c, const home_row_t *row, int index, layo
     case HOME_BLOCK_FOCUS:
         home_focus_build(c, at, row->lit == HOME_LIT_FOCUS_UP);
         break;
+    case HOME_BLOCK_USAGE:
+        home_usage_build(c, at, data, &hp.usage);
+        break;
     case HOME_BLOCK_NONE:
         break;
     }
@@ -291,6 +297,9 @@ static void refresh_block(home_block_t block)
     case HOME_BLOCK_FOCUS:
         home_focus_refresh(shell_focus(), use24);
         break;
+    case HOME_BLOCK_USAGE:
+        home_usage_refresh(&hp.usage, hp.usage_age_ms, &hp.time, settings_zone(s), use24);
+        break;
     case HOME_BLOCK_NONE:
         break;
     }
@@ -321,6 +330,7 @@ static void tapped(const home_row_t *row, int index)
     case HOME_BLOCK_PRINT:  shell_show_page(PAGE_PRINTER); break;
     case HOME_BLOCK_PLANE:  shell_show_page(PAGE_FLIGHTS); break;
     case HOME_BLOCK_FOCUS:  shell_show_menu(true); break;   /* the timer has no page: its buttons are there */
+    case HOME_BLOCK_USAGE:  shell_show_page(PAGE_USAGE); break;
     case HOME_BLOCK_NONE:   break;
     }
 }
@@ -395,6 +405,10 @@ void home_page_refresh(const store_t *store, uint32_t now_ms)
     in.stocks_age = read(store, STORE_STOCKS, &hp.stocks, sizeof hp.stocks, now_ms, &in.stocks_age_ms);
     in.printer_age = read(store, STORE_PRINTER, &hp.printer, sizeof hp.printer, now_ms, nullptr);
     in.flights_age = read(store, STORE_FLIGHTS, &hp.flights, sizeof hp.flights, now_ms, nullptr);
+    in.usage_age_ms = 0;
+    (void)read(store, STORE_USAGE, &hp.usage, sizeof hp.usage, now_ms, &in.usage_age_ms);
+    hp.usage_age_ms = in.usage_age_ms;
+    in.usage = hp.have[STORE_USAGE] ? &hp.usage : nullptr;
     in.time = hp.have[STORE_TIME] && hp.time.hour >= 0 ? &hp.time : nullptr;
     in.weather = hp.have[STORE_WEATHER] ? &hp.weather : nullptr;
     in.sys = hp.have[STORE_SYS] ? &hp.sys : nullptr;
@@ -412,6 +426,9 @@ void home_page_refresh(const store_t *store, uint32_t now_ms)
     key.hot_gpu = hp.rows.hot_gpu;
     key.hot_limit = hp.rows.hot_limit;
     key.weather = hp.rows.weather;
+    for (int i = 0; in.usage != nullptr && i < USAGE_SERVICES; i++) {
+        key.services |= hp.usage.service[i].have ? 1u << i : 0;
+    }
     key.has_gpu = in.sys != nullptr && (hp.sys.gpu_usage.valid || hp.sys.gpu_temp.valid);
     if (!hp.built || memcmp(&key, &hp.key, sizeof key) != 0) {
         hp.key = key;

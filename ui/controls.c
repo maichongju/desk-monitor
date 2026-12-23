@@ -248,6 +248,15 @@ lv_obj_t *controls_bar(lv_obj_t *parent, int w, int percent, style_ramp_t color)
     return bar;
 }
 
+void controls_bar_set_height(lv_obj_t *bar, int h)
+{
+    lv_obj_t *part = lv_obj_get_child(bar, 0);
+    lv_obj_set_height(bar, h);
+    lv_obj_set_height(part, h);
+    lv_obj_set_style_radius(bar, h / 2, 0);
+    lv_obj_set_style_radius(part, h / 2, 0);
+}
+
 void controls_bar_set(lv_obj_t *bar, int percent, style_ramp_t color)
 {
     lv_obj_t *part = lv_obj_get_child(bar, 0);

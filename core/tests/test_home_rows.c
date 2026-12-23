@@ -11,6 +11,7 @@ static sys_rec_t     sys;
 static stocks_rec_t  stocks;
 static printer_rec_t printer;
 static flights_rec_t flights;
+static usage_rec_t   usage;
 static home_input_t  in;
 static home_memory_t memory;   /* kept from one decision to the next, as the page does */
 
@@ -389,9 +390,51 @@ static void test_until(void)
     assert(!decide().precip_until.valid);
 }
 
+/* The order for the bottom row: print, Focus, AI usage, closest plane. */
+static void test_usage_block(void)
+{
+    normal();
+    usage = (usage_rec_t){.sent_at = 1'800'000'000};
+    in.usage = &usage;
+    home_rows_t r = decide();
+    assert(BOTTOM(PRINT, PLANE));   /* no numbers, no block */
+
+    usage.service[USAGE_CLAUDE] = (usage_service_t){.have = true, .read_at = usage.sent_at, .week = {true, 90, 0}};
+    r = decide();
+    assert(BOTTOM(PRINT, USAGE) && r.bottom.data[1] == HOME_DATA_READY && r.bottom.lit == HOME_LIT_NONE);
+    in.usage_age_ms = (uint32_t)(USAGE_OLD_AFTER_S + 1) * 1000;
+    r = decide();
+    assert(BOTTOM(PRINT, USAGE) && r.bottom.data[1] == HOME_DATA_OLD && r.note == HOME_NOTE_NONE);
+
+    start_focus();
+    r = decide();
+    assert(BOTTOM(PRINT, FOCUS));
+    printer.state = PRINTER_IDLE;
+    r = decide();
+    assert(BOTTOM(FOCUS, USAGE));
+
+    focus_init(&focus, 25);
+    r = decide();
+    assert(BOTTOM(USAGE, PLANE));
+    flights.count = 0;
+    r = decide();
+    assert(BOTTOM(USAGE, NONE) && TOP(PC, STOCKS));   /* it takes the whole row */
+
+    assert(settings_set(&settings, "home.ai", 0, 0) == SET_OK);
+    r = decide();
+    assert(BOTTOM(STOCKS, NONE));
+
+    normal();   /* an alert still takes the row */
+    in.usage = &usage;
+    printer.state = PRINTER_PAUSED;
+    r = decide();
+    assert(BOTTOM(PRINT, NONE) && r.bottom.lit == HOME_LIT_PRINT_PAUSED);
+}
+
 int main(void)
 {
     test_the_table();
+    test_usage_block();
     test_who_wins_the_bottom_row();
     test_two_alerts_at_once();
     test_the_heat_limit();
