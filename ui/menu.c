@@ -223,6 +223,11 @@ void menu_set_slide(const hal_slide_t *slide)
     mn.slide = mn.picture != nullptr ? slide : nullptr;
 }
 
+lv_draw_buf_t *menu_picture(void)
+{
+    return mn.picture;
+}
+
 void menu_close_now(void)
 {
     menu_show(false);

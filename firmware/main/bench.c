@@ -1,6 +1,8 @@
 /* Commands on the serial port, one a line, each answered with "OK" when done:
- *   page N | settings 0/1 | menu 0/1 | cover N | weather N | slide 0/1 | state
- *   tap X Y | drag X0 Y0 X1 Y1 MS [HOLD_MS] | release | wiggle X0 X1 Y MS | twice X0 X1 GAP X2 X3 [KEEP] | swipemenu GAP
+ *   page N | settings 0/1 | menu 0/1 | allpages 0/1 (opens or closes it and measures the motion) | examples N (extra tiles
+ *   on the all-pages screen) | cover N | weather N | slide 0/1 | state
+ *   tap X Y | drag X0 Y0 X1 Y1 MS [HOLD_MS] | release | wiggle X0 X1 Y MS | wigglev X Y0 Y1 MS (up and down, to scroll)
+ *   | twice X0 X1 GAP X2 X3 [KEEP] | swipemenu GAP
  *   redraw N | busy MS | dump | frame | mem
  *   set KEY VALUE | get | fill | forget | contract | restart | churn | wake X Y | clock Y M D H MIN
  *   focus SECONDS (0 taps "Time is up" away) | pair 0/1
@@ -22,6 +24,7 @@
 #ifdef CONFIG_DASH_SAMPLE
 #include "../../core/tests/kv_contract.h"
 #endif
+#include "all_pages_screen.h"
 #include "bench.h"
 #include "card.h"
 #include "board.h"
@@ -259,8 +262,9 @@ static void trace(void *p)
             tv = child;
         }
     }
-    printf("TRACE %d ms: scroll %d sliding %d page %d menu %d steps %u\n", *(int *)p, tv ? (int)lv_obj_get_scroll_x(tv) : -1,
-           slide_active(), shell_page(), menu_shown(), (unsigned)slide_stats().frames);
+    printf("TRACE %d ms: scroll %d sliding %d page %d menu %d allpages %d steps %u\n", *(int *)p,
+           tv ? (int)lv_obj_get_scroll_x(tv) : -1, slide_active(), shell_page(), menu_shown(), all_pages_screen_shown(),
+           (unsigned)slide_stats().frames);
 }
 
 static void on_ui(void *p)
@@ -272,6 +276,10 @@ static void on_ui(void *p)
         shell_show_settings(c->arg);
     } else if (!strcmp(c->name, "menu")) {
         shell_show_menu(c->arg);
+    } else if (!strcmp(c->name, "allpages")) {
+        shell_show_all_pages(c->arg);
+    } else if (!strcmp(c->name, "examples")) {
+        all_pages_screen_set_examples(c->arg);
     } else if (!strcmp(c->name, "set")) {
         char key[HAL_KV_KEY_MAX + 1] = {};
         long value = 0;
@@ -355,8 +363,9 @@ static void on_ui(void *p)
     } else if (!strcmp(c->name, "slide")) {
         slide_enable(c->arg);
     } else if (!strcmp(c->name, "state")) {
-        printf("STATE page %d menu %d cover %d sliding %d, unix time %lld, backlight %d\n", shell_page(), menu_shown(), (int)cover_shown(),
-               slide_active(), (long long)time(nullptr), board_light());
+        printf("STATE page %d menu %d allpages %d scrolled %d cover %d sliding %d, unix time %lld, backlight %d\n", shell_page(),
+               menu_shown(), all_pages_screen_shown(), all_pages_screen_scrolled(), (int)cover_shown(), slide_active(),
+               (long long)time(nullptr), board_light());
         time_rec_t t = {.hour = -1};
         (void)store_read(bx.store, STORE_TIME, &t, sizeof t, clock_now(), nullptr);
         printf("TIME shown %d:%02d %d-%d, mark %d, up %lu ms\n", t.hour, t.minute, t.month, t.day,
@@ -384,6 +393,33 @@ static void on_ui(void *p)
 static uint32_t frames(void)
 {
     return display_stats().frames + slide_stats().frames;
+}
+
+/* The steps of the next `ms`: when the first came, how many, over how long, and the longest wait between two. */
+static void follow_steps(const char *name, int ms)
+{
+    uint32_t seen = slide_stats().frames, steps = 0;
+    uint64_t copied = slide_stats().draw_us;
+    int64_t  stopped = board_us(), one = 0, last = 0, longest = 0;
+    while (board_us() - stopped < ms * 1000LL) {
+        probe_sleep_ms(1);
+        uint32_t f = slide_stats().frames;
+        if (f != seen) {
+            int64_t t = board_us();
+            longest = last != 0 && t - last > longest ? t - last : longest;
+            one = one != 0 ? one : t;
+            last = t;
+            steps += f - seen;
+            seen = f;
+        }
+    }
+    if (steps > 0) {
+        printf("%s first step %lld ms, %u steps in %lld ms, longest gap %lld ms, copy %llu us each\n", name,
+               (long long)(one - stopped) / 1000, (unsigned)steps, (long long)(last - one) / 1000, (long long)longest / 1000,
+               (unsigned long long)((slide_stats().draw_us - copied) / steps));
+    } else {
+        printf("%s no steps\n", name);
+    }
 }
 
 /* The finger goes down, rests, moves in a straight line, stays `hold_ms` and (hold_ms >= 0) lifts. */
@@ -423,35 +459,16 @@ static void drag(int x0, int y0, int x1, int y1, int ms, int hold_ms)
            drawn_first ? (long long)(drawn_first - start) : -1);
     if (hold_ms >= 0) {
         /* what still moves after the finger has stopped, such as the menu */
-        uint32_t seen = slide_stats().frames, steps = 0;
-        uint64_t copied = slide_stats().draw_us;
-        int64_t  stopped = board_us(), one = 0, last = 0, longest = 0;
-        while (board_us() - stopped < hold_ms * 1000LL) {
-            probe_sleep_ms(1);
-            uint32_t f = slide_stats().frames;
-            if (f != seen) {
-                int64_t t = board_us();
-                longest = last != 0 && t - last > longest ? t - last : longest;
-                one = one != 0 ? one : t;
-                last = t;
-                steps += f - seen;
-                seen = f;
-            }
-        }
-        if (steps > 0) {
-            printf("AFTER first step %lld ms, %u steps in %lld ms, longest gap %lld ms, copy %llu us each\n",
-                   (long long)(one - stopped) / 1000, (unsigned)steps, (long long)(last - one) / 1000, (long long)longest / 1000,
-                   (unsigned long long)((slide_stats().draw_us - copied) / steps));
-        }
+        follow_steps("AFTER", hold_ms);
         touch_inject(x1, y1, false);
     }
 }
 
 /* Back and forth between two places without lifting, to count how many pictures a second follow the finger. */
-static void wiggle(int x0, int x1, int y, int ms)
+static void wiggle(int x0, int y0, int x1, int y1, int ms)
 {
     constexpr int SWEEP_MS = 600;
-    touch_inject(x0, y, true);
+    touch_inject(x0, y0, true);
     probe_sleep_ms(50);
     int64_t  start = board_us(), counting = 0;
     uint32_t slid = 0, drawn = 0;
@@ -461,7 +478,7 @@ static void wiggle(int x0, int x1, int y, int ms)
         t = (int)((board_us() - start) / 1000);
         int phase = t % (2 * SWEEP_MS);
         int part = phase < SWEEP_MS ? phase : 2 * SWEEP_MS - phase;
-        touch_inject(x0 + (x1 - x0) * part / SWEEP_MS, y, true);
+        touch_inject(x0 + (x1 - x0) * part / SWEEP_MS, y0 + (y1 - y0) * part / SWEEP_MS, true);
         if (counting == 0 && t >= 300) {
             counting = board_us();
             slid = slide_stats().frames;
@@ -478,7 +495,7 @@ static void wiggle(int x0, int x1, int y, int ms)
                s / seconds, s ? (unsigned long long)((slide_stats().draw_us - draw_us) / s) : 0, d / seconds,
                (double)(board_ui_busy_us() - busy) / 1e4 / seconds);
     }
-    touch_inject(x0, y, false);
+    touch_inject(x0, y0, false);
 }
 
 /* The saved log: its files, the last lines of the newest one, or one file whole. */
@@ -692,7 +709,9 @@ static void script(void)
         } else if (!strcmp(name, "release")) {
             touch_inject(a[0], a[1], false);
         } else if (!strcmp(name, "wiggle")) {
-            wiggle(a[0], a[1], a[2], a[3]);
+            wiggle(a[0], a[2], a[1], a[2], a[3]);
+        } else if (!strcmp(name, "wigglev")) {
+            wiggle(a[0], a[1], a[0], a[2], a[3]);
         } else if (!strcmp(name, "wake")) {
             wake(a[0], a[1]);
 #ifdef CONFIG_DASH_SAMPLE
@@ -707,6 +726,9 @@ static void script(void)
             probe_memory();
         } else {
             probe_on_ui(on_ui, &(ui_cmd_t){.name = name, .arg = a[0], .count = a[0] > 0 ? a[0] : 1, .line = line});
+            if (!strcmp(name, "allpages")) {
+                follow_steps("MOTION", 900);
+            }
         }
         printf("OK %s\n", line);
     }

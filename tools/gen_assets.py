@@ -381,6 +381,8 @@ ICONS = {
     "stop": [("fill", "M7.2 4h9.6a3.2 3.2 0 0 1 3.2 3.2v9.6a3.2 3.2 0 0 1-3.2 3.2H7.2a3.2 3.2 0 0 1-3.2-3.2V7.2a3.2 3.2 0 0 1 3.2-3.2z")],
     "resume": [("fill", "M6.4 3.2L20 12L6.4 20.8z")],
     "code": [("stroke", "M8 6l-6 6 6 6M16 6l6 6-6 6")],
+    # The all-pages screen: the Weather page.
+    "cloud": [("stroke", "M7 18a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9.5a4.3 4.3 0 0 1 0 8.5z")],
     # The AI usage page: a four-point sparkle and a small plus.
     "ai": [("stroke", "M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8z"), ("stroke", "M19 16v5M16.5 18.5h5")],
 }

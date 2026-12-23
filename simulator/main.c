@@ -30,6 +30,7 @@
 #include "settings.h"
 #include "settings_page.h"
 #include "shell.h"
+#include "all_pages_screen.h"
 #include "pages.h"
 #include "parts_screen.h"
 #include "sim_panel.h"
@@ -183,15 +184,15 @@ static mock_agent_t mock_pc;
 static pclink_t     pc_link;
 static websrv_t     web;
 
-/* ---- --swipe-test: drag left, then right, through the real mouse path (SDL events into LVGL's
- * input device) and check that the page followed. ---- */
+/* ---- --swipe-test: drag through the real mouse path (SDL events into LVGL's input device) and check that the page and the
+ * all-pages screen followed. ---- */
 
 typedef struct {
     int      step;
     uint32_t t0;
-    int      x;
+    int      x, y;
     bool     down;
-    int      page_after_left, page_after_right;
+    int      failed;
     int      result;   /* -1 running, 0 pass, 1 fail */
 } swipe_test_t;
 
@@ -214,69 +215,101 @@ static void push_mouse(Uint32 type, int x, int y)
     SDL_PushEvent(&e);
 }
 
-/* One drag of `dx` pixels in 15 steps of 16 ms, starting at `t0`. Returns true when finished. */
-static bool drag(swipe_test_t *st, uint32_t now, int x0, int dx)
+/* One drag of `dx`, `dy` pixels in 15 steps of 16 ms, starting at `t0`; with both 0 it is a tap. True when finished. */
+static bool drag(swipe_test_t *st, uint32_t now, int x0, int y0, int dx, int dy)
 {
     constexpr int STEPS = 15;
-    constexpr int Y = 250;
     int k = (int)((now - st->t0) / 16);
     if (!st->down) {
-        push_mouse(SDL_MOUSEBUTTONDOWN, x0, Y);
+        push_mouse(SDL_MOUSEBUTTONDOWN, x0, y0);
         st->down = true;
         st->x = x0;
+        st->y = y0;
         st->t0 = now;
         return false;
     }
-    if (k <= STEPS) {
-        int x = x0 + dx * k / STEPS;
-        if (x != st->x) {
-            push_mouse(SDL_MOUSEMOTION, x, Y);
+    if (k <= (dx != 0 || dy != 0 ? STEPS : 4)) {
+        int x = x0 + dx * k / STEPS, y = y0 + dy * k / STEPS;
+        if ((dx != 0 || dy != 0) && (x != st->x || y != st->y)) {
+            push_mouse(SDL_MOUSEMOTION, x, y);
             st->x = x;
+            st->y = y;
         }
         return false;
     }
-    push_mouse(SDL_MOUSEBUTTONUP, st->x, Y);
+    push_mouse(SDL_MOUSEBUTTONUP, st->x, st->y);
     st->down = false;
     return true;
 }
 
+static void check(swipe_test_t *st, const char *what, int got, int want)
+{
+    bool ok = got == want;
+    printf("swipe test: %s: %d (want %d): %s\n", what, got, want, ok ? "PASS" : "FAIL");
+    st->failed += !ok;
+}
+
+/* Each drag, then what must be true once it has settled. */
 static void swipe_test_step(swipe_test_t *st, uint32_t now)
 {
-    switch (st->step) {
-    case 0:   /* let the first frames settle */
+    static const struct {
+        int x, y, dx, dy;
+    } DRAGS[] = {
+        {1000, 250, -600, 0},   /* 0: to the next page */
+        {300, 250, 600, 0},     /* 1: and back */
+        {640, 300, 0, -200},    /* 2: up in the middle: nothing */
+        {640, 448, 0, -200},    /* 3: up from the bottom edge: the all-pages screen */
+        {482, 117, 0, 0},       /* 4: the second tile: System */
+        {640, 448, 0, -200},    /* 5: again, from a page */
+        {640, 100, 0, 200},     /* 6: down at the top: closed, the page stays */
+        {640, 448, 0, -200},    /* 7: again; then with 8 example tiles it scrolls */
+        {640, 350, 0, -250},    /* 8 */
+        {640, 100, 0, 320},     /* 9: back to the top, still open */
+        {640, 100, 0, 200},     /* 10: closed */
+    };
+    constexpr int COUNT = (int)(sizeof DRAGS / sizeof DRAGS[0]);
+    int step = st->step - 1;
+    if (st->step == 0) {   /* let the first frames settle */
         if (now >= 600) {
             st->step = 1;
-        }
-        break;
-    case 1:
-        if (drag(st, now, 1000, -600)) {
-            st->step = 2;
             st->t0 = now;
         }
-        break;
-    case 2:   /* wait for the scroll animation */
-        if (now - st->t0 > 900) {
-            st->page_after_left = shell_page();
-            st->step = 3;
-        }
-        break;
-    case 3:
-        if (drag(st, now, 300, 600)) {
-            st->step = 4;
+        return;
+    }
+    if (step >= COUNT * 2) {
+        return;
+    }
+    int i = step / 2;
+    if (step % 2 == 0) {
+        if (drag(st, now, DRAGS[i].x, DRAGS[i].y, DRAGS[i].dx, DRAGS[i].dy)) {
+            st->step++;
             st->t0 = now;
         }
-        break;
-    case 4:
-        if (now - st->t0 > 900) {
-            st->page_after_right = shell_page();
-            st->result = (st->page_after_left == 1 && st->page_after_right == 0) ? 0 : 1;
-            printf("swipe test: left -> page %d (want 1), right -> page %d (want 0): %s\n",
-                   st->page_after_left, st->page_after_right, st->result ? "FAIL" : "PASS");
-            st->step = 5;
-        }
-        break;
-    default:
-        break;
+        return;
+    }
+    if (now - st->t0 <= 900) {
+        return;
+    }
+    int open = all_pages_screen_shown();
+    switch (i) {
+    case 0: check(st, "page after a swipe left", shell_page(), 1); break;
+    case 1: check(st, "page after a swipe right", shell_page(), 0); break;
+    case 2: check(st, "open after a swipe up in the middle", open, 0); break;
+    case 3: check(st, "open after a swipe up from the edge", open, 1); break;
+    case 4: check(st, "page after its tile", shell_page(), 1); check(st, "open after a tile", open, 0); break;
+    case 5: check(st, "open from a page", open, 1); break;
+    case 6: check(st, "open after a swipe down", open, 0); check(st, "page after closing", shell_page(), 1); break;
+    case 7: check(st, "open a third time", open, 1); all_pages_screen_set_examples(8); break;
+    case 8: check(st, "scrolled", all_pages_screen_scrolled() > 0, 1); check(st, "open while scrolled", open, 1); break;
+    case 9: check(st, "scrolled back", all_pages_screen_scrolled(), 0); check(st, "open at the top", open, 1); break;
+    case 10: check(st, "open after closing again", open, 0); all_pages_screen_set_examples(0); break;
+    default: break;
+    }
+    st->step++;
+    st->t0 = now;
+    if (i == COUNT - 1) {
+        st->result = st->failed != 0;
+        printf("swipe test: %s\n", st->result ? "FAIL" : "PASS");
     }
 }
 
@@ -714,6 +747,8 @@ int main(int argc, char **argv)
     const char *focus_how = nullptr;   /* --focus run, paused or done */
     bool bedside = false;              /* --bedside: start with the bedside clock, inside its hours */
     bool show_popup = false, show_settings = false, swipe_test = false;
+    bool show_all_pages = false;
+    int all_pages_examples = 0;
     int settings_cat = -1;
     const char *settings_picker = nullptr;
     bool settings_set_time = false;
@@ -735,6 +770,10 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--shade") || !strcmp(argv[i], "--popup")) {
             show_popup = true;
+        } else if (!strcmp(argv[i], "--all-pages")) {
+            show_all_pages = true;
+        } else if (!strcmp(argv[i], "--all-pages-examples") && i + 1 < argc) {   /* example tiles: more than eight scroll */
+            all_pages_examples = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--settings")) {
             show_settings = true;
         } else if (!strcmp(argv[i], "--settings-cat") && i + 1 < argc) {
@@ -872,7 +911,7 @@ int main(int argc, char **argv)
                    "          [--settings-wifi-join ssid] [--settings-wifi-other] [--wifi-off] [--wifi-empty]\n"
                    "          [--swipe-test] [--offline] [--offline-after ms] [--weather-max-age ms]\n"
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
-                   "          [--pc-mock 0..7] [--data-age min] [--focus run|paused|done] [--bedside]\n"
+                   "          [--all-pages] [--all-pages-examples n] [--pc-mock 0..7] [--data-age min] [--focus run|paused|done] [--bedside]\n"
                    "          [--tap ms x y] [--longtap ms x y] [--drag ms x y dx] [--pull ms x y dy]\n"
                    "          [--stocks-mock 0..7] [--stock-select n] [--flights-mock 0..8] [--printer-mock 0..25] [--printer-link-mock 0..6] [--usage-mock 0..5] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms] [--drawn]\n",
                    argv[0]);
@@ -1170,6 +1209,10 @@ int main(int argc, char **argv)
     }
     if (stocks_add) {
         stocks_page_open_add(stocks_add_text);
+    }
+    all_pages_screen_set_examples(all_pages_examples);
+    if (show_all_pages) {
+        shell_show_all_pages(true);
     }
     if (show_popup) {
         shell_show_menu(true);

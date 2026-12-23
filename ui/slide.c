@@ -27,6 +27,7 @@ static struct {
     picture_t          pics[SIDES];
     int                page;        /* on screen, as slide_frame() last heard */
     bool               off;
+    bool               lent;        /* the pictures hold something else: none are made */
     /* while pages move */
     bool               active;
     int32_t            shown_x;     /* the scroll position of the step last asked for */
@@ -241,9 +242,41 @@ void slide_frame(int page, bool idle_ok)
         settle();
         return;
     }
-    if (!sl.off && idle_ok && lv_display_get_inactive_time(lv_obj_get_display(sl.tv)) >= QUIET_MS) {
+    if (!sl.off && !sl.lent && idle_ok && lv_display_get_inactive_time(lv_obj_get_display(sl.tv)) >= QUIET_MS) {
         prepare();
     }
+}
+
+bool slide_lend(lv_draw_buf_t **a, lv_draw_buf_t **b)
+{
+    if (sl.hal == nullptr || sl.active) {
+        return false;
+    }
+    sl.lent = true;
+    for (int i = 0; i < SIDES; i++) {
+        sl.pics[i].page = -1;
+    }
+    *a = sl.pics[0].buf;
+    *b = sl.pics[1].buf;
+    return true;
+}
+
+void slide_return(void)
+{
+    sl.lent = false;
+}
+
+int slide_end_now(void)
+{
+    if (!sl.active) {
+        return -1;
+    }
+    int32_t x = lv_obj_get_scroll_x(sl.tv);
+    int     page = page_at((x + LAYOUT_SCREEN_W / 2) / LAYOUT_SCREEN_W * LAYOUT_SCREEN_W);
+    page = page >= 0 ? page : sl.page;
+    lv_obj_scroll_to_x(sl.tv, lv_obj_get_x(sl.tiles[page]), LV_ANIM_OFF);
+    finish();
+    return page;
 }
 
 bool slide_active(void)

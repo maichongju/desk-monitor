@@ -38,7 +38,7 @@ After linking, `copy_dlls.cmake` copies every MSYS2 DLL the exe needs (SDL2, lib
 
 ## Using it
 
-Swipe left and right (drag with the mouse) to change page. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.fi and adsbdb). Tap a day on Weather to see its hours in the chart. Hold a stock on Stocks to edit the list. The web page is served at `http://localhost:8080`. The controls window is described below.
+Swipe left and right (drag with the mouse) to change page. Drag up from the bottom edge for all pages. Drag down from the top of any page for the menu (brightness, Settings, the Focus timer, Screen off, Refresh). Tap a block on Home to open its page; the arrow in the title bar goes back. Settings are saved to `sim_settings.ini` in the folder you start the exe from, and loaded on the next start. `Q` or `Esc` quits. Weather fetches live Open-Meteo data over HTTPS (libcurl, using the Windows certificate store) for the place found from the network address, or Toronto, every 20 minutes. Stocks and Flights also fetch live data (Yahoo, adsb.fi and adsbdb). Tap a day on Weather to see its hours in the chart. Hold a stock on Stocks to edit the list. The web page is served at `http://localhost:8080`. The controls window is described below.
 
 ### Controls window
 
@@ -82,6 +82,8 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--page 0..6` | Start on that page (Home, System, Stocks, Weather, Flights, Printer, AI usage) |
 | `--usage-mock n` | Made-up AI usage: 0 usual, 1 nearly full, 2 one service, 3 a limit that has reset, 4 old (the PC is off), 5 none. Without it there is none, unless a real agent sends some (`--pc-link ws`) |
 | `--parts 0..13` | The parts screen instead of the dashboard: every shared part of version 2 in every look (see below) |
+| `--all-pages` | Start with the all-pages screen open, over the page of `--page` |
+| `--all-pages-examples n` | Adds `n` tiles that lead nowhere to the all-pages screen; with more than eight it scrolls (`--pull` drags it) |
 | `--shade` | Start with the pull-down menu open (`--popup` still works) |
 | `--focus run\|paused\|done` | Start with a Focus timer that runs, is paused, or is up |
 | `--bedside` | Start with the bedside clock (it stays only inside its hours, see `--manual-time`) |
@@ -101,7 +103,7 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | `--pull ms x y dy` | The same up or down, for example `--pull 1500 640 10 200` to open the menu |
 | `--stocks-edit` | Start with "Edit stocks" open (with `--page 2`) |
 | `--stocks-add [text]` | Start with "Add stock" open (with `--page 2`); with text, it is typed and searched |
-| `--swipe-test` | Drag left and right with synthetic mouse events and check the page followed; prints PASS or FAIL and exits 0 or 1 |
+| `--swipe-test` | Drag with synthetic mouse events and check that it was followed: the next page and back, then the all-pages screen (opened from the bottom edge, a tile, scrolling with example tiles, closing); prints PASS or FAIL and exits 0 or 1 |
 | `--settings-file path` | Settings file to use (default `sim_settings.ini`) |
 | `--log-file path` | Log file (default `dash_sim.log` next to the exe, rewritten each run); logs also go to the console |
 | `--debug` | Include debug-level log lines (the default) |

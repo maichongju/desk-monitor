@@ -43,6 +43,7 @@ typedef enum : uint8_t {
     ICON_STOP,
     ICON_RESUME,
     ICON_CODE,
+    ICON_CLOUD,
     ICON_AI,
     ICON_COUNT
 } icon_t;
@@ -159,6 +160,9 @@ extern const lv_image_dsc_t icon_resume_72;
 extern const lv_image_dsc_t icon_code_24;
 extern const lv_image_dsc_t icon_code_36;
 extern const lv_image_dsc_t icon_code_72;
+extern const lv_image_dsc_t icon_cloud_24;
+extern const lv_image_dsc_t icon_cloud_36;
+extern const lv_image_dsc_t icon_cloud_72;
 extern const lv_image_dsc_t icon_ai_24;
 extern const lv_image_dsc_t icon_ai_36;
 extern const lv_image_dsc_t icon_ai_72;

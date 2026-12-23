@@ -12,6 +12,8 @@ typedef struct {
     int         offset, top;
     bool        lay;         /* `part` over `left`, at row `offset` */
     hal_part_t  part;
+    int         bands;       /* above 0: these strips make the screen, and nothing else is read */
+    hal_band_t  band[HAL_BANDS_MAX];
 } place_t;
 
 static TaskHandle_t      task;
@@ -59,6 +61,14 @@ static void draw_laid(const place_t *p)
 
 static void draw(const place_t *p)
 {
+    if (p->bands > 0) {
+        for (int i = 0; i < p->bands; i++) {
+            const hal_band_t *b = &p->band[i];
+            panel_copy(b->pixels, SCREEN_W, SCREEN_H, 0, b->from_y, SCREEN_W, b->h, 0, b->y);
+        }
+        restore_top = 2;
+        return;
+    }
     if (p->lay) {
         draw_laid(p);
         return;
@@ -135,6 +145,16 @@ static void lay(void *ctx, const void *page, const hal_part_t *part, int y)
     ask((place_t){.left = page, .offset = y, .lay = true, .part = *part});
 }
 
+static void bands(void *ctx, const hal_band_t *band, int count)
+{
+    (void)ctx;
+    place_t place = {.bands = LV_MIN(count, HAL_BANDS_MAX)};
+    for (int i = 0; i < place.bands; i++) {
+        place.band[i] = band[i];
+    }
+    ask(place);
+}
+
 static void wait(void *ctx)
 {
     (void)ctx;
@@ -149,7 +169,7 @@ slide_stats_t slide_stats(void)
 
 const hal_slide_t *board_slide(void)
 {
-    static const hal_slide_t SLIDE = {.begin = begin, .show = show, .lay = lay, .wait = wait};
+    static const hal_slide_t SLIDE = {.begin = begin, .show = show, .lay = lay, .bands = bands, .wait = wait};
     if (task == nullptr) {
         idle = xSemaphoreCreateBinary();
         xSemaphoreGive(idle);

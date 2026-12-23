@@ -36,6 +36,9 @@ void menu_create(lv_obj_t *parent, settings_t *settings, focus_t *focus, const m
 void menu_set_slide(const hal_slide_t *slide);
 void menu_show(bool on);
 void menu_close_now(void);      /* without sliding: something else takes the screen */
+/* The picture of the whole screen the menu slides with, nullptr without one. While the menu is closed the all-pages screen
+ * borrows it; the two are never open together. */
+lv_draw_buf_t *menu_picture(void);
 bool menu_shown(void);          /* also while it slides out */
 bool menu_moving(void);
 

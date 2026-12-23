@@ -54,6 +54,7 @@ Every column on a page starts at the same top edge and ends at the same bottom e
 | Flights | radar 16,60,374,376; plane 404,60,860,150; list 404,224,860,212 with 48 px rows |
 | Settings | names 16,60,300,376; controls 330,60,934,376 |
 | Pull-down menu | 16,12,1248,292 |
+| All pages | four tiles in a row, 301 wide at x 16, 332, 647, 963; rows from y 16, 14 apart, 203 high, or 170 with more than eight |
 
 Home's top row without stocks is CPU and GPU at 367 wide each, or the days at 748. With nothing for the bottom row and nothing to move down to it, the top row is 420 high.
 
@@ -161,7 +162,7 @@ The graphics hardware copies **solid pictures**, turns them by quarter turns and
 - Compose anything that moves into one small solid picture, as the weather picture does.
 - Mix dimmed colours beforehand. Old data at 50% is a darker colour, not a see-through layer.
 - Dim with the backlight (`hal_backlight_t`). The simulator has none and draws a see-through layer.
-- Slide finished pictures when changing page (`hal_slide_t`, `ui/slide.c`), and when the menu opens or closes (`ui/menu.c`).
+- Slide finished pictures when changing page (`hal_slide_t`, `ui/slide.c`), when the menu opens or closes (`ui/menu.c`), and when the all-pages screen opens, closes or scrolls (`ui/all_pages_screen.c`).
 
 **Do not**
 
@@ -301,10 +302,23 @@ The categories are a list that scrolls, at the left; the rows of the chosen one 
 - The pairing code is good for two minutes and three tries. Its window closes with the screen.
 - The keyboard has small and capital letters and two pages of signs, which together hold every printable ASCII character. A city name starts each word with a capital.
 
+### All pages
+
+A tile for every page, so that no page is more than two touches away.
+
+- A swipe up that starts in the bottom 40 px opens it, on Home and on every page, also over a list. It does not open over Settings, a sub-page such as "Add stock", the menu or a cover. A swipe that starts higher stays with what is under the finger, and a sideways one still changes page.
+- The tiles hold an icon of 72 px and the name (30 px), no values: Home, the pages in the order of Settings, Pages, without the hidden ones, and Settings last. A change there shows at once. The tile of the page one came from is lighter (`#30333F`, edge `#4D5264`).
+- Up to eight tiles fill the screen. With more they are lower, so the next row shows at the bottom edge, and the grid scrolls.
+- A tap opens the page and the screen slides away; Settings takes the screen at once. A swipe down while the grid is at its top closes it and returns to where one was. It also closes when the menu, Settings, the bedside clock or "Screen off" takes over.
+- It slides up like the menu (0.24 s) and down again (0.18 s).
+- An amber dot (14 px, 22 px from the right and 20 from the top of the tile) says that a page needs a look. Only two pages have one: Printer while a print is paused or has failed (not one that was tapped away on Home, and not from a printer that is offline), and AI usage while a shown limit is at 80% or more (not one that has reset, and not the estimate). The other pages have none, because their data is not fetched while they are not shown.
+- Which tiles, where they lie and the two dots are in `core/all_pages.c`.
+
 ### Moving around **(proposed where the mockup shows no gesture)**
 
 - Tap a block on Home to open its page. The back arrow returns to Home.
 - Swipe left and right to change page, as today. Pages has their order.
+- Swipe up from the bottom edge for all pages (above).
 - Swipe down from the top for the menu: brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings. It closes on a tap beside it, a swipe up, or after 8 seconds without a touch. It slides in from the top over the darkened page (0.24 s) and out again (0.18 s); on the board that is one finished picture moving, not a drawing for every step. Settings and Screen off take the screen at once.
 - A tap on a lit "Time is up" or "Print failed" only sends it away. A tap on the running Focus timer opens the menu, where its buttons are.
 - After sunset every page is about 20% dimmer.
@@ -349,6 +363,7 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | `ui/drum.*`, `ui/text_field.*`, `ui/code_steps.*` | numbers to turn; a field to type in; the numbered steps and the large code |
   | `ui/stock_line.*` | the small day line and the colour of a change, for Home and Stocks |
   | `ui/keyboard.*` | the keyboard. Which key types what is in `core/keys.c`; with `.symbols` it has capital letters only, for stock symbols |
+  | `ui/all_pages_screen.*` | the all-pages screen: its tiles, the swipe up, sliding and scrolling. The rules are in `core/all_pages.c` |
   | `ui/title_bar.*`, `ui/menu.*`, `ui/cover.*` | the title bar; the pull-down menu; the black screen and the bedside clock. `ui/shell.c` decides when each is there |
   | `ui/home_page.c` | Home: its left block, where the rows go, touches. Its blocks are in `ui/home_pc.c`, `ui/home_lists.c`, `ui/home_activity.c` and `ui/home_usage.c` |
 

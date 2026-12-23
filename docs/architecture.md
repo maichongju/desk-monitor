@@ -105,7 +105,7 @@ The scheduler (`core/base/scheduler.c`) is also the **net manager**. No code on 
 | Task | Priority | Stack | Role |
 | --- | --- | --- | --- |
 | `ui` (LVGL timer handler) | 5, core 0 | 32 KB (about 7 KB used) | only task that touches LVGL |
-| `slide` | high, core 0 | 4 KB | copies the two page pictures into the frame buffer during a swipe |
+| `slide` | high, core 0 | 4 KB | copies finished pictures into the frame buffer during a swipe, while the menu or the all-pages screen slides, and while that screen scrolls |
 | `touch` | high | 4 KB | reads the touch controller when it signals |
 | LVGL draw threads (2) | LVGL | 8 KB each (about 1.3 KB used) | drawing |
 | `net` workers (2 to 4, `sched_start_workers`) | medium | 8 KB each | the net manager: Wi-Fi events, and every job that waits on the network, taken by priority, one run per job at a time |
@@ -191,7 +191,9 @@ Small interfaces, one implementation each for ESP and the simulator:
 | `hal_wifi` (`hal.h`: scan, connect, disconnect, status, all polled) | `platform/esp/wifi.c` over esp_hosted / esp_wifi_remote, all radio calls on one task; when to try again is `core/wifi_link.c`; ESP-IDF keeps no copy of the password (`core/wifi.c` saves it) | fake radio: six networks, connected to Home-WiFi at start; a secured network takes any password of 8 to 63 characters |
 | display and touch (no `hal.h` interface: LVGL's display and input drivers) | MIPI-DSI and AXS15260D, I2C touch (`platform/esp/`) | SDL window and mouse |
 | `hal_backlight` (`hal.h`) | MCPWM | none: the shell draws a see-through layer |
-| `hal_slide` (`hal.h`: begin, show, wait) | two finished pictures copied by the PPA | none: LVGL draws every step |
+| `hal_slide` (`hal.h`: begin, show, lay, bands, wait) | finished pictures, or strips of them, copied by the PPA | none: LVGL draws every step |
+
+**Full-screen pictures.** Besides the pages' backgrounds there are three full-screen pictures, made once: two of the page slide (`ui/slide.c`) and one of the pull-down menu (`ui/menu.c`). The all-pages screen (`ui/all_pages_screen.c`) has none of its own. It slides with the menu's picture; the two are never open together, and the shell closes it before the menu opens. While it is open, the tiles do not scroll and nobody touches it, the page under it is drawn into that picture ahead (again every 10 s), so that closing starts without drawing the page first. With more than eight tiles it draws each row once, two to a picture, and puts the screen together from strips of them while it scrolls (`core/all_pages.c` says which row lies where). For that it borrows the page slide's two pictures (`slide_lend()`), which then makes none until they are back. Its tiles share two small grounds, drawn when it opens and freed when it closes.
 
 The simulator can also replay recorded JSON replies (Open-Meteo, Yahoo) and inject faults (timeout, 429, bad JSON, missing fields) to drive the loading, stale and offline states without the network. This is how the states of v2-guide.md section 7 get tested.
 

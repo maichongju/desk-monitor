@@ -29,6 +29,7 @@ typedef enum : uint8_t {
     BLOCK_MENU_FOCUS,     /* the menu tile of a running focus timer */
     BLOCK_SHAPE,          /* a grey shape while loading */
     BLOCK_SHAPE_WEATHER,  /* the same on a weather block */
+    BLOCK_HERE,           /* on the all-pages screen: the page one came from */
     BLOCK_LOOK_COUNT
 } block_look_t;
 
@@ -56,6 +57,10 @@ void block_set_look(lv_obj_t *block, block_look_t look);
 /* Copies what the blocks look like under `obj` (`w` x `h` pixels, 3 bytes each, no gap between rows). `obj` lies on a block
  * page, at any depth. For the parts that compose their own picture. */
 void block_copy_under(lv_obj_t *obj, int w, int h, uint8_t *out);
+
+/* Draws one block of `look`, `w` x `h`, on the background into `pixels` (3 bytes each, no gap between rows): a ground that
+ * many things may share as a picture. */
+void block_picture(block_look_t look, int w, int h, int radius, uint8_t *pixels);
 
 /* The event the page sends to everything on it that lies where blocks were drawn again. */
 lv_event_code_t block_event_changed(void);

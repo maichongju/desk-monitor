@@ -45,7 +45,7 @@ static bool pc_hot(const sys_rec_t *sys, int limit, bool was_hot, home_rows_t *o
 }
 
 /* Whether the failure of `p` is the one that was tapped away. */
-static bool dismissed(const home_memory_t *m, const printer_rec_t *p)
+bool home_failure_dismissed(const home_memory_t *m, const printer_rec_t *p)
 {
     return m->failure_dismissed && strcmp(m->failed_task, p->task_id) == 0 && strcmp(m->failed_file, p->file) == 0;
 }
@@ -94,7 +94,7 @@ void home_rows_decide(const home_input_t *in, home_rows_t *out)
         out->memory.failure_dismissed = false;   /* it went on to something else: the next failure is a new one */
     }
     bool failed = in->printer != nullptr && in->printer->state == PRINTER_FAILED &&
-                  !dismissed(&out->memory, in->printer);
+                  !home_failure_dismissed(&out->memory, in->printer);
     bool print = s->v.home_printer_on != 0 && heard(in->printer, in->printer_age) &&
                  (printer_active(in->printer) || failed);
     bool plane = s->v.home_plane_on != 0 && heard(in->flights, in->flights_age) && in->flights->count > 0;

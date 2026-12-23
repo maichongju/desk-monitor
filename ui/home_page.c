@@ -389,6 +389,11 @@ static rec_freshness_t read(const store_t *store, store_id_t id, void *out, size
     return info.freshness;
 }
 
+const home_memory_t *home_page_memory(void)
+{
+    return &hp.memory;
+}
+
 void home_page_refresh(const store_t *store, uint32_t now_ms)
 {
     if (hp.canvas.page == nullptr) {

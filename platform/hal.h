@@ -240,6 +240,14 @@ typedef struct {
     int         x, w, h;          /* its columns on screen, and its size */
 } hal_part_t;
 
+/* A strip across a whole screen (hal_slide_t.bands): `h` rows of a screen picture, from its row `from_y`, at row `y`. */
+typedef struct {
+    const void *pixels;
+    int         from_y, y, h;
+} hal_band_t;
+
+constexpr int HAL_BANDS_MAX = 8;
+
 /* Changing page by sliding two finished pictures, where drawing the moving pages anew for every step is too slow (the
  * board). The UI calls these from its own task; nothing is drawn by LVGL between `begin` and `end`. A platform without it
  * (the simulator) lets LVGL draw every step. */
@@ -255,6 +263,8 @@ typedef struct hal_slide {
     /* Shows a whole screen (as in show()) with a part of another picture over it, the part's top at row `y`, which may be
      * above the screen. `page` and `part` stay the same from one begin() to the next. Otherwise as show(). */
     void (*lay)(void *ctx, const void *page, const hal_part_t *part, int y);
+    /* Shows a screen made of at most HAL_BANDS_MAX strips that fill it, for scrolling. Otherwise as show(). */
+    void (*bands)(void *ctx, const hal_band_t *band, int count);
     /* Returns when the last picture asked for is on screen; no picture is read after that. */
     void (*wait)(void *ctx);
 } hal_slide_t;

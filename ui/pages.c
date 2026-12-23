@@ -61,21 +61,26 @@ store_id_t page_record(page_id_t id)
     return PAGES[id < PAGE_COUNT ? id : 0].record;
 }
 
-void pages_arrange(lv_obj_t *const tiles[PAGE_COUNT], lv_dir_t swipes[PAGE_COUNT])
+page_id_t page_of_setting(settings_page_t page)
 {
     static const page_id_t IDS[SETTINGS_PAGE_COUNT] = {
         [SETTINGS_PAGE_SYSTEM] = PAGE_SYSTEM,   [SETTINGS_PAGE_WEATHER] = PAGE_WEATHER, [SETTINGS_PAGE_STOCKS] = PAGE_STOCKS,
         [SETTINGS_PAGE_PRINTER] = PAGE_PRINTER, [SETTINGS_PAGE_FLIGHTS] = PAGE_FLIGHTS, [SETTINGS_PAGE_USAGE] = PAGE_USAGE,
     };
+    return page < SETTINGS_PAGE_COUNT ? IDS[page] : PAGE_COUNT;
+}
+
+void pages_arrange(lv_obj_t *const tiles[PAGE_COUNT], lv_dir_t swipes[PAGE_COUNT])
+{
     settings_page_t order[SETTINGS_PAGE_COUNT];
     page_id_t shown[PAGE_COUNT] = {PAGE_HOME}, hidden[PAGE_COUNT];
     int n = 1, out = 0;
     settings_page_list(page_settings, order);
     for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
         if (settings_page_hidden(page_settings, order[i])) {
-            hidden[out++] = IDS[order[i]];
+            hidden[out++] = page_of_setting(order[i]);
         } else {
-            shown[n++] = IDS[order[i]];
+            shown[n++] = page_of_setting(order[i]);
         }
     }
     for (int i = 0; i < n; i++) {

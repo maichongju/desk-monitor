@@ -82,8 +82,10 @@ void shell_bar_note(int page, const char *text, bool warn);
  * `notice` is quiet, else it is orange. `on_tap` runs when it is tapped. A note of the page takes its place. Empty clears it. */
 void shell_bar_alert(int page, const char *text, bool notice, void (*on_tap)(void));
 
-/* Open or close the pull-down menu and the Settings screen without a touch (screenshots and tests). */
+/* Open or close the pull-down menu, the all-pages screen and the Settings screen without a touch (screenshots and tests).
+ * The all-pages screen does not open over Settings, a sub-page, the menu or a cover. */
 void shell_show_menu(bool on);
+void shell_show_all_pages(bool on);
 void shell_show_settings(bool on);
 void shell_show_cover(cover_kind_t kind);
 

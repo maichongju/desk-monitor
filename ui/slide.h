@@ -27,6 +27,15 @@ void slide_forget(void);
 /* Pages are moving. */
 bool slide_active(void);
 
+/* Lends the two page pictures to something that covers the pages (the all-pages screen): none are made until
+ * slide_return(). False without pictures or while pages move. */
+[[nodiscard]] bool slide_lend(lv_draw_buf_t **a, lv_draw_buf_t **b);
+void slide_return(void);
+
+/* Pages that are still moving go to the nearest one and the slide ends at once. Returns that page, or -1 when none moved:
+ * the caller puts the tile view on it. */
+[[nodiscard]] int slide_end_now(void);
+
 /* For measuring: false lets LVGL draw the steps; true is the normal way. */
 void slide_enable(bool on);
 

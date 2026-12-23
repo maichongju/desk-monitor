@@ -122,6 +122,9 @@ void home_rows_decide(const home_input_t *in, home_rows_t *out);
  * Home asks it for the hotter of the two parts, the System page for each. */
 [[nodiscard]] bool home_hot(bool was_hot, int degrees, int limit);
 
+/* Whether this failed print is the one that was tapped away. */
+[[nodiscard]] bool home_failure_dismissed(const home_memory_t *memory, const printer_rec_t *printer);
+
 /* A tap on the failed print: it leaves Home until another print fails. `printer` is the record that is shown. */
 void home_dismiss_failure(home_memory_t *memory, const printer_rec_t *printer);
 

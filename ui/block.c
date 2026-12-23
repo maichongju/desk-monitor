@@ -33,6 +33,7 @@ static const look_t LOOKS[BLOCK_LOOK_COUNT] = {
     [BLOCK_MENU_FOCUS] = {0x2C4F8C, 0x1D2F55, 0, 0, 255, 0, 0},
     [BLOCK_SHAPE] = {0x2B2E3A, 0x2B2E3A, 0, 0, 255, 0, 0},
     [BLOCK_SHAPE_WEATHER] = {0xFFFFFF, 0xFFFFFF, 0, 0, OPA_11, 0, 0},
+    [BLOCK_HERE] = {0x30333F, 0x30333F, 0x4D5264, 0x4D5264, 255, 255, 255},
 };
 
 constexpr int STRIDE = LAYOUT_SCREEN_W * 3;
@@ -91,7 +92,7 @@ static void draw_edge_pixel(uint8_t *p, const block_t *b, const look_t *k, lv_co
 }
 
 /* Draws the part of `b` that lies in `clip`. */
-static void draw_block(uint8_t *pixels, const block_t *b, const lv_area_t *clip)
+static void draw_block(uint8_t *pixels, int stride, const block_t *b, const lv_area_t *clip)
 {
     const look_t *k = &LOOKS[b->look];
     int x0 = LV_MAX(b->at.x, clip->x1), x1 = LV_MIN(b->at.x + b->at.w - 1, clip->x2);
@@ -103,7 +104,7 @@ static void draw_block(uint8_t *pixels, const block_t *b, const lv_area_t *clip)
         lv_color_t fill = overlay_ramp(top, bottom, ((float)row - 0.5f) / (float)LV_MAX(b->at.h - 2, 1));
         bool corner = row < r || row >= b->at.h - r;
         bool edge = row == 0 || row == b->at.h - 1;
-        uint8_t *p = pixels + y * STRIDE + x0 * 3;
+        uint8_t *p = pixels + y * stride + x0 * 3;
         for (int x = x0; x <= x1; x++, p += 3) {
             int col = x - b->at.x;
             if (edge || col == 0 || col == b->at.w - 1 || (corner && (col < r || col >= b->at.w - r))) {
@@ -159,9 +160,21 @@ static void draw_area(page_t *p, const lv_area_t *area)
     for (size_t i = 0; i < p->count; i++) {
         lv_area_t at;
         if (area_of(&p->blocks[i].at, &at) && overlap(&at, area)) {
-            draw_block(p->pixels, &p->blocks[i], area);
+            draw_block(p->pixels, STRIDE, &p->blocks[i], area);
         }
     }
+}
+
+void block_picture(block_look_t look, int w, int h, int radius, uint8_t *pixels)
+{
+    lv_color_t back = STYLE_BACKGROUND;
+    for (size_t i = 0; i < (size_t)w * (size_t)h; i++) {
+        pixels[i * 3] = back.blue;
+        pixels[i * 3 + 1] = back.green;
+        pixels[i * 3 + 2] = back.red;
+    }
+    const block_t block = {.at = {0, 0, (int16_t)w, (int16_t)h}, .look = look, .radius = (uint8_t)radius};
+    draw_block(pixels, w * 3, &block, &(lv_area_t){0, 0, w - 1, h - 1});
 }
 
 /* ---- the page ---- */

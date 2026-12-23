@@ -3,7 +3,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "all_pages.h"
+#include "all_pages_screen.h"
 #include "clockfmt.h"
+#include "home_page.h"
 #include "layout.h"
 #include "menu.h"
 #include "pages.h"
@@ -52,6 +55,7 @@ static struct {
     } alert[PAGE_COUNT];                  /* shell_bar_alert(): the same */
     char           name[PAGE_COUNT][48];  /* shell_bar_name(); empty: the page's own */
     focus_t        focus;
+    bool           all_pages_cover;        /* the all-pages screen hides everything */
     bool           wifi_lost;
     uint32_t       wifi_since;            /* when the connection was last up */
     bool           night;
@@ -112,6 +116,7 @@ void shell_set_slide(const hal_slide_t *slide, const store_t *store)
 {
     slide_init(slide, ui.tv, ui.tiles, store);
     menu_set_slide(slide);
+    all_pages_screen_set_slide(slide);
 }
 
 void shell_frame(void)
@@ -127,10 +132,12 @@ void shell_frame(void)
         ui.waking = false;
         refresh_dim();   /* the light comes on over a finished picture */
     }
+    all_pages_screen_finger();
     if (!slide_active()) {
         menu_frame();
+        all_pages_screen_frame();
     }
-    slide_frame(ui.page, !ui.in_settings && cover_shown() == COVER_NONE && !menu_shown());
+    slide_frame(ui.page, !ui.in_settings && cover_shown() == COVER_NONE && !menu_shown() && !all_pages_screen_shown());
 }
 
 /* Nothing on a page moves while something covers it. */
@@ -138,8 +145,8 @@ static void update_hidden(void)
 {
     refresh_dim();
     bool covered = cover_shown() != COVER_NONE;
-    lv_obj_set_hidden(ui.tv, ui.in_settings || covered);
-    lv_obj_set_hidden(ui.settings_screen, !ui.in_settings || covered);
+    lv_obj_set_hidden(ui.tv, ui.in_settings || covered || ui.all_pages_cover);
+    lv_obj_set_hidden(ui.settings_screen, !ui.in_settings || covered || ui.all_pages_cover);
 }
 
 void shell_bar_note(int page, const char *text, bool warn)
@@ -254,6 +261,7 @@ void shell_show_page(int index)
     if (index < 0 || index >= PAGE_COUNT) {
         return;
     }
+    all_pages_screen_close_now();
     ui.in_settings = false;
     settings_page_close();
     update_hidden();
@@ -263,6 +271,7 @@ void shell_show_page(int index)
 
 void shell_show_settings(bool on)
 {
+    all_pages_screen_close_now();
     if (on) {
         settings_page_open();
     } else {
@@ -286,6 +295,9 @@ static void back(void)
 
 void shell_show_menu(bool on)
 {
+    if (on) {
+        all_pages_screen_close_now();
+    }
     menu_show(on);
 }
 
@@ -311,6 +323,73 @@ static void ask_refresh(void)
 static const menu_actions_t ACTIONS = {
     .settings = open_settings, .wifi = open_settings, .screen_off = screen_off, .refresh = ask_refresh};
 
+/* ---- the all-pages screen ---- */
+
+/* Which tiles carry an amber dot. */
+static all_pages_dots_t all_pages_dots(uint32_t now_ms)
+{
+    static printer_rec_t printer;   /* 2 KB and more: keep it off the UI task's stack */
+    static usage_rec_t   usage;
+    store_info_t         info = {};
+    all_pages_dots_t     dots = {};
+    if (store_read(ui.store, STORE_PRINTER, &printer, sizeof printer, now_ms, &info) && info.src != SRC_NONE) {
+        dots.printer = all_pages_printer_dot(&printer, info.freshness, home_page_memory());
+    }
+    if (store_read(ui.store, STORE_USAGE, &usage, sizeof usage, now_ms, &info) && info.src != SRC_NONE) {
+        dots.usage = all_pages_usage_dot(&usage, info.age_ms);
+    }
+    return dots;
+}
+
+/* The clock of shell_tick(), also between two ticks. */
+static uint32_t now_ms_at_touch(void)
+{
+    return ui.tick_now + lv_tick_elaps(ui.tick_lv);
+}
+
+/* Not over Settings, a sub-page (its keyboard reaches the bottom edge), the menu or a cover. */
+static bool all_pages_allowed(void)
+{
+    return !ui.in_settings && ui.sub_back == nullptr && !menu_shown() && cover_shown() == COVER_NONE;
+}
+
+void shell_show_all_pages(bool on)
+{
+    if (on && !all_pages_allowed()) {
+        return;
+    }
+    int page = on ? slide_end_now() : -1;   /* a swipe that is still settling */
+    if (page >= 0) {
+        go_to_page(page);
+        update_bar();
+    }
+    all_pages_screen_show(on, (page_id_t)ui.page, all_pages_dots(now_ms_at_touch()));
+}
+
+static void all_pages_open(void)
+{
+    shell_show_all_pages(true);
+}
+
+/* A tile of a page: as shell_show_page(), but the all-pages screen stays, to slide away over the page. */
+static void all_pages_page(page_id_t id)
+{
+    ui.in_settings = false;
+    settings_page_close();
+    go_to_page(id);
+    update_bar();
+    page_refresh(id, ui.store, now_ms_at_touch());
+}
+
+static void all_pages_covering(bool on)
+{
+    ui.all_pages_cover = on;
+    update_hidden();
+}
+
+static const all_pages_actions_t ALL_PAGES_ACTIONS = {
+    .allowed = all_pages_allowed, .open = all_pages_open, .page = all_pages_page, .settings = open_settings, .covering = all_pages_covering};
+
 static void refresh_menu(uint32_t now_ms)
 {
     store_info_t info = {};
@@ -325,18 +404,13 @@ static void refresh_menu(uint32_t now_ms)
 
 /* ---- the covers ---- */
 
-/* The clock of shell_tick(), also between two ticks. */
-static uint32_t now_ms_at_touch(void)
-{
-    return ui.tick_now + lv_tick_elaps(ui.tick_lv);
-}
-
 /* Puts the cover of `kind` up or takes it away. A screen that was off is brought up to date before it is lit. */
 static void apply_cover(cover_kind_t kind)
 {
     cover_kind_t was = cover_shown();
     if (kind != COVER_NONE) {
         menu_close_now();
+        all_pages_screen_close_now();
     }
     bool wake = was == COVER_OFF && kind != COVER_OFF;
     if (wake) {
@@ -449,6 +523,7 @@ static void on_setting(const char *key, void *user)
     } else if (strcmp(key, "pg.order") == 0 || strcmp(key, "pg.hide") == 0) {
         pages_arrange(ui.tiles, ui.swipes);
         go_to_page(ui.page);
+        all_pages_screen_rebuild();
     }
 }
 
@@ -511,6 +586,7 @@ void shell_init(lv_obj_t *parent, settings_t *settings, const store_t *store)
     ui.bar = title_bar_create(parent, back);
     menu_create(parent, settings, &ui.focus, &ACTIONS);
     menu_pull_from(ui.bar, LAYOUT_SCREEN_H);
+    all_pages_screen_create(parent, settings, &ALL_PAGES_ACTIONS);
     cover_create(parent, uncovered);
 
     ui.dim = lv_obj_create(lv_layer_top());   /* over everything; touches pass through */
@@ -569,7 +645,7 @@ void shell_tick(uint32_t now_ms)
 {
     ui.tick_now = now_ms;
     ui.tick_lv = lv_tick_get();
-    if (slide_active() || menu_moving()) {
+    if (slide_active() || menu_moving() || all_pages_screen_moving()) {
         return;   /* refreshing the pages takes longer than a step of the motion: they are brought up to date after it */
     }
     /* The time record is the only source of the clock. Without one it keeps "--:--". */
@@ -592,6 +668,9 @@ void shell_tick(uint32_t now_ms)
         page_refresh((page_id_t)i, ui.store, now_ms);
     }
     refresh_menu(now_ms);
+    if (all_pages_screen_shown()) {
+        all_pages_screen_set_dots(all_pages_dots(now_ms));
+    }
 #ifdef DASH_DEV_BUILD
     refresh_dev(now_ms);
 #endif
