@@ -23,9 +23,6 @@ void title_bar_set_note(const char *text, bool warn);
  * it is tapped. */
 void title_bar_set_alert(const char *text, bool notice, void (*on_tap)(void));
 
-/* Hides all of it, the bar itself stays: an edit mode puts its own controls there. */
-void title_bar_clear(bool on);
-
 #ifdef DASH_DEV_BUILD
 /* Developer builds only: a readout left of the clock. */
 void title_bar_set_dev(const char *text);

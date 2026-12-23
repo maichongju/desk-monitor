@@ -46,7 +46,7 @@ A second window, "Simulator controls", opens next to the dashboard and is for te
 
 - **Data source**: Live fetches Open-Meteo for the chosen place. Mock publishes a canned record and turns the fetch off.
 - **Live place**: Toronto (default), Taipei, Tokyo, London, Sydney, Reykjavik, Tromso, Singapore, Dubai, Honolulu. Changing it fetches at once.
-- **Mock preset**: one per glyph, extras at and just below their thresholds, all extras, missing values, an unknown weather code, a very long city name, and extreme temperatures. The record is republished at half the freshness limit so it stays fresh.
+- **Mock preset**: one per kind of weather, extras at and just below their thresholds, all extras, missing values, an unknown weather code, a very long city name, and extreme temperatures. The record is republished at half the freshness limit so it stays fresh.
 - **Network offline**: every HTTP request fails (live source only).
 
 ### A real printer

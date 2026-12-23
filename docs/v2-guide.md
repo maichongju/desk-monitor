@@ -1,8 +1,8 @@
 # Version 2 guide
 
-How to build version 2 of the screen. Work happens on the `v2` branch. The approved look is the Graphite mockup. Mockups are kept outside this repository, on purpose; ask the owner for the current one. This file gives the rules and exact values behind it.
+How version 2 of the screen is built. Work happens on the `v2` branch. The approved look is the Graphite mockup. Mockups are kept outside this repository, on purpose; ask the owner for the current one. This file gives the rules and exact values behind it.
 
-**Which document wins.** For anything you see or touch, this guide and the mockup win over [design.md](design.md) and the older mockups, which describe version 1. For data, tasks, networking and code layers, [architecture.md](architecture.md) still holds. When a rule here turns out to be wrong, change this file in the same commit as the code.
+**Which document wins.** For anything you see or touch, this guide and the mockup win over the older mockups, which describe version 1. What the dashboard does and where its data comes from is in [design.md](design.md); tasks, networking and code layers are in [architecture.md](architecture.md). When a rule here turns out to be wrong, change this file in the same commit as the code.
 
 Rules marked **(proposed)** were not in the approved mockup. They fill a gap, and the owner can still overrule them.
 
@@ -298,9 +298,9 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
 
 ## 8. Code
 
-[architecture.md](architecture.md) sets the layers and the C23 style. Version 2 adds:
+[architecture.md](architecture.md) sets the layers and the C23 style. The UI adds:
 
-- **Shared parts before pages.** Version 1 has six page files of about 850 to 1,340 lines, and many of them carry their own copy of the same small helpers (`icon`, `box`, `text`). In version 2 a part used twice is a file of its own.
+- **Shared parts before pages.** A part used twice is a file of its own.
 
   | File | Holds |
   | --- | --- |
@@ -325,39 +325,29 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
 - **A page only places parts and fills them.** Aim for 500 lines or fewer. No colour numbers, font names or grid numbers in a page.
 - **Decisions live in `core/`** (what to show, which warning wins, how a number reads) with a test. `ui/` has no rules about data.
 - **The UI never waits.** Only the `ui` task touches LVGL. It reads the store and draws.
-- **One page at a time.** A new page replaces the old file under the same name. The last old page is gone, and `ui/theme.h` and `ui/glyph.*` with it.
 - **Names say the job**, one name for file, functions, macros and test, with no project prefix.
 - **Nothing outside this repository** is mentioned in it: no machine paths, no secrets.
 
-## 9. Changes needed in `core/`
+## 9. Settings keys
 
-| Change | Why |
-| --- | --- |
-| Hourly weather from 6 hours to 120 (`WEATHER_HOURS`), with a larger reply buffer (`OPENMETEO_REPLY_MAX`) | the Weather chart, its five days, and "Snow until 22:00" on Home |
-| Keep the daily closes of the selected stock (about 1 KB) | the 5 days to 52 weeks charts. The reply is already fetched and thrown away |
-| New Home settings: show PC, stocks, printer, plane; PC heat warning at 80, 85 or 90 degrees | Settings, Home |
-| Page order and hidden pages | Settings, Pages. In the settings table as `pg.order` and `pg.hide`; `ui/pages.c` follows them |
-| Remove `home.layout`, `home.cols`, `home.wxbg` (nothing uses these three any more), `wx.row0` to `wx.row2`, `sys.view`, `sys.c0` to `sys.c3`, `sys.t2`, `sys.t3` when their old pages go | version 2 has one layout. Only after the list in section 10 is confirmed |
-| Home's choice of blocks and warnings | section 7 |
-
-The PC agent reads and writes settings by name, so a changed key also means `protocol/README.md` and the agent. A saved file that still has an old key must load without trouble; test it.
+The PC agent reads and writes settings by name, so a changed key also means `protocol/README.md` and the agent. A saved file that still has a key that no longer exists must load without trouble (`core/tests/test_settings.c` checks it).
 
 ## 10. Not drawn yet
 
-These exist in version 1 but have no version 2 mockup. Draw and approve each before its page is built, so that no feature is lost by accident.
+These have no mockup yet. Draw and approve each before its page is built, so that no feature is lost by accident.
 
 - Home: a failed or paused print; a print with no plane; stocks switched off or an empty list; no graphics card; AM and PM. All are built from the same parts and wait for approval
 
-**Version 1 choices the new design leaves out** (the owner has not confirmed this list): Home's two and three column choices, the Simple layout, the weather background switch, the Weather page's block editor, and the System page's views and slots. The radar map is out too; that one is approved.
+**Version 1 choices the new design leaves out:** Home's two and three column choices, the Simple layout, the weather background switch, the Weather page's block editor, the System page's views and slots, and the radar map. Their settings are gone.
 
 ## 11. Build order
 
 1. **Foundation:** fonts and icons, `style.h`, `layout.h`, blocks, chart, ring, controls, and one simulator screen that shows every part.
-2. **Data:** the changes in section 9, with tests.
-3. **Home, title bar, pull-down menu and bedside clock** (built; the pages of step 4 are still the old ones, under the new title bar).
+2. **Data:** the new records and settings, with tests.
+3. **Home, title bar, pull-down menu and bedside clock** (built).
 4. **Weather**, **Stocks**, **System**, **Flights** and **Printer** (built).
 5. **Settings**, keyboard and the smaller screens (built).
-6. **Clean up:** delete the old theme, glyphs, images and settings; rewrite the version 1 parts of design.md.
+6. **Clean up:** the old theme, glyphs, images and settings deleted; design.md rewritten (done).
 
 When the board arrives, measure step 1 on it before going further: the time to draw a still page, the time for a page change, and the weather picture.
 

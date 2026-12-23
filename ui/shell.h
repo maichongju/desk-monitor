@@ -56,11 +56,6 @@ void shell_bar_settings(const char *title, const char *note, shell_back_fn_t bac
  * sub-page; `text` must outlive it. */
 void shell_bar_subpage_note(const char *text);
 
-/* A page's edit mode takes the whole bar: its words and clock are hidden and swiping between pages is off. The page adds
- * its own controls to the returned bar (the System page's View switch and Done) and deletes them before it gives the bar
- * back with `on` false. */
-lv_obj_t *shell_bar_takeover(bool on);
-
 /* The name in the bar while swipe page `page` is on screen, in place of its own ("Toronto" for Weather). Empty gives the
  * page's own name back. Cheap to call every tick. */
 void shell_bar_name(int page, const char *name);

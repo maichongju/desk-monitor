@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-/* Swipe order, as in design.md section 4. Settings is not a swipe page: the gear opens it. */
+/* The swipe pages. The user sets their order in Settings (pg.order). Settings is not a swipe page. */
 typedef enum : uint8_t {
     PAGE_HOME,
     PAGE_SYSTEM,

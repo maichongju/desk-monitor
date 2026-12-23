@@ -33,7 +33,7 @@ static struct {
     time_rec_t     time;
     bool           have_time;
     /* the bar: at most one of these three has it */
-    bool           in_settings, taken_over;
+    bool           in_settings;
     shell_back_fn_t sub_back;
     const char    *sub_title, *sub_note;   /* the note may be nullptr */
     const char    *screen_title, *screen_note;   /* of a smaller screen of Settings */
@@ -65,9 +65,8 @@ static struct {
 
 static void update_bar(void)
 {
-    bool busy = ui.in_settings || ui.taken_over || ui.sub_back != nullptr;
+    bool busy = ui.in_settings || ui.sub_back != nullptr;
     title_bar_show(busy || ui.page != PAGE_HOME);
-    title_bar_clear(ui.taken_over);
     const char *name = ui.name[ui.page][0] != '\0' ? ui.name[ui.page] : page_name((page_id_t)ui.page);
     const char *screen = ui.screen_back != nullptr ? ui.screen_title : "Settings";
     title_bar_set_name(ui.in_settings ? screen : ui.sub_back != nullptr ? ui.sub_title : name);
@@ -151,13 +150,6 @@ void shell_bar_settings(const char *title, const char *note, shell_back_fn_t bac
     ui.screen_note = note;
     ui.screen_back = back_cb;
     update_bar();
-}
-
-lv_obj_t *shell_bar_takeover(bool on)
-{
-    ui.taken_over = on;
-    update_bar();
-    return ui.bar;
 }
 
 /* ---- pages, Settings and the menu ---- */
@@ -296,7 +288,7 @@ static void refresh_bedside(void)
         return;
     }
     /* Not over something the owner is in the middle of, nor over a timer. */
-    bool busy = cover_shown() != COVER_NONE || ui.in_settings || ui.taken_over || ui.sub_back != nullptr || menu_shown() ||
+    bool busy = cover_shown() != COVER_NONE || ui.in_settings || ui.sub_back != nullptr || menu_shown() ||
                 ui.focus.state != FOCUS_IDLE || ui.focus.done;
     uint32_t idle = lv_display_get_inactive_time(lv_obj_get_display(ui.tv));
     if (!busy && bedside_due(v->bed_on != 0, (int)v->bed_from, (int)v->bed_to, minute, idle)) {

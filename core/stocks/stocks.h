@@ -1,5 +1,5 @@
 /* Stock data as the Stocks page shows it: the record kept in the store, number formatting by the
- * rules of design.md ("Detail layout"), the market a symbol belongs to, and the session table that
+ * rules of design.md ("Number rules"), the market a symbol belongs to, and the session table that
  * the chart axis is worked out from. Pure C, no LVGL, no platform headers.
  *
  * Prices are whole cents and percents are hundredths of a percent, in the stock's own currency.

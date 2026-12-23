@@ -18,7 +18,6 @@ extern "C" {
 typedef enum { TIME_FMT_AUTO = 0, TIME_FMT_24H, TIME_FMT_12H } time_fmt_t;
 typedef enum { TEMP_AUTO = 0, TEMP_C, TEMP_F } temp_unit_t;
 typedef enum { WIND_AUTO = 0, WIND_KMH, WIND_MPH } wind_unit_t;
-typedef enum { HOME_DETAIL = 0, HOME_SIMPLE } home_layout_t;
 
 /* The pages whose order and visibility the user sets. Home is always first and is not one of them. The numbers are
  * stored: add at the end only. */
@@ -38,13 +37,9 @@ typedef struct {
     int32_t time_fmt;     /* time_fmt_t */
     int32_t temp_unit;    /* temp_unit_t */
     int32_t wind_unit;    /* wind_unit_t */
-    int32_t home_layout;  /* of the first version's Home, no longer used */
-    int32_t home_cols;    /* of the first version's Home, no longer used */
     int32_t focus_mins;   /* the Focus timer's chosen length in minutes (focus.h) */
-    int32_t wx_row0, wx_row1, wx_row2;   /* of the first version's Weather page, no longer used */
     int32_t auto_off;     /* 0/1: screen off between off_from and off_to every day */
     int32_t off_from, off_to;       /* minutes after midnight, 0..1439 */
-    int32_t wx_bg;        /* 0/1: of the first version's Home, no longer used */
     int32_t bed_on;       /* 0/1: bedside screen between bed_from and bed_to */
     int32_t bed_from, bed_to;       /* minutes after midnight, 0..1439 */
     int32_t loc_auto;     /* 1: the place comes from the network address (ipgeo.h), 0: set by hand */
@@ -53,9 +48,6 @@ typedef struct {
     int32_t st_ext;       /* 0/1: pre-market, after hours and overnight prices */
     int32_t fl_units;     /* Flights page: 0 aviation (ft, kt, nm), 1 metric (m, km/h, km) */
     int32_t fl_radius;    /* Flights page: the circle around home, step 0..2 (25, 50, 100 nm; 50, 100, 200 km), flights.h */
-    int32_t sys_view;     /* System page: 0 Columns, 1 Trends */
-    int32_t sys_cols[4];  /* Columns view, what each of the four columns shows: 0 CPU, 1 GPU, 2 Memory, 3 Disks, 4 Network trend, 5-7 CPU, GPU, Memory as a number, 8 Network numbers, 9 Network two lines */
-    int32_t sys_trend[2]; /* Trends view, the two right slots: the same ids; only Memory, Disks and Network fit */
     int32_t home_pc_on, home_stocks_on, home_printer_on, home_plane_on;   /* 0/1: shown on Home (home_rows.h) */
     int32_t pc_hot;       /* the PC heat warning, step 0..2: 80, 85 or 90 degrees C, settings_pc_hot_degrees() */
     int32_t page_order;   /* one hex digit per position, the first page in the lowest: a settings_page_t, each once */

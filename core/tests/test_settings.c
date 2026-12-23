@@ -111,10 +111,42 @@ static void test_unknown_key_in_the_file(void)
     (void)remove(PATH);
 }
 
+/* A file saved by the first version still has keys that are gone. It loads, and everything else keeps its value. */
+static void test_old_keys_in_the_file(void)
+{
+    static const char PATH[] = "test_settings_old.tmp";
+    static const char *const OLD[] = {"home.layout", "home.cols", "home.wxbg", "wx.row0", "wx.row1", "wx.row2", "sys.view",
+                                      "sys.c0", "sys.c1", "sys.c2", "sys.c3", "sys.t2", "sys.t3"};
+    FILE *fp = fopen(PATH, "w");
+    assert(fp != NULL);
+    fputs("disp.bright=40\n", fp);
+    for (size_t i = 0; i < sizeof OLD / sizeof OLD[0]; i++) {
+        fprintf(fp, "%s=1\n", OLD[i]);
+    }
+    fputs("u.temp=2\nfl.radius=2\nhome.plane=0\n", fp);
+    assert(fclose(fp) == 0);
+
+    static hal_sim_kv_t kv;
+    static settings_t s;
+    hal_sim_kv_open(&kv, PATH);
+    settings_init(&s, &kv.kv);
+    assert(s.v.brightness == 40 && s.v.temp_unit == TEMP_F && s.v.fl_radius == 2 && s.v.home_plane_on == 0);
+    for (size_t i = 0; i < sizeof OLD / sizeof OLD[0]; i++) {
+        int32_t v;
+        assert(!settings_get(&s, OLD[i], &v) && settings_set(&s, OLD[i], 0, 0) == SET_UNKNOWN_KEY);
+    }
+    assert(settings_set(&s, "disp.bright", 41, 0) == SET_OK && settings_flush(&s));
+    hal_sim_kv_open(&kv, PATH);
+    settings_init(&s, &kv.kv);
+    assert(s.v.brightness == 41 && s.v.temp_unit == TEMP_F && s.v.fl_radius == 2 && s.v.home_plane_on == 0);
+    (void)remove(PATH);
+}
+
 int main(void)
 {
     test_home_and_pages();
     test_unknown_key_in_the_file();
+    test_old_keys_in_the_file();
     test_everything_fits();
     hal_sim_kv_t kv;
     settings_t s;
@@ -132,19 +164,19 @@ int main(void)
     /* Defaults with an empty store. */
     hal_sim_kv_open(&kv, NULL);
     settings_init(&s, &kv.kv);
-    assert(s.v.brightness == 80 && s.v.time_fmt == TIME_FMT_AUTO && s.v.home_layout == HOME_DETAIL);
+    assert(s.v.brightness == 80 && s.v.time_fmt == TIME_FMT_AUTO && s.v.temp_unit == TEMP_AUTO);
 
-    /* Home has two columns until the user chooses three; Focus starts at 25 minutes. */
-    assert(s.v.home_cols == 2 && s.v.focus_mins == 25);
+    /* The heat warning is the middle step until the user chooses; Focus starts at 25 minutes. */
+    assert(s.v.pc_hot == 1 && s.v.focus_mins == 25);
     settings_t hc;
     settings_init(&hc, NULL);
-    assert(settings_set(&hc, "home.cols", 3, 0) == SET_OK && hc.v.home_cols == 3);
-    assert(settings_set(&hc, "home.cols", 4, 0) == SET_BAD_VALUE && hc.v.home_cols == 3);
-    assert(settings_set(&hc, "home.cols", 1, 0) == SET_BAD_VALUE);
+    assert(settings_set(&hc, "home.hot", 2, 0) == SET_OK && hc.v.pc_hot == 2);
+    assert(settings_set(&hc, "home.hot", 3, 0) == SET_BAD_VALUE && hc.v.pc_hot == 2);
+    assert(settings_set(&hc, "home.hot", -1, 0) == SET_BAD_VALUE);
     assert(settings_set(&hc, "focus.mins", 45, 0) == SET_OK && settings_set(&hc, "focus.mins", 4, 0) == SET_BAD_VALUE);
 
     assert(s.v.auto_off == 1 && s.v.off_from == 0 && s.v.off_to == 360);
-    assert(s.v.wx_bg == 1 && s.v.bed_on == 1 && s.v.bed_from == 23 * 60 && s.v.bed_to == 7 * 60);
+    assert(s.v.home_pc_on == 1 && s.v.bed_on == 1 && s.v.bed_from == 23 * 60 && s.v.bed_to == 7 * 60);
 
     /* Flights: aviation units and the middle radius step (50 nm) until the user chooses; only these choices are valid. */
     assert(s.v.fl_units == 0 && s.v.fl_radius == 1);
@@ -199,12 +231,12 @@ int main(void)
     hal_sim_kv_t f;
     hal_sim_kv_open(&f, path);
     settings_init(&s, &f.kv);
-    settings_set(&s, "home.layout", HOME_SIMPLE, 0);
+    settings_set(&s, "u.temp", TEMP_F, 0);
     assert(settings_flush(&s));
     hal_sim_kv_t f2;
     hal_sim_kv_open(&f2, path);
     settings_init(&s2, &f2.kv);
-    assert(s2.v.home_layout == HOME_SIMPLE);
+    assert(s2.v.temp_unit == TEMP_F);
     remove(path);
 
     /* The saved place: text and coordinates survive a restart through a file; bad places are refused. */

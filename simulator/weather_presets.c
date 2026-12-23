@@ -76,7 +76,7 @@ static void storm(weather_rec_t *w)        { base(w, "Toronto", 95, true, 230); 
 static void snow(weather_rec_t *w)         { base(w, "Toronto", 73, true, -40); w->rain = val(70); w->feels = val(-110); stops_after(w, 8); }
 static void sleet(weather_rec_t *w)        { base(w, "Toronto", 67, true, 5); w->rain = val(60); }
 
-/* Each extra just at its threshold (design.md: rain 20, wind 25, UV 3, feels-like 3 degrees apart). */
+/* Rain 20, wind 25, UV 3 and a feels-like 3 degrees apart: small values that must still read well. */
 static void at_thresholds(weather_rec_t *w)
 {
     base(w, "Toronto", 2, true, 200);
@@ -86,7 +86,7 @@ static void at_thresholds(weather_rec_t *w)
     w->feels = val(230);
 }
 
-/* One below each threshold: no extra may appear and leave a gap. */
+/* The same, one lower each. */
 static void below_thresholds(weather_rec_t *w)
 {
     base(w, "Toronto", 2, true, 200);

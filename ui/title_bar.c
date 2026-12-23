@@ -23,7 +23,7 @@ static struct {
 #endif
     void (*on_back)(void);
     void (*on_alert)(void);
-    bool cleared, has_note, warn, has_alert;
+    bool has_note, warn, has_alert;
 } tb;
 
 static lv_obj_t *box(lv_obj_t *parent, int x, int w)
@@ -38,14 +38,9 @@ static lv_obj_t *box(lv_obj_t *parent, int x, int w)
 
 static void update(void)
 {
-    lv_obj_set_hidden(tb.back, tb.cleared);
-    lv_obj_set_hidden(tb.clock, tb.cleared);
-    lv_obj_set_hidden(tb.note, tb.cleared || !tb.has_note || tb.warn);
-    lv_obj_set_hidden(tb.old, tb.cleared || !tb.has_note || !tb.warn);
-    lv_obj_set_hidden(tb.alert, tb.cleared || tb.has_note || !tb.has_alert);
-#ifdef DASH_DEV_BUILD
-    lv_obj_set_hidden(tb.dev, tb.cleared);
-#endif
+    lv_obj_set_hidden(tb.note, !tb.has_note || tb.warn);
+    lv_obj_set_hidden(tb.old, !tb.has_note || !tb.warn);
+    lv_obj_set_hidden(tb.alert, tb.has_note || !tb.has_alert);
 }
 
 static void back_clicked(lv_event_t *e)
@@ -141,12 +136,6 @@ void title_bar_set_alert(const char *text, bool notice, void (*on_tap)(void))
         text_set_color(tb.alert_text, notice ? STYLE_QUIET : STYLE_WARNING);
         icon_set_color(tb.alert_icon, notice ? STYLE_QUIET : STYLE_WARNING);
     }
-    update();
-}
-
-void title_bar_clear(bool on)
-{
-    tb.cleared = on;
     update();
 }
 

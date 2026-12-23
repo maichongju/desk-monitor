@@ -135,8 +135,8 @@ static void test_patch_applies(void)
 {
     fresh();
     char bad[128];
-    assert(patch("{\"disp.bright\":50,\"u.temp\":1,\"home.wxbg\":0}", bad, sizeof bad) == SETTINGS_PATCH_OK);
-    assert(get("disp.bright") == 50 && get("u.temp") == 1 && get("home.wxbg") == 0 && bad[0] == '\0');
+    assert(patch("{\"disp.bright\":50,\"u.temp\":1,\"home.pc\":0}", bad, sizeof bad) == SETTINGS_PATCH_OK);
+    assert(get("disp.bright") == 50 && get("u.temp") == 1 && get("home.pc") == 0 && bad[0] == '\0');
     assert(changes == 3);
 
     /* The same values again change nothing and notify nobody. */
@@ -146,7 +146,7 @@ static void test_patch_applies(void)
     /* The boundaries are allowed. */
     assert(patch("{\"disp.bright\":5,\"disp.sleep\":0,\"disp.off_to\":1439}", nullptr, 0) == SETTINGS_PATCH_OK);
     assert(get("disp.bright") == 5 && get("disp.off_to") == 1439);
-    assert(patch("{\"disp.bright\":100,\"wx.row0\":65535}", nullptr, 0) == SETTINGS_PATCH_OK && get("wx.row0") == 65535);
+    assert(patch("{\"disp.bright\":100,\"pg.hide\":31}", nullptr, 0) == SETTINGS_PATCH_OK && get("pg.hide") == 31);
 
     /* Whitespace and a number written as 50.0 are fine; it is still a whole number. */
     assert(patch(" { \"disp.bright\" : 60.0 } ", nullptr, 0) == SETTINGS_PATCH_OK && get("disp.bright") == 60);
@@ -224,7 +224,7 @@ static void test_all_or_nothing(void)
     refused("{\"disp.bright\":null}", "\"disp.bright\"");
     refused("{\"disp.bright\":1e400}", "\"disp.bright\"");                            /* not finite */
     refused("{\"disp.bright\":[80]}", "\"disp.bright\"");
-    refused("{\"home.wxbg\":2}", "\"home.wxbg\"");
+    refused("{\"home.pc\":2}", "\"home.pc\"");
     refused("{\"disp.bright\":50,\"nope\":1}", "\"nope\"");                           /* an unknown name */
     refused("{\"disp.bright\":50,\"nope\":1,\"u.temp\":9,\"x.y\":1}", "\"nope\",\"u.temp\",\"x.y\"");   /* all named */
     refused("{\"disp.bright\":50,\"disp.bright\":60}", "\"disp.bright\"");            /* given twice */

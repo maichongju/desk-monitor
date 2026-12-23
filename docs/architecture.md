@@ -1,6 +1,6 @@
 # System architecture (draft 1)
 
-Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. Nothing here is built except the old System Monitor page in the simulator. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
+Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator; the board side is not. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
 
 ## 1. Parts and how they connect
 
@@ -23,7 +23,7 @@ Status: draft for review, written 2026-11-02 once the page mockups were complete
 ## 2. Layers inside the firmware
 
 ```
- ui/            LVGL pages, widgets, edit modes          reads view-models, sends intents
+ ui/            LVGL pages and widgets                   reads view-models, sends intents
  ---------------------------------------------------------------------------------------
  core/          data store, providers, settings, layouts, assets, scheduler (portable C)
  ---------------------------------------------------------------------------------------
@@ -64,7 +64,7 @@ typedef struct {            /* common header of every record */
 } rec_hdr_t;
 ```
 
-Records: `time`, `weather_now`, `weather_hourly[6]`, `weather_daily[4]`, `stock[8]` (quote, session, series, returns), `sys` (cpu, gpu, vram, ram, disks[], net), `device` (wifi, sd, battery-free status flags).
+Records: `time`, `weather` (now, hourly and daily), `stock[8]` (quote, session, series, returns), `sys` (cpu, gpu, vram, ram, disks[], net), `device` (wifi, sd, battery-free status flags).
 
 Rules:
 - **Single writer per record** (its provider), many readers. Writers fill a private copy and publish it with one pointer swap under a short mutex, so the UI never reads a half-updated record.
@@ -86,7 +86,7 @@ A provider is a small module with `init`, `tick(now)` and a declared **descripto
 | `stocks_core` + `yahoo` | see design.md "Stock providers" | `stock[]` | 1 min open, slower closed |
 | `pc_link` | WebSocket from the agent | `sys` | pushed, 1 s |
 
-Failure policy, the same for all: back off exponentially (30 s to 15 min), keep the last good record, mark stale, set the gear's coral dot only for conditions Settings can explain (no Wi-Fi, no SD, no key). A provider that fails never blocks another; each HTTP call has a hard timeout (10 s starting value).
+Failure policy, the same for all: back off exponentially (30 s to 15 min), keep the last good record and mark it stale (v2-guide.md section 7 says how that looks). A provider that fails never blocks another; each HTTP call has a hard timeout (10 s starting value).
 
 ### 2.3 Scheduler, net manager and tasks (ESP-IDF)
 
@@ -122,9 +122,8 @@ One **settings struct** is the source of truth, kept in NVS (small values) with 
 | `place` | location mode and name, lat/lon, zone mode and IANA name, time format, clock mode | |
 | `units` | temperature, wind (each Auto or fixed) | thresholds are stored in km/h |
 | `display` | brightness, sleep after, auto turn-off window, bedside window and mode | |
-| `home` | PC, stocks, printer and closest plane on or off, heat limit, auto bedside | layout, columns and weather background are left from version 1 and unused |
+| `home` | PC, stocks, printer and closest plane on or off, heat limit, auto bedside | |
 | `stocks` | watchlist[8], extended hours, refresh | |
-| `layout` | weather blocks, system view and slot contents | short lists; invalid falls back to defaults |
 | `pages` | order, hidden pages | |
 | `pair` | hash of the paired PC agent's token, and that PC's name | not a `settings_set` group: kept in its own two keys (`pair.hash`, `pair.pc`) by `core/system/pairing.c`, written at once, never sent out |
 
@@ -140,7 +139,7 @@ Implemented as specified in design.md "SD card packs". Structure:
 
 ### 2.6 Display and power
 
-The `display` module owns brightness (PWM, applied immediately while the slider moves, stored 1 s after the last change), idle sleep, the Auto turn-off window and the bedside screen. State machine: `ACTIVE`, `DIM`, `BEDSIDE`, `OFF`; any touch returns to `ACTIVE` (a touch that wakes the screen is swallowed, not delivered as a tap). Backlight is the SY7200 enable/PWM line. How these windows combine is still open (design.md, Home).
+The `display` module owns brightness (PWM, applied immediately while the slider moves, stored 1 s after the last change), idle sleep, the Auto turn-off window and the bedside screen. State machine: `ACTIVE`, `DIM`, `BEDSIDE`, `OFF`; any touch returns to `ACTIVE` (a touch that wakes the screen is swallowed, not delivered as a tap). Backlight is the SY7200 enable/PWM line. How these windows combine is still open (design.md section 6).
 
 ### 2.7 Logging
 
@@ -174,7 +173,7 @@ Small interfaces, one implementation each for ESP and the simulator:
 | `hal_wifi` (`hal.h`: scan, connect, disconnect, status, all polled) | esp_hosted / esp_wifi_remote | fake radio: six networks, connected to Home-WiFi at start; a secured network takes any password of 8 to 63 characters |
 | `hal_display`, `hal_touch` | MIPI-DSI and AXS15260D, I2C touch | SDL window and mouse |
 
-The simulator can also replay recorded JSON replies (Open-Meteo, Yahoo) and inject faults (timeout, 429, bad JSON, missing fields) to drive the loading, stale and offline states without the network. This is how the state matrix in design.md section 5 gets tested.
+The simulator can also replay recorded JSON replies (Open-Meteo, Yahoo) and inject faults (timeout, 429, bad JSON, missing fields) to drive the loading, stale and offline states without the network. This is how the states of v2-guide.md section 7 get tested.
 
 ## 4. Network API
 
@@ -221,7 +220,7 @@ Every message is `{ "t": "<type>", ... }`.
 
 The exact fields, units, ranges and handshake (`hello`, `welcome`, `error`) are defined in [../protocol/README.md](../protocol/README.md), with a JSON schema and sample messages next to it. Rates are bytes per second, GB means 2^30 bytes, and the device builds the 60 second trends itself.
 
-Rules: the device ignores unknown fields (forward compatible), drops values outside sane ranges (negative, load over 100, NaN), and builds the `sys` record from what is present. `seq` lets the device notice dropped samples. If the agent loses a sensor mid-run it just stops sending that field and the block disappears on the device (design: PC data is optional). When the link drops, the whole `sys` record goes stale, then the System page content and the Home PC line are dropped after 15 s (existing `TELEMETRY_OFFLINE_AFTER_MS`).
+Rules: the device ignores unknown fields (forward compatible), drops values outside sane ranges (negative, load over 100, NaN), and builds the `sys` record from what is present. `seq` lets the device notice dropped samples. If the agent loses a sensor mid-run it just stops sending that field and the block disappears on the device (design: PC data is optional). When the link drops, the whole `sys` record goes stale, then the System page content and the PC blocks on Home are dropped after 15 s (existing `TELEMETRY_OFFLINE_AFTER_MS`).
 
 The JSON schema and sample messages live in `protocol/` and are used by both the firmware parser tests and the agent's tests.
 
@@ -237,7 +236,7 @@ The owner opens Settings > PC > Pair a PC on the device, which shows a 6-digit c
 
 **Built (v1).** `web/index.html` is one self-contained file (inline CSS and JS, about 7 KB, light and dark by the browser's setting) that edits the stocks watchlist only (add, remove, reorder), with Save and Revert; it re-reads the device every 5 s while nothing is being edited. The simulator serves it from `platform/sim/websrv_sim.c`, a small non-blocking socket server (no library, polled from the main loop, listening on `localhost:8080` only; `--web-port n` changes it, 0 turns it off). CMake compiles the page into the simulator, so it runs from any folder. The board will serve the same file from flash with `esp_http_server` behind the same `webapi_handle`. Not built: symbol search on the page, the sections below.
 
-Static single-page app, gzip, stored in the flash data partition (about 100 to 200 KB budget, starting estimate), no external CDN so it works offline. Sections: Overview (live state, provider status), Stocks (watchlist, key, source), Place and units, Display, Pages, Assets, Weather layout editor (drag and resize, later), About. It talks only to section 4. Plain HTML, CSS and small vanilla JS; no framework or build step unless it proves necessary.
+Static single-page app, gzip, stored in the flash data partition (about 100 to 200 KB budget, starting estimate), no external CDN so it works offline. Sections: Overview (live state, provider status), Stocks (watchlist, key, source), Place and units, Display, Pages, Assets, About. It talks only to section 4. Plain HTML, CSS and small vanilla JS; no framework or build step unless it proves necessary.
 
 ## 6. PC agent
 
@@ -254,8 +253,7 @@ Assumes 16 MB flash and 32 MB PSRAM (confirm from the first boot log).
 | Item | Where | Budget |
 | --- | --- | --- |
 | App image | flash, `factory` (or two OTA slots later) | up to 6 MB |
-| Built-in fonts, icons | in app | about 120 KB |
-| Built-in weather glyphs | flash data partition | 1 to 1.5 MB |
+| Built-in fonts, icons | in app | about 660 KB |
 | Web page | flash data partition | 200 KB |
 | Settings, caches | NVS | under 64 KB |
 | LVGL frame buffers | PSRAM | 2 x 1.7 MB (RGB888) plus rotation buffer |
@@ -278,11 +276,11 @@ Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8
 | --- | --- | --- |
 | M0 Bring-up | Board boots, panel and touch work, SD mounts, Wi-Fi joins, boot log gives flash and PSRAM size | yes |
 | M1 Skeleton | `platform/` HAL, store, settings, scheduler, page container with swipe and top bar, runs in simulator and on the board | partly |
-| M2 Home and Weather | time, location, Open-Meteo provider, glyphs, Home both layouts, Weather page and slot picker | simulator first |
+| M2 Home and Weather | time, location, Open-Meteo provider, weather pictures, Home, Weather page | simulator first |
 | M3 PC link (deferred, no PC yet) | System page on fake telemetry first; protocol and agent MVP later | simulator first |
 | M4 Stocks | Yahoo provider, Stocks page, watchlist editing, Settings category | simulator first |
 
-M4 status: Yahoo provider, refresh job, watchlist and refresh settings in the store, the Stocks page (list and detail, five market states), the add-stock screen and the Settings Stocks category are built and run in the simulator. Remove and reorder (edit mode) and the loading and stale states are built too.
+M4 status: Yahoo provider, refresh job, watchlist and refresh settings in the store, the Stocks page (list and detail, five market states), the add-stock screen and the Settings Stocks category are built and run in the simulator. Remove and reorder (the Edit stocks screen) and the loading and stale states are built too.
 
 M3 status: the device side is done in the simulator: the real WebSocket at `ws://localhost:8080/ws` carries the protocol into the same `pclink` code as the mock agent, so the agent could be written against it. The agent (`pc-agent/`, section 6) now exists as a console program and drives the System page in the simulator with real numbers from the PC; autostart and the tray are not done. Pairing (section 4.5) is built on both sides and works end to end in the simulator; the settings messages it unlocks (`get`, `settings`, `patch`, `patched`) are built too and verified against the simulator with `pc-agent settings` and `pc-agent set`. The agent's own settings screen is not built.
 
@@ -292,7 +290,7 @@ M5 status: the web page's API is `core/webapi.c` (section 4.2): one pure handler
 | M6 Assets | SD packs, Assets screens, Reload | yes |
 | M7 Polish | display schedule, bedside screen, soak | yes |
 
-The simulator-first order lets M2 to M4 proceed while the board is on its way. The UI font sizes are first built with the budgeted set (112, 30, 24, 20 plus the Home clock) and the exceptions listed in design.md are added deliberately.
+The simulator-first order lets M2 to M4 proceed while the board is on its way. The UI font sizes are those of [v2-guide.md](v2-guide.md), section 4.
 
 ## 10. Risks
 

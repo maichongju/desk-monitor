@@ -15,7 +15,7 @@ set(DASH_LVGL_TAG "v9.6.0" CACHE STRING "LVGL release tag")
 # The firmware release build leaves this OFF; -DDASH_DEV_BUILD=OFF shows the release layout here.
 option(DASH_DEV_BUILD "Developer build: performance statistics and the top bar readout" ON)
 
-option(DASH_BUILD_SIM"Build the SDL simulator (OFF = only the unit tests, no SDL/LVGL)" ON)
+option(DASH_BUILD_SIM "Build the SDL simulator (OFF = only the unit tests, no SDL/LVGL)" ON)
 
 if(NOT DASH_BUILD_SIM)
   enable_testing()
