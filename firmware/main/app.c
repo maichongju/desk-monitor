@@ -1,9 +1,13 @@
-/* The dashboard on the board, stage 2: the real pages with sample data, touch and swiping, saved settings, sleep and a
- * clock that survives a restart; no network yet.
- * This file puts the parts together, as simulator/main.c does; only platform/ includes ESP-IDF headers. */
+/* The dashboard on the board: the real pages with touch and swiping, saved settings, sleep, a clock that survives a
+ * restart, Wi-Fi, network time and live weather, stocks and flights. The PC and printer pages wait for their stage.
+ * This file puts the parts together, as simulator/main.c does; only platform/ includes ESP-IDF headers.
+ *
+ * The measuring build can instead show made-up data over a made-up radio (CONFIG_DASH_SAMPLE). */
 #define LOG_TAG "app"
 
 #include <stdio.h>
+
+#include "sdkconfig.h"
 
 #include "base/logger.h"
 #include "base/store.h"
@@ -17,14 +21,12 @@
 #include "printer/printer_link.h"
 #include "printer/printer_setup.h"
 #include "printer_page.h"
-#include "sample_data.h"
 #include "settings.h"
 #include "settings_page.h"
 #include "shell.h"
 #include "stocks/stock_search.h"
 #include "stocks/stocks_fetch.h"
 #include "stocks_page.h"
-#include "stocks_presets.h"
 #include "time_keeper.h"
 #include "system/pairing.h"
 #include "system/pclink.h"
@@ -34,10 +36,18 @@
 #include "printer/printer.h"
 #include "version.h"
 #include "wifi.h"
+#ifdef CONFIG_DASH_SAMPLE
+#include "sample_data.h"
+#include "stocks_presets.h"
 #include "wifi_sim.h"
+#else
+#include "base/scheduler.h"
+#include "feeds.h"
+#endif
 
 #define UI_TICK_MS   250
 #define WIFI_POLL_MS 100
+#define NET_WORKERS  2     /* requests at once; each may hold one secure connection */
 
 static settings_t      settings;
 static store_t         store;
@@ -66,6 +76,7 @@ static bool bind_records(void)
            store_bind(&store, STORE_DEVICE, device_body, sizeof device_body, 60'000);
 }
 
+#ifdef CONFIG_DASH_SAMPLE
 static void on_refresh(void *user)
 {
     (void)user;
@@ -77,6 +88,81 @@ static void on_stock_selected(const char *symbol, void *user)
     (void)user;
     sample_data_choose_stock(symbol);
 }
+#else
+static sched_t  net;       /* the net manager: every job that waits on the network */
+static feeds_t  feeds;
+static pclink_t pc_link;   /* no transport yet: the PC pages say no PC is connected */
+static bool     online, time_asked;
+
+static void on_refresh(void *user)
+{
+    (void)user;
+    feeds_refresh(&feeds);
+}
+
+static void on_stock_selected(const char *symbol, void *user)
+{
+    (void)user;
+    feeds_stock_selected(&feeds, symbol);
+}
+
+static bool no_agent(void *ctx)
+{
+    (void)ctx;
+    return false;
+}
+
+static size_t no_message(void *ctx, char *buf, size_t cap)
+{
+    (void)ctx, (void)buf, (void)cap;
+    return 0;
+}
+
+static bool no_send(void *ctx, const char *msg, size_t len)
+{
+    (void)ctx, (void)msg, (void)len;
+    return false;
+}
+
+static void no_close(void *ctx)
+{
+    (void)ctx;
+}
+
+static void start_feeds(void)
+{
+    sched_init(&net, board_lock_new());
+    net.idle_wait_ms = 100;   /* a triggered job starts within 100 ms */
+    if (!feeds_init(&feeds, &(feeds_cfg_t){.net = &net, .settings = &settings, .store = &store, .clock = board_clock(),
+                                           .http = board_http(),
+                                           .lock_new = board_lock_new})) {
+        LOG_E("cannot add the fetch jobs");
+        return;
+    }
+    (void)feeds_location(&feeds);
+    if (sched_start_workers(&net, board_clock(), board_runner(), NET_WORKERS) == 0) {
+        LOG_E("cannot start the workers: nothing will be fetched");
+    }
+}
+
+/* The network came or went. Requests need the time too, for the certificates' dates: after a power cut the fetching
+ * starts when the network's time is in. */
+static void follow_network(void)
+{
+    hal_wifi_status_t st;
+    board_wifi()->status(board_wifi()->ctx, &st);
+    bool connected = st.state == HAL_WIFI_CONNECTED;
+    if (connected && !time_asked) {   /* from here on it repeats by itself */
+        time_asked = true;
+        board_sntp_start();
+    }
+    bool now_online = connected && board_clock()->unix_s(board_clock()->ctx) > 0;
+    if (now_online && !online) {
+        feeds_reconnected(&feeds);
+    }
+    online = now_online;
+}
+#endif
 
 static void flush_settings(void)
 {
@@ -91,7 +177,11 @@ static void start(void)
     logger_set_clock(lv_tick_get);
     logger_set_level(HAL_LOG_INFO);
     logger_add_sink(board_log_sink());
+#ifdef CONFIG_DASH_SAMPLE
     LOG_I("dashboard %s, sample data", DASH_VERSION);
+#else
+    LOG_I("dashboard %s", DASH_VERSION);
+#endif
 
     hal_kv_t *kv = board_kv();
     settings_init(&settings, kv);
@@ -104,7 +194,9 @@ static void start(void)
     if (!bind_records()) {
         LOG_E("cannot bind the store records");
     }
+#ifdef CONFIG_DASH_SAMPLE
     sample_data_start(&store, &settings, board_clock());
+#endif
 
     static plate_pic_t plate;   /* no picture of the print */
     printer_page_set_picture(&plate);
@@ -114,39 +206,70 @@ static void start(void)
     shell_set_slide(board_slide(), &store);
 
     static city_search_t city;
+#ifdef CONFIG_DASH_SAMPLE
     city_search_init(&city, board_http_offline(), board_runner());
+#else
+    city_search_init(&city, board_http(), board_runner());
+#endif
     settings_page_set_search(&city);
     manual_clock_init(&manual, board_clock());
     time_keeper_start(&manual, &settings, &store);
     time_keeper_step(board_clock()->now_ms(board_clock()->ctx));
     settings_page_set_manual_clock(&manual);
-    wifi_init(&wifi, hal_sim_wifi(board_clock(), true), kv);   /* a made-up radio until stage 3 */
-    (void)wifi_restore(&wifi);
+#ifdef CONFIG_DASH_SAMPLE
+    wifi_init(&wifi, hal_sim_wifi(board_clock(), true), kv);
+#else
+    wifi_init(&wifi, board_wifi(), kv);
+#endif
+    (void)wifi_restore(&wifi);   /* does not wait: the radio starts and joins on its own task */
     settings_page_set_wifi(&wifi);
     shell_set_wifi(&wifi);
     shell_on_refresh(on_refresh, nullptr);
+#ifdef CONFIG_DASH_SAMPLE
     settings_page_set_pairing(&pairing, sample_data_pc_link());
+#else
+    static const hal_pclink_t NO_AGENT = {.connected = no_agent, .recv = no_message, .send = no_send, .close = no_close};
+    pclink_init(&pc_link, &(pclink_cfg_t){.io = &NO_AGENT, .clock = board_clock(), .store = &store,
+                                          .device_version = DASH_VERSION, .settings = &settings});
+    telemetry_init(&pc_link.cur);
+    settings_page_set_pairing(&pairing, &pc_link);
+#endif
     static printer_link_t printer_link;   /* never run */
     settings_page_set_printer(&printer_setup, &store);
     printer_page_set_setup(&printer_setup, "http://dashboard.local/printer-setup", &printer_link);
     static stock_search_t stock_find;
+#ifdef CONFIG_DASH_SAMPLE
     stock_search_init(&stock_find, stocks_preset_search(board_clock()), board_runner());
+#else
+    stock_search_init(&stock_find, board_http(), board_runner());
+#endif
     stocks_page_set_search(&stock_find);
     stocks_page_on_select(on_stock_selected, nullptr);
 
     shell_show_page(PAGE_HOME);
+#ifndef CONFIG_DASH_SAMPLE
+    start_feeds();
+#endif
     stocks_page_select(0);
 #ifdef DASH_BENCH
     logger_set_level(HAL_LOG_DEBUG);
     bench_start(&(bench_ctx_t){.settings = &settings, .kv = kv, .wifi = &wifi, .pairing = &pairing, .printer = &printer_setup,
-                               .manual = &manual, .store = &store});
+                               .manual = &manual, .store = &store,
+#ifndef CONFIG_DASH_SAMPLE
+                               .net = &net, .feeds = &feeds,
+#endif
+    });
 #endif
 }
 
 static void step(uint32_t now)
 {
     shell_frame();
+#ifdef CONFIG_DASH_SAMPLE
     sample_data_step(now);
+#else
+    feeds_poll(&feeds);
+#endif
     time_keeper_step(now);
     if ((int32_t)(now - next_tick) >= 0) {
         next_tick = now + UI_TICK_MS;
@@ -155,6 +278,10 @@ static void step(uint32_t now)
     if ((int32_t)(now - next_wifi) >= 0) {
         next_wifi = now + WIFI_POLL_MS;
         wifi_poll(&wifi);
+#ifndef CONFIG_DASH_SAMPLE
+        follow_network();
+        (void)pclink_run(&pc_link);
+#endif
     }
     settings_tick(&settings, now);
 }

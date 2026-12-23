@@ -189,6 +189,9 @@ openmeteo_status_t openmeteo_parse(const char *text, size_t len, weather_rec_t *
     if (current.p == nullptr) {
         return OPENMETEO_NO_DATA;
     }
+    if (!json_str(json_get(root, "timezone"), out->zone, sizeof out->zone)) {
+        out->zone[0] = '\0';
+    }
     read_tenths(json_get(current, "temperature_2m"), &out->temp);
     read_tenths(json_get(current, "apparent_temperature"), &out->feels);
     read_int(json_get(current, "weather_code"), &out->code);

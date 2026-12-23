@@ -44,6 +44,7 @@ typedef struct {
 /* STORE_WEATHER */
 typedef struct {
     char           city[WEATHER_CITY_MAX];
+    char           zone[TZ_NAME_MAX];  /* the place's time zone (IANA) as the service names it, "" when it did not */
     opt_i16_t      temp, feels;        /* tenths of a degree C */
     opt_i16_t      code, is_day;
     opt_i16_t      high, low;          /* today, tenths of a degree C */

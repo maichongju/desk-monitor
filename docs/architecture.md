@@ -1,6 +1,6 @@
 # System architecture (draft 1)
 
-Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator. On the board, the screen, touch, backlight, saved settings, sleep and a clock set by hand run with sample data; Wi-Fi and everything that needs the network are not built there yet. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
+Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator. On the board, the screen, touch, backlight, saved settings, sleep, Wi-Fi, network time and live weather, stocks and flights run; the PC link, web page and printer are not built there yet. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
 
 ## 1. Parts and how they connect
 
@@ -78,7 +78,7 @@ A provider is a small module with `init`, `tick(now)` and a declared **descripto
 
 | Provider | Source | Writes | Cadence |
 | --- | --- | --- | --- |
-| `time` | SNTP, zone rules (IANA name stored) | `time` | display 1 s, sync at boot and daily |
+| `time` | SNTP; the zone rule of the place (`core/place/tz.c`, IANA name saved) | `time` | display 1 s, sync at boot and daily |
 | `location` | geo-IP lookup (Auto) or search result (Manual) | place, timezone, country | on Wi-Fi change, else once a day |
 | `weather_openmeteo` | Open-Meteo forecast | `weather_*` | 15 to 30 min |
 | `ipgeo` | ipwho.is lookup of the network address (Location, Auto) | place for `weather_fetch` | daily, and on every Wi-Fi join |
@@ -96,7 +96,9 @@ The scheduler (`core/base/scheduler.c`) is also the **net manager**. No code on 
 - **One run per job.** A job is never run by two workers at once, so a provider keeps its state without locking against itself. A trigger that arrives while it runs makes it run again as soon as it ends.
 - **Shared state.** Whatever a provider shares with the UI has a lock (`hal_lock_t`, never recursive; order: the provider's lock, then the store's). The UI changes a provider only through its setters. A run that was overtaken by a change (a new place, a new radius) returns `NET_CANCELLED` and publishes nothing.
 - **Status.** A job returns a `net_result_t` (`core/base/net_status.h`): `NET_OK`, `NET_NOT_FOUND` (a valid "no such thing", counted as success), `NET_NO_CONNECTION`, `NET_TIMEOUT`, `NET_RATE_LIMITED` (with the server's retry-after), `NET_SERVER_ERROR`, `NET_BAD_REPLY`, `NET_CANCELLED` and the catch-all `NET_ERROR_OTHER` (with the platform's raw code). The HAL's `hal_http_result_t` becomes one in a single place, `net_from_http()`. The scheduler backs off by status: no connection looks again every 10 s without climbing the back-off, a rate limit waits at least what the server asked, a cancelled run goes again at once, every other failure doubles from 30 s up to 15 min. `sched_last()` gives a screen the last status of a job.
-- **Leaving a page.** The shell pauses the jobs the new page does not need at once, and `sched_pause()` asks a request already in flight to stop: fetchers pass `sched_cancelled` as `hal_http_req_t.cancelled`, the HAL polls it (libcurl's progress callback, about once a second) and drops the request with `HAL_HTTP_ERR_CANCELLED`, which is `NET_CANCELLED`, so the worker is free within about a second and the plane or symbol is not marked as failed. `sched_stop()` does the same for shutdown. **Arriving** is the other way round: a page's jobs resume only after it has stayed on screen for 400 ms (`PAGE_SETTLE_MS`), so swiping through pages starts no request nobody looks at.
+- **Leaving a page.** The shell pauses the jobs the new page does not need at once, and `sched_pause()` asks a request already in flight to stop: fetchers pass `sched_cancelled` as `hal_http_req_t.cancelled`, the HAL polls it (libcurl's progress callback, about once a second) and drops the request with `HAL_HTTP_ERR_CANCELLED`, which is `NET_CANCELLED`, so the worker is free within about a second and the plane or symbol is not marked as failed. `sched_stop()` does the same for shutdown. **Arriving** is the other way round: a page's jobs resume only after it has stayed on screen for 400 ms (`FEEDS_SETTLE_MS`), so swiping through pages starts no request nobody looks at.
+- **One wiring.** `ui/feeds.c` adds the fetch jobs, pauses them by page and applies settings and a found place, for the simulator and the board alike. With the screen off or showing the bedside clock only the weather goes on (it is what a waking screen shows first, and it brings the time zone); stocks and planes rest and are asked at once on waking.
+- **Workers on the board.** Two, each with a 10 KB stack in PSRAM. Every job runs again when the network comes (back), once the time is known.
 - **Flights** are two jobs for that reason: the positions (high, every 8 s) and the route and type lookups (low, one request per second), so the slow decoration never holds up the radar.
 - **Cheap local jobs** (time, PC link) stay on a second scheduler stepped by the main loop, because the web server they use is polled from there.
 
@@ -105,7 +107,7 @@ The scheduler (`core/base/scheduler.c`) is also the **net manager**. No code on 
 | `ui` (LVGL timer handler) | 5, core 0 | 32 KB (about 7 KB used) | only task that touches LVGL |
 | `slide` | high, core 0 | 4 KB | copies the two page pictures into the frame buffer during a swipe |
 | `touch` | high | 4 KB | reads the touch controller when it signals |
-| LVGL draw threads (2) | LVGL | 32 KB each (under 2 KB used so far) | drawing |
+| LVGL draw threads (2) | LVGL | 8 KB each (about 1.3 KB used) | drawing |
 | `net` workers (2 to 4, `sched_start_workers`) | medium | 8 KB each | the net manager: Wi-Fi events, and every job that waits on the network, taken by priority, one run per job at a time |
 | `httpd` | medium | 6 KB | web page, REST, WebSocket server |
 | `store` (writer) | low | 4 KB | NVS and SD writes, flushes caches |
@@ -165,15 +167,15 @@ Small interfaces, one implementation each for ESP and the simulator:
 
 | Interface | ESP | Simulator |
 | --- | --- | --- |
-| `hal_http_get(url, headers, cb)` | esp_http_client with cert bundle | libcurl, same TLS stack on the PC |
+| `hal_http_t` (`hal.h`: get with a chunked sink, timeout, cancel) | `platform/esp/http.c`: its own GET on esp-tls and `http_parser`, so every wait is short and a cancel takes effect within a fraction of a second; certificate, name and dates always checked (the dates against network time); idle connections are kept and reused | libcurl |
 | `hal_pclink` (`hal.h`: connected, recv, send, close, all polled) | the WebSocket server at `/ws` | `simulator/mock_agent.c`, a mock agent that speaks the protocol (the simulator's controls window switches it between live, absent and the other modes) |
 | `hal_ws_server` | esp_http_server WebSocket | `platform/sim/websrv_sim.c`: the same small socket server as the web page, with the WebSocket framing in `ws_proto.c` (tested on its own); `--pc-link ws` makes it the PC link |
 | `hal_kv` (settings) | NVS | JSON file |
 | `hal_fs` | FATFS on SD and data partition | host folder |
-| wall-clock time | the chip's clock (`platform/esp/services.c`), kept across a reset; `core/time_mark.c` says whether it is real and from whom, `firmware/main/time_keeper.c` publishes it and takes the network's time (stage 3) | system clock |
+| wall-clock time | the chip's clock (`platform/esp/services.c`), kept across a reset; `core/time_mark.c` says whether it is real and from whom. `platform/esp/sntp.c` keeps the network's time as its own offset, so a time set by hand is not overwritten; `firmware/main/time_keeper.c` publishes the clock in the place's zone | system clock, in the place's zone once it is known |
 | `hal_log_sink` | `esp_log` | console and `dash_sim.log` |
-| `hal_clock`, `hal_lock`, `hal_runner` (scheduler and store) | `esp_timer`, FreeRTOS mutex, `xTaskCreate` | host monotonic clock, Win32 or pthread mutexes, one detached thread per net worker; the local scheduler is still stepped by the main loop (`hal_sim_runner` spawns nothing) |
-| `hal_wifi` (`hal.h`: scan, connect, disconnect, status, all polled) | esp_hosted / esp_wifi_remote | fake radio: six networks, connected to Home-WiFi at start; a secured network takes any password of 8 to 63 characters |
+| `hal_clock`, `hal_lock`, `hal_runner` (scheduler and store) | `esp_timer`, FreeRTOS mutex, `xTaskCreate` with the stack in PSRAM | host monotonic clock, Win32 or pthread mutexes, one detached thread per net worker; the local scheduler is still stepped by the main loop (`hal_sim_runner` spawns nothing) |
+| `hal_wifi` (`hal.h`: scan, connect, disconnect, status, all polled) | `platform/esp/wifi.c` over esp_hosted / esp_wifi_remote, all radio calls on one task; when to try again is `core/wifi_link.c`; ESP-IDF keeps no copy of the password (`core/wifi.c` saves it) | fake radio: six networks, connected to Home-WiFi at start; a secured network takes any password of 8 to 63 characters |
 | display and touch (no `hal.h` interface: LVGL's display and input drivers) | MIPI-DSI and AXS15260D, I2C touch (`platform/esp/`) | SDL window and mouse |
 | `hal_backlight` (`hal.h`) | MCPWM | none: the shell draws a see-through layer |
 | `hal_slide` (`hal.h`: begin, show, wait) | two finished pictures copied by the PPA | none: LVGL draws every step |
@@ -253,7 +255,7 @@ Build and run: `go build -o pc-agent` in `pc-agent/` (`pc-agent.exe` on Windows)
 
 ## 7. Memory and storage
 
-16 MB flash and 32 MB PSRAM (confirmed). Measured on the board with every page built, sample data and no network: the program is 1.9 MB of an 8 MB partition, about 94 KB of internal RAM is free (lowest 65 KB while opening pages) and about 8 MB of PSRAM. The `.bss` of `ui/` and `firmware/main/` is placed in PSRAM (`linker.lf`); without that internal RAM runs out. Wi-Fi (stage 3) needs a good part of what is left.
+16 MB flash and 32 MB PSRAM (confirmed). Measured on the board with Wi-Fi and live data: the program is 2.7 MB of an 8 MB partition, about 218 KB of internal RAM stays free after every page has been opened (lowest 217 KB) and about 7.9 MB of PSRAM. What keeps it so: LVGL's memory comes from PSRAM alone (its allocator is in `platform/esp/display.c`; a page is thousands of pieces of a few dozen bytes, and through `malloc()` they took more than 100 KB of internal RAM for good); the program's other allocations over 256 bytes and TLS's go to PSRAM; the `.bss` of `ui/` and `firmware/main/` is placed there (`linker.lf`); LVGL's draw threads have 8 KB stacks and the screen task 20 KB. The radio link's buffers stay internal: with ESP-Hosted's own PSRAM switch the SDIO send fails and the driver restarts the chip.
 
 The budget below was written before the board arrived; the parts not built yet are still estimates, and the image cache and pack caps have to shrink to fit.
 
@@ -297,7 +299,7 @@ M5 status: the web page's API is `core/webapi.c` (section 4.2): one pure handler
 | M6 Assets | SD packs, Assets screens, Reload | yes |
 | M7 Polish | display schedule, bedside screen, soak | yes |
 
-Board stage 1 (2026-12): screen, touch, swiping and backlight run the real pages with sample data. Stage 2: saved settings (NVS), sleep and turning off, and the clock. Wi-Fi and live data follow.
+Board stage 1 (2026-12): screen, touch, swiping and backlight run the real pages with sample data. Stage 2: saved settings (NVS), sleep and turning off, and the clock. Stage 3: Wi-Fi, network time with the place's zone, and live weather, stocks and flights. The PC link, web page and printer follow.
 
 The simulator-first order let M2 to M4 proceed before the board arrived. The UI font sizes are those of [v2-guide.md](v2-guide.md), section 4.
 

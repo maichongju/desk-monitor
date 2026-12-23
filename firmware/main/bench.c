@@ -3,12 +3,22 @@
  *   tap X Y | drag X0 Y0 X1 Y1 MS [HOLD_MS] | release | wiggle X0 X1 Y MS | twice X0 X1 GAP X2 X3 [KEEP] | swipemenu GAP
  *   redraw N | busy MS | dump | frame | mem
  *   set KEY VALUE | get | fill | forget | contract | restart | churn | wake X Y | clock Y M D H MIN
- *   focus SECONDS (0 taps "Time is up" away) | pair 0/1 */
+ *   focus SECONDS (0 taps "Time is up" away) | pair 0/1
+ * With sample data (CONFIG_DASH_SAMPLE) only: weather N | fill | forget | contract | churn, which write test data into
+ * the saved settings. Live only:
+ *   net | scan (starts one) | found (how many the last one saw; no names) | feeds | radio 0/1 (the station off and on) | join wrong/none/saved (a wrong password for the saved network,
+ *   a network that is not there, the saved one again) | rejoin (as typing the saved password again: it is saved once more)
+ *   | wifiscreen (Settings, Wi-Fi) | city NAME (the city search, searching at once) | refresh (every feed now) | fetch URL (one request; the answer's status and first bytes)
+ * No command prints a password, a network name or the place. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+#include "sdkconfig.h"
+#ifdef CONFIG_DASH_SAMPLE
 #include "../../core/tests/kv_contract.h"
+#endif
 #include "bench.h"
 #include "board.h"
 #include "cover.h"
@@ -16,7 +26,12 @@
 #include "menu.h"
 #include "probe.h"
 #include "records.h"
+#ifdef CONFIG_DASH_SAMPLE
 #include "sample_data.h"
+#else
+#include "esp_heap_caps.h"
+#endif
+#include "settings_page.h"
 #include "shell.h"
 #include "slide.h"
 #include "time_mark.h"
@@ -50,8 +65,12 @@ static void get(void)
     }
     place_info_t place = {};
     bool have = settings_get_place(bx.settings, &place);
+#ifdef CONFIG_DASH_SAMPLE
     printf("\nPLACE %d '%s' '%s' '%s' %s %.6f %.6f\n", have, place.place.name, place.region, place.country, place.country_code,
            place.place.latitude, place.place.longitude);
+#else
+    printf("\nPLACE %d, zone known %d\n", have, settings_zone(bx.settings)[0] != '\0');   /* the place itself is private */
+#endif
     char ssid[HAL_KV_STR_MAX] = "", pass[HAL_KV_STR_MAX] = "";
     (void)bx.kv->get_str(bx.kv->ctx, WIFI_KEY_SSID, ssid, sizeof ssid);
     (void)bx.kv->get_str(bx.kv->ctx, WIFI_KEY_PASS, pass, sizeof pass);
@@ -62,6 +81,7 @@ static void get(void)
     printf("USAGE %u of %u entries\n", used, total);
 }
 
+#ifdef CONFIG_DASH_SAMPLE
 /* The largest set of everything that is stored. */
 static void fill(void)
 {
@@ -113,6 +133,118 @@ static void forget(void)
     pairing_forget(bx.pairing);
     printer_setup_forget(bx.printer);
 }
+#else
+/* What the fetch jobs have done. */
+static void feeds_state(void)
+{
+    static const struct {
+        store_id_t  slot;
+        const char *name;
+    } SLOTS[] = {{STORE_WEATHER, "weather"}, {STORE_STOCKS, "stocks"}, {STORE_FLIGHTS, "flights"}};
+    for (size_t i = 0; i < sizeof SLOTS / sizeof SLOTS[0]; i++) {
+        store_info_t info = {};
+        (void)store_info(bx.store, SLOTS[i].slot, clock_now(), &info);
+        printf("FEED %s: version %u, age %lu ms, freshness %d\n", SLOTS[i].name, info.version,
+               (unsigned long)info.age_ms, (int)info.freshness);
+    }
+    const struct {
+        int         id;
+        const char *name;
+    } JOBS[] = {{bx.feeds->weather_job, "weather"}, {bx.feeds->stocks_job, "stocks"}, {bx.feeds->flights_job, "flights"},
+                {bx.feeds->details_job, "details"}, {bx.feeds->geo_job, "ipgeo"}};
+    for (size_t i = 0; i < sizeof JOBS / sizeof JOBS[0]; i++) {
+        net_result_t last = {};
+        bool ran = sched_last(bx.net, JOBS[i].id, &last);
+        printf("JOB %s: enabled %d, failures %d, last %d\n", JOBS[i].name, sched_is_enabled(bx.net, JOBS[i].id),
+               sched_failures(bx.net, JOBS[i].id), ran ? (int)last.status : -1);
+    }
+}
+
+static void net_state(void)
+{
+    hal_wifi_status_t st;
+    board_wifi()->status(board_wifi()->ctx, &st);
+    int64_t ms = 0;
+    bool time = board_net_unix_ms(&ms);
+    printf("NET state %d, signal %d, network time %d (%lld)\n", (int)st.state, (int)st.rssi, time, (long long)(ms / 1000));
+}
+
+static void found(void)
+{
+    size_t high = 0;
+    int    best = -127;
+    for (size_t i = 0; i < bx.wifi->count; i++) {
+        high += bx.wifi->nearby[i].channel >= 32;
+        best = bx.wifi->nearby[i].rssi > best ? bx.wifi->nearby[i].rssi : best;
+    }
+    printf("FOUND %u networks, %u on 5 GHz, strongest %d dBm, scanning %d\n", (unsigned)bx.wifi->count, (unsigned)high,
+           best, bx.wifi->scanning);
+}
+
+static void join(const char *what)
+{
+    if (!strcmp(what, "none")) {
+        printf("JOIN %d\n", wifi_join(bx.wifi, "sd-test-no-such-network", "not-a-password"));
+        return;
+    }
+    char ssid[HAL_WIFI_SSID_MAX + 1] = "";
+    if (!bx.kv->get_str(bx.kv->ctx, WIFI_KEY_SSID, ssid, sizeof ssid) || ssid[0] == '\0') {
+        printf("JOIN no saved network\n");
+    } else if (!strcmp(what, "again")) {
+        char pass[HAL_WIFI_PASS_MAX + 1] = "";
+        (void)bx.kv->get_str(bx.kv->ctx, WIFI_KEY_PASS, pass, sizeof pass);
+        printf("JOIN %d\n", wifi_join(bx.wifi, ssid, pass));
+        memset(pass, 0, sizeof pass);
+    } else if (!strcmp(what, "wrong")) {
+        printf("JOIN %d\n", wifi_join(bx.wifi, ssid, "not-the-password"));   /* saved only if it were right */
+    } else {
+        printf("JOIN %d\n", wifi_join_saved(bx.wifi, ssid));
+    }
+}
+
+/* One request on its own task, with the stack a worker has. */
+typedef struct {
+    char     url[200];
+    size_t   bytes;
+    char     head[161];
+} fetch_t;
+
+static bool take_bytes(void *user, const void *bytes, size_t len)
+{
+    fetch_t    *f = user;
+    const char *data = bytes;
+    for (size_t i = 0; i < len; i++, f->bytes++) {
+        if (f->bytes < sizeof f->head - 1) {
+            f->head[f->bytes] = data[i] >= ' ' && data[i] < 127 ? data[i] : '.';
+        }
+    }
+    return true;
+}
+
+static void fetch_task(void *arg)
+{
+    fetch_t *f = arg;
+    int64_t start = board_us();
+    hal_http_result_t r = board_http()->get(nullptr, &(hal_http_req_t){.url = f->url, .timeout_ms = 30'000},
+                                            take_bytes, f);
+    printf("FETCH err %d status %d retry_after %lu code %d, %u bytes, %lld ms\nFETCH body %s\n", (int)r.err, r.status,
+           (unsigned long)r.retry_after_ms, r.platform_code, (unsigned)f->bytes, (long long)((board_us() - start) / 1000),
+           f->head);
+    free(f);
+}
+
+static void fetch(const char *url)
+{
+    fetch_t *f = heap_caps_calloc(1, sizeof *f, MALLOC_CAP_SPIRAM);
+    if (f == nullptr) {
+        return;
+    }
+    snprintf(f->url, sizeof f->url, "%s", url);
+    if (!board_runner()->spawn(board_runner()->ctx, "fetch", fetch_task, f)) {
+        free(f);
+    }
+}
+#endif
 
 /* Where the pages are, for following a slide. */
 static void trace(void *p)
@@ -148,12 +280,49 @@ static void on_ui(void *p)
         }
     } else if (!strcmp(c->name, "get")) {
         get();
+#ifdef CONFIG_DASH_SAMPLE
     } else if (!strcmp(c->name, "fill")) {
         fill();
     } else if (!strcmp(c->name, "forget")) {
         forget();
     } else if (!strcmp(c->name, "contract")) {
         printf("CONTRACT %d failures\n", kv_contract_check(bx.kv));
+    } else if (!strcmp(c->name, "weather")) {
+        sample_data_weather(c->arg);
+#else
+    } else if (!strcmp(c->name, "feeds")) {
+        feeds_state();
+    } else if (!strcmp(c->name, "net")) {
+        net_state();
+    } else if (!strcmp(c->name, "scan")) {
+        printf("SCAN %d\n", wifi_scan(bx.wifi));
+    } else if (!strcmp(c->name, "found")) {
+        found();
+    } else if (!strcmp(c->name, "radio")) {
+        board_wifi_off(c->arg == 0);
+    } else if (!strcmp(c->name, "join")) {
+        char what[8] = {};
+        (void)sscanf(c->line, "join %7s", what);
+        join(what);
+    } else if (!strcmp(c->name, "city")) {
+        static char typed[40];
+        if (sscanf(c->line, "city %39[^\n]", typed) == 1) {
+            shell_show_settings(true);
+            settings_page_open_city(typed);
+        }
+    } else if (!strcmp(c->name, "refresh")) {
+        feeds_refresh(bx.feeds);
+    } else if (!strcmp(c->name, "rejoin")) {
+        join("again");
+    } else if (!strcmp(c->name, "wifiscreen")) {
+        shell_show_settings(true);
+        settings_page_open_wifi(nullptr);
+    } else if (!strcmp(c->name, "fetch")) {
+        char url[200] = {};
+        if (sscanf(c->line, "fetch %199s", url) == 1) {
+            fetch(url);
+        }
+#endif
     } else if (!strcmp(c->name, "restart")) {
         printf("OK restart\n");
         board_restart();
@@ -179,8 +348,6 @@ static void on_ui(void *p)
         }
     } else if (!strcmp(c->name, "cover")) {
         shell_show_cover((cover_kind_t)c->arg);
-    } else if (!strcmp(c->name, "weather")) {
-        sample_data_weather(c->arg);
     } else if (!strcmp(c->name, "slide")) {
         slide_enable(c->arg);
     } else if (!strcmp(c->name, "state")) {
@@ -375,6 +542,7 @@ static void wake(int x, int y)
     touch_inject(x, y, false);
 }
 
+#ifdef CONFIG_DASH_SAMPLE
 /* Writes without pause, for a reset in the middle of a write (from the PC). */
 static void churn(void)
 {
@@ -388,6 +556,7 @@ static void churn(void)
         probe_sleep_ms(2);
     }
 }
+#endif
 
 static void busy(int ms)
 {
@@ -407,7 +576,7 @@ static void busy(int ms)
 
 static void script(void)
 {
-    static char line[96];
+    static char line[224];
     printf("BENCH ready\n");
     while (true) {
         probe_line(line, sizeof line);
@@ -430,8 +599,10 @@ static void script(void)
             wiggle(a[0], a[1], a[2], a[3]);
         } else if (!strcmp(name, "wake")) {
             wake(a[0], a[1]);
+#ifdef CONFIG_DASH_SAMPLE
         } else if (!strcmp(name, "churn")) {
             churn();
+#endif
         } else if (!strcmp(name, "busy")) {
             busy(a[0]);
         } else if (!strcmp(name, "dump") || !strcmp(name, "frame")) {

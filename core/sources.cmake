@@ -5,6 +5,7 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/base/store.c
     ${CMAKE_CURRENT_LIST_DIR}/base/net_status.c
     ${CMAKE_CURRENT_LIST_DIR}/base/scheduler.c
+    ${CMAKE_CURRENT_LIST_DIR}/base/url.c
     ${CMAKE_CURRENT_LIST_DIR}/settings.c
     ${CMAKE_CURRENT_LIST_DIR}/settings_view.c
     ${CMAKE_CURRENT_LIST_DIR}/keys.c
@@ -29,6 +30,8 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/place/ipgeo.c
     ${CMAKE_CURRENT_LIST_DIR}/place/geocode.c
     ${CMAKE_CURRENT_LIST_DIR}/place/place.c
+    ${CMAKE_CURRENT_LIST_DIR}/place/tz.c
+    ${CMAKE_CURRENT_LIST_DIR}/place/tz_table.c
     ${CMAKE_CURRENT_LIST_DIR}/place/city_search.c
     ${CMAKE_CURRENT_LIST_DIR}/stocks/stocks.c
     ${CMAKE_CURRENT_LIST_DIR}/stocks/yahoo.c
@@ -53,6 +56,7 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/printer/mqtt.c
     ${CMAKE_CURRENT_LIST_DIR}/printer/printer_link.c
     ${CMAKE_CURRENT_LIST_DIR}/wifi.c
+    ${CMAKE_CURRENT_LIST_DIR}/wifi_link.c
     ${CMAKE_CURRENT_LIST_DIR}/manual_clock.c
     ${CMAKE_CURRENT_LIST_DIR}/settings_api.c
     ${CMAKE_CURRENT_LIST_DIR}/webapi.c)

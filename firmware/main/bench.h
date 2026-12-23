@@ -10,6 +10,12 @@
 #include "system/pairing.h"
 #include "wifi.h"
 
+#include "sdkconfig.h"
+#ifndef CONFIG_DASH_SAMPLE
+#include "base/scheduler.h"
+#include "feeds.h"
+#endif
+
 /* What the commands about storage and time work on. */
 typedef struct {
     settings_t      *settings;
@@ -19,6 +25,10 @@ typedef struct {
     printer_setup_t *printer;
     manual_clock_t  *manual;
     store_t         *store;
+#ifndef CONFIG_DASH_SAMPLE
+    sched_t         *net;
+    feeds_t         *feeds;
+#endif
 } bench_ctx_t;
 
 void bench_start(const bench_ctx_t *ctx);

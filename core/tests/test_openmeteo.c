@@ -61,6 +61,7 @@ static void check_day(void)
     weather_rec_t w;
     size_t n = make("2026-11-02T13:30", 1);
     assert(openmeteo_parse(reply, n, &w) == OPENMETEO_OK);
+    assert(strcmp(w.zone, "America/Toronto") == 0);
 
     assert(w.temp.valid && w.temp.v == 180 && w.feels.valid && w.feels.v == 158);
     assert(w.code.valid && w.code.v == 3 && w.is_day.valid && w.is_day.v == 1);

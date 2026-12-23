@@ -6,6 +6,7 @@ else()
 endif()
 set(DASH_UI_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/shell.c
+    ${CMAKE_CURRENT_LIST_DIR}/feeds.c
     ${CMAKE_CURRENT_LIST_DIR}/pages.c
     ${CMAKE_CURRENT_LIST_DIR}/title_bar.c
     ${CMAKE_CURRENT_LIST_DIR}/menu.c

@@ -117,6 +117,23 @@ static bool store_place(const hal_kv_t *kv, const place_info_t *p)
            kv->set_i32(kv->ctx, "loc.lon", (int32_t)lround(p->place.longitude * LOC_SCALE));
 }
 
+const char *settings_zone(const settings_t *s)
+{
+    return s->zone;
+}
+
+void settings_set_zone(settings_t *s, const char *zone, uint32_t now_ms)
+{
+    if (zone == nullptr || tz_rule(zone) == nullptr || strlen(zone) >= sizeof s->zone || strcmp(s->zone, zone) == 0) {
+        return;
+    }
+    snprintf(s->zone, sizeof s->zone, "%s", zone);
+    if (!s->dirty) {
+        s->dirty = true;
+        s->dirty_since_ms = now_ms;
+    }
+}
+
 static bool same_place_info(const place_info_t *a, const place_info_t *b)
 {
     return strcmp(a->place.name, b->place.name) == 0 && strcmp(a->region, b->region) == 0 &&
@@ -247,6 +264,9 @@ void settings_init(settings_t *s, const hal_kv_t *kv)
         memset(&s->place, 0, sizeof s->place);
     }
     load_watch(s);
+    if (kv && kv->get_str && (!kv->get_str(kv->ctx, "loc.tz", s->zone, sizeof s->zone) || tz_rule(s->zone) == nullptr)) {
+        s->zone[0] = '\0';
+    }
     for (int i = 0; i < KEY_COUNT; i++) {
         const key_def_t *k = &keys[i];
         int32_t v = k->def;
@@ -353,6 +373,9 @@ bool settings_flush(settings_t *s)
     }
     if (s->have_place && s->kv->set_str) {
         ok = store_place(s->kv, &s->place) && ok;
+    }
+    if (s->kv->set_str && s->zone[0] != '\0') {
+        ok = s->kv->set_str(s->kv->ctx, "loc.tz", s->zone) && ok;
     }
     if (s->kv->set_str) {
         ok = store_watch(s->kv, s) && ok;

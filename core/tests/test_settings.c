@@ -41,6 +41,7 @@ static void test_everything_fits(void)
         list[i] = names[i];
     }
     settings_set_watchlist(&s, list, STOCKS_MAX, 0);
+    settings_set_zone(&s, "America/Argentina/ComodRivadavia", 0);
     assert(settings_flush(&s));
 
     /* the longest printer token, the pairing and the Wi-Fi network */
@@ -317,6 +318,24 @@ int main(void)
     settings_init(&s, NULL);
     assert(settings_set(&s, "disp.bright", 20, 0) == SET_OK);
     assert(settings_flush(&s) && !s.dirty);
+
+    /* The time zone: unknown at first, only names tz.h knows, saved and read back. */
+    {
+        static hal_sim_kv_t zkv;
+        static settings_t z;
+        hal_sim_kv_open(&zkv, nullptr);
+        settings_init(&z, &zkv.kv);
+        assert(settings_zone(&z)[0] == '\0');
+        settings_set_zone(&z, "Nowhere/Town", 0);
+        settings_set_zone(&z, nullptr, 0);
+        assert(settings_zone(&z)[0] == '\0' && !z.dirty);
+        settings_set_zone(&z, "Asia/Kolkata", 100);
+        assert(z.dirty && settings_flush(&z));
+        settings_set_zone(&z, "Asia/Kolkata", 200);
+        assert(!z.dirty);   /* the same again changes nothing */
+        settings_init(&z, &zkv.kv);
+        assert(strcmp(settings_zone(&z), "Asia/Kolkata") == 0);
+    }
 
     printf("test_settings: ok\n");
     return 0;

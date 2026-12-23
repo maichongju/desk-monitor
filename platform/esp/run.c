@@ -7,7 +7,7 @@
 #include "board.h"
 #include "internal.h"
 
-#define UI_STACK  32768
+#define UI_STACK  20480   /* about 7 KB of it has been seen in use */
 #define HEALTH_MS 60'000
 
 static const char *TAG = "health";

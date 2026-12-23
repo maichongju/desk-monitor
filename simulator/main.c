@@ -32,7 +32,8 @@
 #include "parts_screen.h"
 #include "sim_panel.h"
 #include "base/store.h"
-#include "place/ipgeo.h"
+#include "feeds.h"
+#include "time_mark.h"
 #include "stocks/stock_search.h"
 #include "stocks/stocks_fetch.h"
 #include "stocks_page.h"
@@ -124,7 +125,6 @@ static void link_mock(int n, printer_setup_t *setup, store_t *store, uint32_t no
     LOG_I("mock printer link: %s", LINK_MOCK_NAMES[n]);
 }
 
-constexpr uint32_t PAGE_SETTLE_MS = 400;   /* a page must stay this long before its fetch jobs start: a swipe through starts none */
 constexpr int NET_WORKERS = 2;   /* worker threads of the net manager; the board's memory sets its own number */
 
 static uint32_t sim_now(void)
@@ -170,6 +170,8 @@ static bool time_provider(void *user)
             t = (time_rec_t){.hour = (int8_t)w.hour, .minute = (int8_t)w.minute, .weekday = (int8_t)w.weekday,
                              .month = (int8_t)w.month, .day = (int8_t)w.day};
         }
+    } else if (settings_zone(src->settings)[0] != '\0') {   /* the location's zone, as on the board */
+        (void)time_rec_in_zone(settings_zone(src->settings), (int64_t)time(nullptr), &t);
     } else {
         time_t     tt = time(nullptr);
         struct tm *lt = localtime(&tt);
@@ -396,75 +398,22 @@ static void publish_mock(store_t *store, int preset)
     }
 }
 
-/* Location: the place is the saved one (settings_get_place). Auto looks it up from the network address
- * and saves what it finds; Manual keeps what is saved. With nothing saved yet the weather job stays
- * off, so the page shows loading rather than a guess (Manual falls back to the preset list). A forced
- * --weather-place or a mock preset takes the place over, and the saved place is then left alone. */
+/* Location (feeds.h) has two cases of the simulator's own: a forced --weather-place or a mock preset takes the place
+ * over, and the saved place is then left alone; with nothing saved and Manual chosen, the preset list stands in. */
+static bool g_place_forced;   /* --weather-place was given */
+
+static bool geo_active(const feeds_t *feeds, const sim_ctl_t *ctl)
+{
+    return feeds->cfg.settings->v.loc_auto != 0 && !ctl->mock && !g_place_forced;
+}
+
+/* The simulator's side of the stocks: the canned prices and the chosen symbol. */
 typedef struct {
-    settings_t      *settings;
-    bool             place_forced;   /* --weather-place was given */
-    int              geo_job;
-    int              weather_job;
-    sched_t         *sched;         /* the net manager */
-    weather_fetch_t *weather;
-    const hal_lock_t *lock;         /* guards pending and found: the lookup runs on a worker, the settings belong to the UI */
-    bool             pending;       /* a place was found and is not applied yet */
-    ipgeo_result_t   found;
-} geo_link_t;
-
-static bool geo_active(const geo_link_t *geo, const sim_ctl_t *ctl)
-{
-    return geo->settings->v.loc_auto != 0 && !ctl->mock && !geo->place_forced;
-}
-
-/* Points the weather job at the saved place; false when there is none. */
-static bool use_saved_place(const geo_link_t *geo)
-{
-    place_info_t saved;
-    if (!settings_get_place(geo->settings, &saved)) {
-        return false;
-    }
-    weather_fetch_set_place(geo->weather, &saved.place);
-    return true;
-}
-
-/* Runs on the worker that did the lookup: only hands the place over. The settings are not thread safe. */
-static void on_geo_place(void *user, const ipgeo_result_t *found)
-{
-    geo_link_t *link = user;
-    lock_take(link->lock);
-    link->found = *found;
-    link->pending = true;
-    lock_give(link->lock);
-}
-
-/* The main loop applies a place the lookup found. */
-static void geo_poll(geo_link_t *link)
-{
-    ipgeo_result_t found;
-    lock_take(link->lock);
-    bool have = link->pending;
-    if (have) {
-        found = link->found;
-        link->pending = false;
-    }
-    lock_give(link->lock);
-    if (!have) {
-        return;
-    }
-    settings_set_place(link->settings, &found, sim_now());
-    weather_fetch_set_place(link->weather, &found.place);
-    sched_enable(link->sched, link->weather_job, true, sim_now());
-    LOG_I("live weather for %s (from the network address)", found.place.name);
-}
-
-/* The stocks job follows the watchlist, the refresh interval and the extended-hours switch in the settings. */
-typedef struct {
-    settings_t     *settings;
-    stocks_fetch_t *stocks;
-    store_t        *store;
-    int             mock;                       /* --stocks-mock, or -1 for live data */
-    char            chosen[STOCK_SYMBOL_MAX];   /* on the Stocks page */
+    settings_t *settings;
+    feeds_t    *feeds;
+    store_t    *store;
+    int         mock;                       /* --stocks-mock, or -1 for live data */
+    char        chosen[STOCK_SYMBOL_MAX];   /* on the Stocks page */
 } stocks_link_t;
 
 /* The canned prices follow the list and the chosen stock like the live ones. */
@@ -481,59 +430,28 @@ static void publish_mock_stocks(const stocks_link_t *link)
     }
 }
 
-static void apply_stocks(const stocks_link_t *link, bool list)
-{
-    const settings_t *s = link->settings;
-    if (list) {
-        const char *symbols[STOCKS_MAX];
-        int n = settings_watch_count(s);
-        for (int i = 0; i < n; i++) {
-            symbols[i] = settings_watch_symbol(s, i);
-        }
-        stocks_fetch_set_list(link->stocks, symbols, (size_t)n);
-    }
-    stocks_fetch_set_extended(link->stocks, s->v.st_ext != 0);
-    stocks_fetch_set_refresh(link->stocks, (uint32_t)s->v.st_refresh * 60'000u);
-}
-
 static void on_stock_selected(const char *symbol, void *user)
 {
     stocks_link_t *link = user;
     snprintf(link->chosen, sizeof link->chosen, "%s", symbol);
-    stocks_fetch_set_focus(link->stocks, symbol);
+    feeds_stock_selected(link->feeds, symbol);
     publish_mock_stocks(link);
 }
 
 static void on_stocks_setting(const char *key, void *user)
 {
     if (!strcmp(key, "st.list") || !strcmp(key, "st.refresh") || !strcmp(key, "st.ext")) {
-        apply_stocks(user, !strcmp(key, "st.list"));
         publish_mock_stocks(user);
     }
 }
 
-/* The flights job follows the radius step and the units in the settings (the steps are kilometres in Metric). */
-typedef struct {
-    settings_t      *settings;
-    flights_fetch_t *flights;
-    sched_t         *sched;           /* the net manager, to run the positions job at once */
-    int              positions_job;
-} flights_link_t;
-
 static bool g_flights_changed;   /* a canned flights record is published again at once, with the new radius */
-
-static void apply_flights(const flights_link_t *link)
-{
-    if (flights_fetch_set_radius(link->flights, flights_radius_nm((int)link->settings->v.fl_radius, (int)link->settings->v.fl_units))) {
-        (void)sched_trigger(link->sched, link->positions_job, sim_now());
-    }
-}
 
 static void on_flights_setting(const char *key, void *user)
 {
+    (void)user;
     if (!strcmp(key, "fl.radius") || !strcmp(key, "fl.units")) {
         g_flights_changed = true;
-        apply_flights(user);
     }
 }
 
@@ -546,44 +464,39 @@ static void on_location_setting(const char *key, void *user)
     }
 }
 
-static void apply_ctl(const sim_ctl_t *ctl, sched_t *sched, int weather_job, weather_fetch_t *weather,
-                      store_t *store, geo_link_t *geo)
+static void apply_ctl(const sim_ctl_t *ctl, feeds_t *feeds, store_t *store)
 {
     hal_sim_http_set_offline(ctl->offline);
-    bool auto_place = geo_active(geo, ctl);
-    if (sched_is_enabled(sched, geo->geo_job) != auto_place) {
-        sched_enable(sched, geo->geo_job, auto_place, sim_now());   /* enabling looks again, like a Wi-Fi join */
+    sched_t *net = feeds->cfg.net;
+    bool auto_place = geo_active(feeds, ctl);
+    feeds->own_place = !auto_place;
+    if (ctl->mock || g_place_forced) {
+        (void)sched_enable(net, feeds->geo_job, false, sim_now());
     }
     if (ctl->mock) {
-        sched_enable(sched, weather_job, false, sim_now());
+        (void)sched_enable(net, feeds->weather_job, false, sim_now());
         publish_mock(store, ctl->preset);
         return;
     }
-    if (auto_place || !geo->place_forced) {
-        bool have = use_saved_place(geo);
-        if (auto_place || have) {
-            sched_enable(sched, weather_job, have, sim_now());
-            if (have) {
-                (void)sched_trigger(sched, weather_job, sim_now());   /* the place may have changed: fetch for it now */
-                LOG_I("live weather for the saved place%s", ctl->offline ? " (network offline)" : "");
-            }
-            return;
+    if (!g_place_forced && feeds_location(feeds)) {
+        if (ctl->offline) {
+            LOG_I("network offline");
         }
+        return;
     }
     const place_t *place = sim_place(ctl->place);
     if (place) {
-        weather_fetch_set_place(weather, place);
+        weather_fetch_set_place(&feeds->weather, place);
         LOG_I("live weather for %s%s", place->name, ctl->offline ? " (network offline)" : "");
     }
-    sched_enable(sched, weather_job, true, sim_now());
+    (void)sched_enable(net, feeds->weather_job, true, sim_now());
 }
 
 /* Refresh in the pull-down menu: every feed at once; canned data arrives anew. */
 typedef struct {
-    sched_t         *net;
+    feeds_t         *feeds;
     store_t         *store;
     const sim_ctl_t *ctl;
-    int              jobs[4];
     const stocks_link_t *stocks;
 } refresh_link_t;
 
@@ -591,9 +504,7 @@ static void on_refresh(void *user)
 {
     refresh_link_t *link = user;
     g_data_age_ms = 0;
-    for (size_t i = 0; i < sizeof link->jobs / sizeof link->jobs[0]; i++) {
-        (void)sched_trigger(link->net, link->jobs[i], sim_now());
-    }
+    feeds_refresh(link->feeds);
     if (link->ctl->mock) {
         publish_mock(link->store, link->ctl->preset);
     }
@@ -1057,41 +968,17 @@ int main(int argc, char **argv)
                                                      .period_ms = 1'000}, sim_now());
     int sys_job = sched_add(&sched, &(sched_spec_t){.name = "sys", .run = pclink_run, .user = &pc_link, .period_ms = 250},
                             sim_now());
-    static weather_fetch_t weather;
-    weather_fetch_init(&weather, hal_sim_http_pooled(), hal_sim_clock(), &store, &PLACE_DEFAULT);
-    weather.lock = hal_sim_lock_new();
-    int weather_job = sched_add(&net, &(sched_spec_t){.name = "weather", .run_net = weather_fetch_run, .user = &weather,
-                                                      .period_ms = WEATHER_FETCH_PERIOD_MS, .priority = SCHED_PRIO_NORMAL},
-                                sim_now());
-    static stocks_fetch_t stocks;
+    static feeds_t feeds;
+    g_place_forced = place_forced;
+    if (!feeds_init(&feeds, &(feeds_cfg_t){.net = &net, .settings = &settings, .store = &store, .clock = hal_sim_clock(),
+                                           .http = hal_sim_http_pooled(),
+                                           .lock_new = hal_sim_lock_new})) {
+        LOG_E("cannot add scheduler jobs");
+        return 1;
+    }
     static stocks_link_t stocks_link;
-    stocks_fetch_init(&stocks, hal_sim_http_pooled(), hal_sim_clock(), &store);
-    stocks.lock = hal_sim_lock_new();
-    stocks_link = (stocks_link_t){.settings = &settings, .stocks = &stocks, .store = &store, .mock = -1};
-    apply_stocks(&stocks_link, true);
-    int stocks_job = sched_add(&net, &(sched_spec_t){.name = "stocks", .run_net = stocks_fetch_run, .user = &stocks,
-                                                     .period_ms = STOCKS_RUN_PERIOD_MS, .priority = SCHED_PRIO_NORMAL}, sim_now());
-    static flights_fetch_t flights;   /* the planes around the weather place, from adsb.lol and adsbdb; off with --flights-mock */
-    flights_fetch_init(&flights, hal_sim_http_pooled(), hal_sim_clock(), &store);
-    flights.lock = hal_sim_lock_new();
-    /* Two jobs: the radar itself, and the routes and types that only decorate it, which never hold the radar up. */
-    int flights_job = sched_add(&net, &(sched_spec_t){.name = "flights", .run_net = flights_positions_run, .user = &flights,
-                                                      .period_ms = FLIGHTS_POSITION_PERIOD_MS, .priority = SCHED_PRIO_HIGH}, sim_now());
-    int flights_details_job = sched_add(&net, &(sched_spec_t){.name = "flight-details", .run_net = flights_details_run,
-                                                              .user = &flights, .period_ms = FLIGHTS_RUN_PERIOD_MS,
-                                                              .priority = SCHED_PRIO_LOW}, sim_now());
-    static flights_link_t flights_link;
-    flights_link = (flights_link_t){.settings = &settings, .flights = &flights, .sched = &net, .positions_job = flights_job};
-    apply_flights(&flights_link);
-    static geo_link_t geo;
-    static ipgeo_t ipgeo;
-    geo = (geo_link_t){.settings = &settings, .place_forced = place_forced, .sched = &net,
-                       .weather_job = weather_job, .weather = &weather, .lock = hal_sim_lock_new()};
-    ipgeo_init(&ipgeo, hal_sim_http_pooled(), on_geo_place, &geo);
-    geo.geo_job = sched_add(&net, &(sched_spec_t){.name = "ipgeo", .run_net = ipgeo_run, .user = &ipgeo,
-                                                  .period_ms = IPGEO_FETCH_PERIOD_MS, .priority = SCHED_PRIO_NORMAL}, sim_now());
-    if (time_job < 0 || sys_job < 0 || weather_job < 0 || stocks_job < 0 || flights_job < 0 || flights_details_job < 0 ||
-        geo.geo_job < 0) {
+    stocks_link = (stocks_link_t){.settings = &settings, .feeds = &feeds, .store = &store, .mock = -1};
+    if (time_job < 0 || sys_job < 0) {
         LOG_E("cannot add scheduler jobs");
         return 1;
     }
@@ -1106,7 +993,7 @@ int main(int argc, char **argv)
             fprintf(stderr, "--stocks-mock wants 0..%d\n", STOCKS_PRESET_COUNT - 1);
             return 1;
         }
-        sched_enable(&net, stocks_job, false, sim_now());
+        (void)sched_enable(&net, feeds.stocks_job, false, sim_now());
         stocks_link.mock = stocks_mock;
         publish_mock_stocks(&stocks_link);
         LOG_I("mock stocks: %s", stocks_preset_name(stocks_mock));
@@ -1116,8 +1003,8 @@ int main(int argc, char **argv)
         return 1;
     }
     if (flights_mock >= 0) {
-        sched_enable(&net, flights_job, false, sim_now());   /* canned planes instead of the live feed */
-        sched_enable(&net, flights_details_job, false, sim_now());
+        (void)sched_enable(&net, feeds.flights_job, false, sim_now());   /* canned planes instead of the live feed */
+        (void)sched_enable(&net, feeds.details_job, false, sim_now());
         LOG_I("mock flights: %s", flights_preset_name(flights_mock));
     }
     if (printer_mock >= PRINTER_PRESET_COUNT || printer_mock < -1) {
@@ -1138,7 +1025,7 @@ int main(int argc, char **argv)
                 sim_place_count() - 1, weather_preset_count() - 1);
         return 1;
     }
-    apply_ctl(&ctl, &net, weather_job, &weather, &store, &geo);
+    apply_ctl(&ctl, &feeds, &store);
     if (offline) {
         LOG_I("offline: every HTTP request fails");
     }
@@ -1210,7 +1097,7 @@ int main(int argc, char **argv)
     shell_init(lv_screen_active(), &settings, &store);
     settings_subscribe(&settings, on_location_setting, &ctl);
     settings_subscribe(&settings, on_stocks_setting, &stocks_link);
-    settings_subscribe(&settings, on_flights_setting, &flights_link);
+    settings_subscribe(&settings, on_flights_setting, nullptr);
     static city_search_t city;
     city_search_init(&city, hal_sim_http(), hal_sim_worker_runner());   /* a thread, so typing and drawing go on while it waits */
     settings_page_set_search(&city);
@@ -1224,8 +1111,7 @@ int main(int argc, char **argv)
     settings_page_set_wifi(&wifi);
     shell_set_wifi(&wifi);
     static refresh_link_t refresh_link;
-    refresh_link = (refresh_link_t){.net = &net, .store = &store, .ctl = &ctl, .stocks = &stocks_link,
-                                    .jobs = {weather_job, stocks_job, flights_job, flights_details_job}};
+    refresh_link = (refresh_link_t){.feeds = &feeds, .store = &store, .ctl = &ctl, .stocks = &stocks_link};
     shell_on_refresh(on_refresh, &refresh_link);
     if (focus_how != nullptr && !start_focus(shell_focus(), focus_how)) {
         fprintf(stderr, "--focus wants run, paused or done\n");
@@ -1285,10 +1171,6 @@ int main(int argc, char **argv)
     if (printer_mock >= 0) {
         (void)printer_preset_fill(printer_mock, &printer_pub);
     }
-    bool fetch_flights = false;   /* planes were wanted then; the Home switch changes it without a page change */
-    int fetch_page = -1;       /* the page the fetch jobs were last set up for */
-    uint32_t page_since = 0;   /* when that page came on screen */
-    bool page_settled = false; /* its jobs were resumed (leaving a page pauses at once, arriving waits PAGE_SETTLE_MS) */
 
     int net_workers = sched_start_workers(&net, hal_sim_clock(), hal_sim_worker_runner(), NET_WORKERS);
     if (net_workers > 0) {
@@ -1338,7 +1220,7 @@ int main(int argc, char **argv)
         }
         if (ctl.changed) {
             ctl.changed = false;
-            apply_ctl(&ctl, &net, weather_job, &weather, &store, &geo);
+            apply_ctl(&ctl, &feeds, &store);
             next_mock = now + weather_max_age_ms / 2;
         } else if (ctl.mock && (int32_t)(now - next_mock) >= 0) {
             publish_mock(&store, ctl.preset);   /* keep the mock record fresh like a fetch would */
@@ -1349,54 +1231,8 @@ int main(int argc, char **argv)
             mock_agent_set_mode(&mock_pc, (agent_mode_t)ctl.pc_mode);
             LOG_I("mock PC agent: %s", mock_agent_mode_label((agent_mode_t)ctl.pc_mode));
         }
-        place_t radar_home;
-        weather_fetch_get_place(&weather, &radar_home);
-        bool home_known = settings.have_place || !geo_active(&geo, &ctl);   /* no planes of the default place while home is looked up */
-        if (home_known && flights_fetch_set_place(&flights, radar_home.latitude, radar_home.longitude)) {   /* the radar follows the weather place */
-            (void)sched_trigger(&net, flights_job, sim_now());
-        }
-        geo_poll(&geo);
-        int shown = shell_page();
-        /* Fetch only for the page on screen; Home shows weather, stocks and the closest plane. Leaving a page pauses its jobs at once (a
-         * request in flight is dropped); arriving resumes them only after the page has stayed for PAGE_SETTLE_MS, so
-         * swiping through pages starts no request nobody looks at. The first page of the run starts at once. */
-        bool want_weather = shown == PAGE_HOME || shown == PAGE_WEATHER;
-        bool want_stocks = shown == PAGE_HOME || shown == PAGE_STOCKS;
-        bool want_flights = shown == PAGE_FLIGHTS || (shown == PAGE_HOME && settings.v.home_plane_on != 0);
-        bool first_page = fetch_page < 0;
-        uint32_t fetch_now = sim_now();   /* the clock shell_tick() gets: the warning dot follows what is fetched */
-        if (shown != fetch_page || want_flights != fetch_flights) {
-            fetch_page = shown;
-            fetch_flights = want_flights;
-            page_since = now;
-            page_settled = false;
-            if (!want_weather) {
-                sched_pause(&net, weather_job, true);
-                pages_set_fetching(PAGES_FEED_WEATHER, false, fetch_now);
-            }
-            if (!want_stocks) {
-                sched_pause(&net, stocks_job, true);
-                pages_set_fetching(PAGES_FEED_STOCKS, false, fetch_now);
-            }
-            if (!want_flights) {
-                sched_pause(&net, flights_job, true);
-                sched_pause(&net, flights_details_job, true);
-                pages_set_fetching(PAGES_FEED_FLIGHTS, false, fetch_now);
-            }
-        }
-        if (!page_settled && (first_page || now - page_since >= PAGE_SETTLE_MS)) {
-            page_settled = true;
-            sched_pause(&net, weather_job, !want_weather);
-            sched_pause(&net, stocks_job, !want_stocks);
-            sched_pause(&net, flights_job, !want_flights);
-            sched_pause(&net, flights_details_job, !want_flights);
-            pages_set_fetching(PAGES_FEED_WEATHER, want_weather, fetch_now);
-            pages_set_fetching(PAGES_FEED_STOCKS, want_stocks, fetch_now);
-            pages_set_fetching(PAGES_FEED_FLIGHTS, want_flights, fetch_now);
-            /* The page's own data goes before the cards of Home. */
-            (void)sched_set_priority(&net, weather_job, shown == PAGE_WEATHER ? SCHED_PRIO_HIGH : SCHED_PRIO_NORMAL);
-            (void)sched_set_priority(&net, stocks_job, shown == PAGE_STOCKS ? SCHED_PRIO_HIGH : SCHED_PRIO_NORMAL);
-        }
+        feeds.own_place = !geo_active(&feeds, &ctl);
+        feeds_poll(&feeds);
         sched_step(&sched, sim_now());
         if (net_workers == 0) {
             sched_step(&net, sim_now());

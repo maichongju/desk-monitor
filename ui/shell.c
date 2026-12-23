@@ -210,6 +210,24 @@ static void swipe_ended(lv_event_t *e)
     lv_obj_set_scroll_dir(ui.tv, ui.swipes[ui.page]);
 }
 
+/* LVGL drops a finger's movement towards a direction the tile view may not scroll, so on the first or last page a page
+ * pulled part of the way would not follow the finger back. While the pages move, the directions are those of where they
+ * are. */
+static void swiping(lv_event_t *e)
+{
+    (void)e;
+    if (ui.swipes[ui.page] == LV_DIR_NONE) {
+        return;
+    }
+    int32_t x = lv_obj_get_scroll_x(ui.tv), last = 0;
+    for (int i = 0; i < PAGE_COUNT; i++) {
+        if (ui.swipes[i] != LV_DIR_NONE) {
+            last = LV_MAX(last, lv_obj_get_x(ui.tiles[i]));
+        }
+    }
+    lv_obj_set_scroll_dir(ui.tv, (lv_dir_t)((x > 0 ? LV_DIR_LEFT : 0) | (x < last ? LV_DIR_RIGHT : 0)));
+}
+
 static void tile_changed(lv_event_t *e)
 {
     (void)e;
@@ -465,6 +483,7 @@ static void build_pages(lv_obj_t *parent)
     }
     pages_arrange(ui.tiles, ui.swipes);
     lv_obj_set_scroll_dir(ui.tv, ui.swipes[PAGE_HOME]);
+    lv_obj_add_event_cb(ui.tv, swiping, LV_EVENT_SCROLL, nullptr);
     lv_obj_add_event_cb(ui.tv, swipe_ended, LV_EVENT_SCROLL_END, nullptr);
     lv_obj_add_event_cb(ui.tv, tile_changed, LV_EVENT_VALUE_CHANGED, nullptr);
 }

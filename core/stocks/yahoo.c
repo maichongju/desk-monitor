@@ -52,8 +52,7 @@ uint8_t yahoo_trend_sessions(stock_market_t market)
 const char *const *yahoo_headers(void)
 {
     static const char *const headers[] = {
-        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0 Safari/537.36",
+        "User-Agent: SmartDashboard/0.1",
         nullptr};
     return headers;
 }

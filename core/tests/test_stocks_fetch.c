@@ -266,7 +266,7 @@ int main(void)
     assert(r.count == 3 && strcmp(r.s[0].symbol, "AAPL") == 0 && strcmp(r.s[2].symbol, "NOPE") == 0);
     assert(!r.s[0].have && !r.s[1].have);
 
-    /* One request per run: the symbols in order, with a browser User-Agent. */
+    /* One request per run: the symbols in order, with a User-Agent. */
     net.not_found = "/NOPE?";
     assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 1 && strstr(net.urls[0], "/AAPL?interval=5m") && net.had_agent);
     assert(net_succeeded(stocks_fetch_run(&f)) && net_succeeded(stocks_fetch_run(&f)) && net.calls == 3);

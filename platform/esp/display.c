@@ -14,6 +14,59 @@ static lv_area_t       changed[AREAS], before[AREAS];
 static int             changed_count, before_count;
 static display_stats_t stats;
 
+/* ---- LVGL's memory ----
+ * All of it goes to PSRAM. A page is thousands of pieces of a few dozen bytes, which malloc() would put in internal RAM
+ * (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL): the pages together took more than 100 KB of it, for good. */
+
+#define LVGL_RAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
+
+void *lv_malloc_core(size_t size)
+{
+    return heap_caps_malloc_prefer(size, 2, LVGL_RAM, MALLOC_CAP_DEFAULT);
+}
+
+void *lv_realloc_core(void *p, size_t size)
+{
+    return heap_caps_realloc_prefer(p, size, 2, LVGL_RAM, MALLOC_CAP_DEFAULT);
+}
+
+void lv_free_core(void *p)
+{
+    heap_caps_free(p);
+}
+
+/* The rest of what LVGL asks of its memory: nothing to do here. */
+void lv_mem_init(void)
+{
+}
+
+void lv_mem_deinit(void)
+{
+}
+
+lv_mem_pool_t lv_mem_add_pool(void *mem, size_t bytes)
+{
+    (void)mem, (void)bytes;
+    return nullptr;
+}
+
+void lv_mem_remove_pool(lv_mem_pool_t pool)
+{
+    (void)pool;
+}
+
+void lv_mem_monitor_core(lv_mem_monitor_t *monitor)
+{
+    (void)monitor;
+}
+
+lv_result_t lv_mem_test_core(void)
+{
+    return LV_RESULT_OK;
+}
+
+/* ---- the screen ---- */
+
 static void copy_area(const lv_area_t *a)
 {
     panel_copy(canvas, SCREEN_W, SCREEN_H, a->x1, a->y1, lv_area_get_width(a), lv_area_get_height(a), a->x1, a->y1);

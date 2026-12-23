@@ -9,6 +9,7 @@
 
 #include "hal.h"
 #include "place/place.h"
+#include "place/tz.h"
 #include "stocks/stocks.h"
 
 #ifdef __cplusplus
@@ -70,6 +71,7 @@ typedef struct {
     settings_values_t v;
     place_info_t      place;        /* the last place found or picked; valid when have_place */
     bool              have_place;
+    char              zone[TZ_NAME_MAX];   /* the place's time zone (IANA), "" while unknown */
     char              watch[STOCKS_MAX][STOCK_SYMBOL_MAX];   /* the stocks watchlist, in order */
     int               watch_count;
     const hal_kv_t   *kv;
@@ -112,6 +114,11 @@ bool settings_get_place(const settings_t *s, place_info_t *out);
 /* Saves a place (name not empty, coordinates on the globe; anything else is ignored) and notifies
  * listeners with the key "loc.place" when it differs from the saved one. */
 void settings_set_place(settings_t *s, const place_info_t *place, uint32_t now_ms);
+
+/* The time zone of the place (IANA name, place/tz.h), as the weather service reports it. It is kept apart from the
+ * place because it comes later. "" while unknown. Saved; a name tz.h does not know is ignored. */
+const char *settings_zone(const settings_t *s);
+void        settings_set_zone(settings_t *s, const char *zone, uint32_t now_ms);
 
 /* The stocks watchlist, up to STOCKS_MAX symbols in page order, kept apart from the integer keys because
  * it has text. Defaults to a short starter list until the user edits it. */

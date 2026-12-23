@@ -37,7 +37,8 @@ const session_row_t *yahoo_sessions(stock_market_t market, size_t *count);
  * for pre-market, regular and after hours, but not for overnight, which gives only a price. */
 uint8_t yahoo_trend_sessions(stock_market_t market);
 
-/* Header lines for every request: a browser-style User-Agent (without one Yahoo answers 429). */
+/* Header lines for every request: the program's own name as User-Agent. A request with no name at all is answered 429;
+ * the honest one is accepted (checked 2026-12-23 from the board: prices, year history and search). */
 const char *const *yahoo_headers(void);
 
 /* The URL of the day call or the year call. Returns the length, or 0 if the symbol is not valid or

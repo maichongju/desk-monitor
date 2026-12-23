@@ -8,7 +8,9 @@
 #include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
@@ -38,6 +40,10 @@ static void sleep_ms(void *ctx, uint32_t ms)
 static int64_t unix_s(void *ctx)
 {
     (void)ctx;
+    int64_t unix_ms;
+    if (board_net_unix_ms(&unix_ms)) {   /* also while the chip's clock holds a time set by hand */
+        return unix_ms / 1000;
+    }
     return utc_known ? (int64_t)time(nullptr) : 0;
 }
 
@@ -119,7 +125,7 @@ static void job_run(void *p)
     job_t job = *(job_t *)p;
     vPortFree(p);
     job.entry(job.arg);
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 static bool spawn(void *ctx, const char *name, hal_task_fn_t entry, void *arg)
@@ -130,7 +136,8 @@ static bool spawn(void *ctx, const char *name, hal_task_fn_t entry, void *arg)
         return false;
     }
     *job = (job_t){entry, arg};
-    if (xTaskCreate(job_run, name, 8192, job, 4, nullptr) != pdPASS) {
+    /* A secure request needs some kilobytes of stack; PSRAM has room, internal RAM does not. */
+    if (xTaskCreateWithCaps(job_run, name, 10'240, job, 4, nullptr, MALLOC_CAP_SPIRAM) != pdPASS) {
         vPortFree(job);
         return false;
     }

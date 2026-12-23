@@ -33,7 +33,7 @@ add_test(NAME telemetry COMMAND test_telemetry)
 
 foreach(t test_rec test_store test_scheduler test_settings test_settings_view test_keys test_clockfmt test_logger
          test_json test_weather test_weather_draw test_openmeteo test_weather_view test_weather_fetch test_ipgeo test_geocode test_city_search
-         test_pclink test_stocks test_yahoo test_stocks_fetch test_stock_search test_stock_view test_stock_edit test_wifi test_kv test_screen_power test_time_mark test_home_rows test_home_text test_bedside test_focus test_sysview test_manual_clock test_version test_webapi test_ws_proto test_sha256 test_pairing test_settings_api test_flights test_adsblol test_adsbdb test_flights_fetch test_flights_view test_printer test_printer_view test_hms test_bambu_report test_printer_creds test_printer_setup test_printer_setup_api test_plate_pic test_mqtt test_printer_link test_net_status)
+         test_pclink test_stocks test_yahoo test_stocks_fetch test_stock_search test_stock_view test_stock_edit test_wifi test_kv test_screen_power test_time_mark test_tz test_wifi_link test_url test_home_rows test_home_text test_bedside test_focus test_sysview test_manual_clock test_version test_webapi test_ws_proto test_sha256 test_pairing test_settings_api test_flights test_adsblol test_adsbdb test_flights_fetch test_flights_view test_printer test_printer_view test_hms test_bambu_report test_printer_creds test_printer_setup test_printer_setup_api test_plate_pic test_mqtt test_printer_link test_net_status)
   add_executable(${t} tests/${t}.c)
   target_link_libraries(${t} PRIVATE dash_core dash_hal_sim)
   add_test(NAME ${t} COMMAND ${t})

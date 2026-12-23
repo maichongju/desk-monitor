@@ -61,7 +61,7 @@ static void check_urls(void)
     assert(yahoo_url_day(u, sizeof u, "^gspc", true) > 0 && strstr(u, "/chart/%5EGSPC?"));
     assert(yahoo_url_day(u, sizeof u, "bad sym", true) == 0 && yahoo_url_day(u, sizeof u, "", true) == 0);
     assert(yahoo_url_day(u, 20, "AAPL", true) == 0);
-    assert(yahoo_headers()[0] != nullptr && strncmp(yahoo_headers()[0], "User-Agent: Mozilla/5.0", 23) == 0);
+    assert(yahoo_headers()[0] != nullptr && strcmp(yahoo_headers()[0], "User-Agent: SmartDashboard/0.1") == 0);
     assert(yahoo_headers()[1] == nullptr);
 }
 

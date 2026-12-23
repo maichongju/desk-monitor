@@ -1,0 +1,2 @@
+# The measuring build on live data: add after sdkconfig.bench (see README.md).
+CONFIG_DASH_SAMPLE=n
