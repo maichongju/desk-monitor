@@ -243,10 +243,29 @@ static void test_outage_still_backs_off(void)
     }
 }
 
+/* A refresh by hand: every day call and the chart of the focused stock are due again, and it is known when they are in. */
+static void test_force(void)
+{
+    const char *list[] = {"AAPL", "NVDA"};
+    fresh_list(list, 2);
+    for (int i = 0; i < 3; i++) {
+        assert(net_succeeded(stocks_fetch_run(&f)));
+    }
+    assert(!stocks_fetch_pending(&f) && net.calls == 3);
+    stocks_fetch_force(&f);
+    assert(stocks_fetch_pending(&f));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.urls[3], "/AAPL?interval=5m") && stocks_fetch_pending(&f));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.urls[4], "/NVDA?interval=5m") && stocks_fetch_pending(&f));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.urls[5], "/AAPL?interval=1d&range=1y"));
+    assert(!stocks_fetch_pending(&f));
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 6);
+}
+
 int main(void)
 {
     test_history_follows_the_selection();
     test_outage_still_backs_off();
+    test_force();
     test_one_bad_symbol_does_not_block_the_rest();
     memset(&net, 0, sizeof net);
     fake_now = 0;

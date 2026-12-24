@@ -38,6 +38,7 @@ const lv_image_dsc_t *const icons_24[ICON_COUNT] = {
     [ICON_CODE] = &icon_code_24,
     [ICON_CLOUD] = &icon_cloud_24,
     [ICON_AI] = &icon_ai_24,
+    [ICON_MOON] = &icon_moon_24,
 };
 
 const lv_image_dsc_t *const icons_36[ICON_COUNT] = {
@@ -77,6 +78,7 @@ const lv_image_dsc_t *const icons_36[ICON_COUNT] = {
     [ICON_CODE] = &icon_code_36,
     [ICON_CLOUD] = &icon_cloud_36,
     [ICON_AI] = &icon_ai_36,
+    [ICON_MOON] = &icon_moon_36,
 };
 
 const lv_image_dsc_t *const icons_72[ICON_COUNT] = {
@@ -116,4 +118,5 @@ const lv_image_dsc_t *const icons_72[ICON_COUNT] = {
     [ICON_CODE] = &icon_code_72,
     [ICON_CLOUD] = &icon_cloud_72,
     [ICON_AI] = &icon_ai_72,
+    [ICON_MOON] = &icon_moon_72,
 };

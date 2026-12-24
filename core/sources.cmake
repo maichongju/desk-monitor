@@ -20,6 +20,7 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/screen_power.c
     ${CMAKE_CURRENT_LIST_DIR}/time_mark.c
     ${CMAKE_CURRENT_LIST_DIR}/focus.c
+    ${CMAKE_CURRENT_LIST_DIR}/reload.c
     ${CMAKE_CURRENT_LIST_DIR}/base/logger.c
     ${CMAKE_CURRENT_LIST_DIR}/base/json.c
     ${CMAKE_CURRENT_LIST_DIR}/base/sha256.c

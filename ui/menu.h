@@ -1,4 +1,4 @@
-/* The pull-down menu (docs/v2-guide.md, section 7): brightness, Settings, the Focus timer, Screen off and Refresh. It lies
+/* The pull-down menu (docs/v2-guide.md, section 7): brightness, Settings, the Focus timer, Screen off and Bedside. It lies
  * over whatever page is open. shell.c opens it and says what its words are made of. Only the "ui" task may call these. */
 #ifndef MENU_H
 #define MENU_H
@@ -13,20 +13,15 @@ extern "C" {
 #endif
 
 typedef struct {
-    void (*settings)(void);     /* the gear */
-    void (*wifi)(void);         /* the tile, while the Wi-Fi is lost */
+    void (*settings)(void);     /* the gear; Settings opens on Wi-Fi, which is what a lost connection needs */
     void (*screen_off)(void);
-    void (*refresh)(void);
+    void (*bedside)(void);
     void (*clock)(char *buf, size_t n);   /* the time now, for the top row */
 } menu_actions_t;
 
 /* What the shell knows at this moment. */
 typedef struct {
-    bool     wifi_lost;
-    bool     attention;         /* something in Settings has an explanation: a dot on the gear */
-    bool     updating;          /* a refresh was asked for and has not brought anything yet */
-    bool     have_age;          /* the page that is open has data, this old */
-    uint32_t age_ms;
+    bool attention;             /* something in Settings has an explanation: a dot on the gear */
 } menu_info_t;
 
 /* `settings`, `focus` and `actions` must outlive the UI. The menu starts, pauses and stops the timer; somebody else ticks it. */

@@ -41,12 +41,15 @@ typedef struct {
     uint32_t        since_ms;      /* the untouched time does not count from before this */
     bool            held;          /* focus or code, at the last run */
     bool            clock_hours;   /* at the last run */
+    bool            clock_by_hand; /* SCREEN_CLOCK was started by hand: only a touch ends it (the night still wins) */
 } screen_power_t;
 
 /* The pages, from now on. */
 void screen_power_init(screen_power_t *p, uint32_t now_ms);
 
-/* Set by hand: "Screen off" (SCREEN_OFF), or a screenshot and the measuring build. */
+/* Set by hand: "Screen off" (SCREEN_OFF), "Bedside" (SCREEN_CLOCK), a screenshot and the measuring build. A clock set
+ * this way stays whatever the bedside clock's setting and hours say, until a touch; "Turn off every night" still turns
+ * the screen off over it, and when that night ends the screen does what it does after any night. */
 void screen_power_set(screen_power_t *p, screen_show_t show, uint32_t now_ms);
 
 /* The touch that sent a cover away. */

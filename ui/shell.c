@@ -24,7 +24,6 @@
 #endif
 
 constexpr uint32_t WIFI_GRACE_MS = 5000;       /* a connection that drops for a moment is not "lost" */
-constexpr uint32_t REFRESH_WAIT_MS = 10'000;   /* "Updating" at most this long when nothing arrives */
 constexpr int NIGHT_PERCENT = 78;              /* after sunset: about 20% dimmer */
 /* Where a page stands without the title bar, a pull down that starts above this opens the menu, as on Home. */
 constexpr int PULL_FROM = 80;
@@ -34,8 +33,6 @@ static struct {
     settings_t    *settings;
     const store_t *store;
     const wifi_t  *wifi;
-    void         (*refresh)(void *user);
-    void          *refresh_user;
     lv_obj_t      *tv, *tiles[PAGE_COUNT];
     lv_obj_t      *settings_screen, *bar, *dim;
     const hal_backlight_t *light;          /* nullptr: dim with the see-through layer */
@@ -74,8 +71,6 @@ static struct {
     bool           blanked;                /* off and drawn black: nothing more is drawn */
     bool           waking;                 /* dark until the first picture is drawn */
     uint32_t       tick_now, tick_lv;      /* the last shell_tick()'s clock, and LVGL's at that moment */
-    bool           updating;
-    uint32_t       updating_since;
 #ifdef DASH_DEV_BUILD
     uint16_t       dev_version;
     bool           dev_have;
@@ -413,7 +408,7 @@ void shell_show_menu(bool on)
 
 static void open_settings(void)
 {
-    shell_show_settings(true);   /* it opens on Wi-Fi, so the "No Wi-Fi" tile uses it too */
+    shell_show_settings(true);
 }
 
 static void screen_off(void)
@@ -421,13 +416,9 @@ static void screen_off(void)
     shell_show_cover(COVER_OFF);
 }
 
-static void ask_refresh(void)
+static void bedside(void)
 {
-    if (ui.refresh != nullptr) {
-        ui.refresh(ui.refresh_user);
-    }
-    ui.updating = true;
-    ui.updating_since = lv_tick_get();
+    shell_show_cover(COVER_BEDSIDE);
 }
 
 static uint32_t now_ms_at_touch(void);
@@ -440,8 +431,8 @@ static void clock_text(char *buf, size_t n)
     clockfmt_time(buf, n, nullptr, 0, have ? time.hour : -1, have ? time.minute : 0, ui.settings->v.time_fmt != TIME_FMT_12H);
 }
 
-static const menu_actions_t ACTIONS = {.settings = open_settings, .wifi = open_settings, .screen_off = screen_off,
-                                       .refresh = ask_refresh, .clock = clock_text};
+static const menu_actions_t ACTIONS = {.settings = open_settings, .screen_off = screen_off, .bedside = bedside,
+                                       .clock = clock_text};
 
 /* ---- the all-pages screen ---- */
 
@@ -518,14 +509,8 @@ static const all_pages_actions_t ALL_PAGES_ACTIONS = {
 
 static void refresh_menu(uint32_t now_ms)
 {
-    store_info_t info = {};
-    bool have = store_info(ui.store, page_record((page_id_t)ui.page), now_ms, &info) && info.src != SRC_NONE;
-    if (ui.updating) {
-        uint32_t waited = lv_tick_elaps(ui.updating_since);
-        ui.updating = waited < REFRESH_WAIT_MS && (!have || info.age_ms > waited);
-    }
-    menu_refresh(&(menu_info_t){.wifi_lost = ui.wifi_lost, .attention = pages_attention(now_ms), .updating = ui.updating,
-                                .have_age = have, .age_ms = info.age_ms});
+    bool attention = pages_attention(now_ms);   /* asked every time, so its grace times are noticed */
+    menu_refresh(&(menu_info_t){.attention = attention || ui.wifi_lost});
 }
 
 /* ---- the covers ---- */
@@ -668,12 +653,6 @@ bool shell_wifi_lost(void)
 void shell_set_wifi(const wifi_t *wifi)
 {
     ui.wifi = wifi;
-}
-
-void shell_on_refresh(void (*refresh)(void *user), void *user)
-{
-    ui.refresh = refresh;
-    ui.refresh_user = user;
 }
 
 /* ---- build ---- */

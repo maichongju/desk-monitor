@@ -156,6 +156,29 @@ void stocks_fetch_set_refresh(stocks_fetch_t *f, uint32_t refresh_ms)
     lock_give(f->lock);
 }
 
+void stocks_fetch_force(stocks_fetch_t *f)
+{
+    lock_take(f->lock);
+    make_all_due(f);
+    for (int i = 0; i < f->rec.count; i++) {
+        if (is_focus(f, i)) {
+            f->slot[i].year_done = false;
+        }
+    }
+    lock_give(f->lock);
+}
+
+bool stocks_fetch_pending(stocks_fetch_t *f)
+{
+    lock_take(f->lock);
+    bool pending = false;
+    for (int i = 0; i < f->rec.count; i++) {
+        pending = pending || !f->slot[i].day_done || (is_focus(f, i) && f->rec.s[i].have && !f->slot[i].year_done);
+    }
+    lock_give(f->lock);
+    return pending;
+}
+
 const session_row_t *stocks_sessions(stock_market_t market, size_t *count)
 {
     return yahoo_sessions(market, count);

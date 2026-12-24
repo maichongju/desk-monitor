@@ -8,17 +8,14 @@
 #include "usage_page.h"
 #include "weather_page.h"
 
-static const struct {
-    const char *name;
-    store_id_t  record;
-} PAGES[PAGE_COUNT] = {
-    [PAGE_HOME]    = {"Home", STORE_WEATHER},
-    [PAGE_SYSTEM]  = {"System", STORE_SYS},
-    [PAGE_STOCKS]  = {"Stocks", STORE_STOCKS},
-    [PAGE_WEATHER] = {"Weather", STORE_WEATHER},
-    [PAGE_FLIGHTS] = {"Flights", STORE_FLIGHTS},
-    [PAGE_PRINTER] = {"Printer", STORE_PRINTER},
-    [PAGE_USAGE]   = {"AI usage", STORE_USAGE},
+static const char *const NAMES[PAGE_COUNT] = {
+    [PAGE_HOME]    = "Home",
+    [PAGE_SYSTEM]  = "System",
+    [PAGE_STOCKS]  = "Stocks",
+    [PAGE_WEATHER] = "Weather",
+    [PAGE_FLIGHTS] = "Flights",
+    [PAGE_PRINTER] = "Printer",
+    [PAGE_USAGE]   = "AI usage",
 };
 
 static settings_t *page_settings;
@@ -53,12 +50,7 @@ bool pages_attention(uint32_t now_ms)
 
 const char *page_name(page_id_t id)
 {
-    return id < PAGE_COUNT ? PAGES[id].name : "?";
-}
-
-store_id_t page_record(page_id_t id)
-{
-    return PAGES[id < PAGE_COUNT ? id : 0].record;
+    return id < PAGE_COUNT ? NAMES[id] : "?";
 }
 
 page_id_t page_of_setting(settings_page_t page)

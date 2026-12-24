@@ -11,6 +11,7 @@
 #include "base/store.h"
 #include "flights/flights_fetch.h"
 #include "hal.h"
+#include "pages.h"
 #include "place/ipgeo.h"
 #include "settings.h"
 #include "stocks/stocks_fetch.h"
@@ -48,6 +49,7 @@ typedef struct {
     bool     location_changed;
     bool     zone_due;             /* the place is new and its time zone has not arrived */
     uint16_t weather_version;      /* of the weather record the zone was last taken from */
+    uint32_t refresh_runs[PAGES_FEED_COUNT];   /* feeds_refresh_page(): the run of the job that answers it */
 
     int      page;                 /* -1 before the first poll */
     bool     want_weather, want_stocks, want_flights, settled;
@@ -67,9 +69,17 @@ bool feeds_location(feeds_t *f);
  * (it is what a waking screen shows first); stocks and planes rest and are fetched at once on waking. */
 void feeds_poll(feeds_t *f);
 
-/* Refresh in the menu, or the network is back: every job runs now. */
+/* The network is back, or the measuring build asks: every job runs now. */
 void feeds_refresh(feeds_t *f);
 void feeds_reconnected(feeds_t *f);
+
+/* The refresh icon of Weather or Stocks: fetches that page's data now (weather: with the air quality; stocks: the whole
+ * list and the shown stock's chart). False when nothing is asked: there is no place yet, or the job is backing off after
+ * failures. The pace of the requests and the back-off stay the scheduler's. */
+bool feeds_refresh_page(feeds_t *f, pages_feed_t feed);
+
+/* While the answer to it, or a failure, is still to come. */
+bool feeds_page_refreshing(feeds_t *f, pages_feed_t feed);
 
 /* The stock the Stocks page shows. */
 void feeds_stock_selected(feeds_t *f, const char *symbol);

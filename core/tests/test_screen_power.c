@@ -179,6 +179,60 @@ static void bedside_evening(void)
     CHECK(after(1000, AT(7, 6)) == SCREEN_PAGES);
 }
 
+/* "Bedside" in the menu: the clock by hand, which the clock's own setting and hours do not end. */
+static void clock_by_hand(void)
+{
+    start(0);
+    in.clock_on = false;
+    screen_power_set(&p, SCREEN_CLOCK, now);
+    CHECK(after(1000, AT(12, 0)) == SCREEN_CLOCK);   /* switched off and in the middle of the day */
+    CHECK(after(60 * MIN, AT(13, 0)) == SCREEN_CLOCK);   /* past the sleep time */
+    CHECK(after(MIN, -1) == SCREEN_CLOCK);           /* the time got lost */
+    touch();
+    CHECK(after(1000, AT(13, 1)) == SCREEN_PAGES);
+
+    start(0);
+    screen_power_set(&p, SCREEN_CLOCK, now);
+    CHECK(after(MIN, AT(22, 0)) == SCREEN_CLOCK);
+    CHECK(after(MIN, AT(23, 30)) == SCREEN_CLOCK);
+    CHECK(after(MIN, AT(7, 0)) == SCREEN_CLOCK);     /* the end of the automatic hours */
+    in.clock_on = false;
+    CHECK(after(MIN, AT(8, 0)) == SCREEN_CLOCK);     /* and the switch */
+
+    start(0);                                        /* unknown time from the start */
+    screen_power_set(&p, SCREEN_CLOCK, now);
+    CHECK(after(10 * MIN, -1) == SCREEN_CLOCK);
+
+    /* The night turns it off as it does the automatic clock, and its end does what it does after any night. */
+    start(0);
+    screen_power_set(&p, SCREEN_CLOCK, now);
+    CHECK(after(MIN, AT(23, 59)) == SCREEN_CLOCK);
+    CHECK(after(1000, AT(0, 0)) == SCREEN_OFF);
+    CHECK(p.by == SCREEN_OFF_BY_NIGHT);
+    CHECK(after(MIN, AT(6, 0)) == SCREEN_CLOCK);     /* still the clock's hours */
+    CHECK(after(MIN, AT(7, 0)) == SCREEN_PAGES);     /* an automatic clock again: its hours end it */
+
+    /* Started during the night: the clock for a minute, then off. */
+    start(0);
+    screen_power_set(&p, SCREEN_CLOCK, now);
+    CHECK(after(59'000, AT(2, 0)) == SCREEN_CLOCK);
+    CHECK(after(1000, AT(2, 1)) == SCREEN_OFF);
+
+    /* A Focus timer: the clock may be started; it stays when the time is up, and keeps the night away. */
+    start(0);
+    in.focus = true;
+    screen_power_set(&p, SCREEN_CLOCK, now);
+    CHECK(after(30 * MIN, AT(12, 0)) == SCREEN_CLOCK);
+    CHECK(after(30 * MIN, AT(2, 0)) == SCREEN_CLOCK);
+
+    /* The automatic clock after a hand-started one is automatic. */
+    start(0);
+    screen_power_set(&p, SCREEN_CLOCK, now);
+    touch();
+    CHECK(after(MIN, AT(23, 0)) == SCREEN_CLOCK);
+    CHECK(after(MIN, AT(7, 0)) == SCREEN_PAGES);
+}
+
 static void hold_ends(void)
 {
     start(0);
@@ -216,6 +270,7 @@ int main(void)
     night_setting_off();
     slept_before_the_night();
     bedside_evening();
+    clock_by_hand();
     hold_ends();
     clock_wraps();
     printf("%s\n", failures == 0 ? "PASS" : "FAIL");

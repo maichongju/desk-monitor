@@ -209,6 +209,28 @@ static void test_enable_trigger_and_limits(void)
     assert(sched_add(&s, &(sched_spec_t){.run = job_run, .user = &j, .period_ms = 1}, 0) == -1);
 }
 
+/* What a refresh by hand asks: has the run it wished for finished, and may it wish for one? */
+static void test_trigger_run(void)
+{
+    sched_t s;
+    sched_init(&s, nullptr);
+    job_t j = {.ok = true};
+    int id = sched_add(&s, &(sched_spec_t){.run = job_run, .user = &j, .period_ms = 600'000}, 0);
+    sched_step(&s, 0);
+    assert(sched_runs(&s, id) == 1 && !sched_backing_off(&s, id, 1000));
+    uint32_t done = sched_trigger_run(&s, id, 1000);
+    assert(done == 2 && sched_runs(&s, id) < done);
+    sched_step(&s, 1000);
+    assert(sched_runs(&s, id) == done);
+
+    j.ok = false;
+    sched_trigger(&s, id, 2000);
+    sched_step(&s, 2000);
+    assert(sched_backing_off(&s, id, 3000));                     /* waiting it out */
+    assert(!sched_backing_off(&s, id, 2000 + 600'000));          /* due again */
+    assert(sched_runs(&s, 7) == 0 && sched_trigger_run(&s, 7, 0) == 0 && !sched_backing_off(&s, -1, 0));
+}
+
 static void test_pause(void)
 {
     sched_t s;
@@ -666,6 +688,7 @@ int main(void)
     test_status_backoff();
     test_workers();
     test_cancel();
+    test_trigger_run();
     printf("test_scheduler: ok\n");
     return 0;
 }

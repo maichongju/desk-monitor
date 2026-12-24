@@ -86,6 +86,46 @@ bool sched_trigger(sched_t *s, int id, uint32_t now_ms)
     return true;
 }
 
+uint32_t sched_runs(const sched_t *s, int id)
+{
+    if (!valid_id(s, id)) {
+        return 0;
+    }
+    take(s);
+    uint32_t n = s->jobs[id].runs;
+    give(s);
+    return n;
+}
+
+uint32_t sched_trigger_run(sched_t *s, int id, uint32_t now_ms)
+{
+    if (!valid_id(s, id)) {
+        return 0;
+    }
+    take(s);
+    sched_job_t *j = &s->jobs[id];
+    j->next_due_ms = now_ms;
+    uint32_t done = j->runs + 1;
+    if (j->running) {
+        j->kick = true;
+        done++;   /* the run in progress is not the one asked for */
+    }
+    give(s);
+    return done;
+}
+
+bool sched_backing_off(const sched_t *s, int id, uint32_t now_ms)
+{
+    if (!valid_id(s, id)) {
+        return false;
+    }
+    take(s);
+    const sched_job_t *j = &s->jobs[id];
+    bool waiting = j->failures > 0 && (j->running || overdue_by(now_ms, j->next_due_ms) < 0);
+    give(s);
+    return waiting;
+}
+
 bool sched_enable(sched_t *s, int id, bool enabled, uint32_t now_ms)
 {
     if (!valid_id(s, id)) {

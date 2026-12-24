@@ -7,6 +7,7 @@
 #include "controls.h"
 #include "pages.h"
 #include "records.h"
+#include "reload_icon.h"
 #include "shell.h"
 #include "state_view.h"
 #include "system/usage.h"
@@ -22,8 +23,6 @@ constexpr int DOT_UP = 18;                    /* its top above the name's baseli
 constexpr int RELOAD_UP = 22;                 /* the same of the refresh icon */
 constexpr int AGE_UP = 3;                     /* the age words' baseline above the name's */
 constexpr int AGE_GAP = 14;                   /* between the age and the icon */
-constexpr int TOUCH_W = 96;                   /* the refresh icon's touch area, in the block's corner */
-constexpr int TOUCH_H = 72;
 constexpr uint32_t WAIT_MS = 30'000;          /* "Updating" at most this long */
 
 /* The heights in a block, which is higher without the title bar (layout.h). */
@@ -46,7 +45,8 @@ typedef struct {
 typedef struct {
     limit_t   session, week;
     lv_obj_t *note;
-    lv_obj_t *dot, *age, *reload, *touch;
+    lv_obj_t *dot, *age;
+    reload_icon_t reload;
     int       x;                       /* of the number */
 } half_t;
 
@@ -102,16 +102,8 @@ static void build_half(half_t *h, usage_id_t id, layout_rect_t at)
     words(left, at.y + y->name, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, usage_name(id));
     h->dot = controls_dot(up.page, DOT);
     lv_obj_set_pos(h->dot, left + text_width(STYLE_TITLE, usage_name(id)) + DOT_GAP, at.y + y->name - DOT_UP);
-    h->age = words(right - 24 - AGE_GAP, at.y + y->name - AGE_UP, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "");
-    h->reload = icon_create(up.page, ICON_RELOAD, STYLE_ICON_24, STYLE_TRACK);
-    lv_obj_set_pos(h->reload, right - 24, at.y + y->name - RELOAD_UP);
-    h->touch = lv_obj_create(up.page);
-    lv_obj_remove_style_all(h->touch);
-    lv_obj_set_scrollable(h->touch, false);
-    lv_obj_set_clickable(h->touch, false);
-    lv_obj_set_size(h->touch, TOUCH_W, TOUCH_H);
-    lv_obj_set_pos(h->touch, at.x + at.w - TOUCH_W, at.y);
-    lv_obj_add_event_cb(h->touch, clicked, LV_EVENT_CLICKED, (void *)(uintptr_t)id);
+    h->age = words(right - RELOAD_ICON_W - AGE_GAP, at.y + y->name - AGE_UP, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "");
+    reload_icon_create(&h->reload, up.page, at, PAD, y->name - RELOAD_UP, clicked, (void *)(uintptr_t)id);
     bool codex = id == USAGE_CODEX;
     h->session.number = words(left, at.y + y->session, LV_TEXT_ALIGN_LEFT, STYLE_VALUE, STYLE_TEXT, "");
     h->session.sign = words(left, at.y + y->session, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, "%");
@@ -206,9 +198,7 @@ static void refresh_head(int i, int64_t now, uint32_t age_ms)
         usage_age_words(text, sizeof text, s, now);
     }
     text_set(h->age, text);
-    bool ready = up.rec.linked && !w->on;
-    icon_set_color(h->reload, ready ? STYLE_TEXT : STYLE_TRACK);
-    lv_obj_set_clickable(h->touch, ready);
+    reload_icon_set(&h->reload, up.rec.linked && !w->on, STYLE_TRACK);
 }
 
 void usage_page_on_refresh(void (*ask)(unsigned services, void *user), void *user)
@@ -225,9 +215,8 @@ void usage_page_tap(usage_id_t id)
     up.wait[id] = (wait_t){.on = true, .since = lv_tick_get(), .answers = up.rec.answers[id],
                            .read_at = up.rec.service[id].read_at};
     up.ask(1u << id, up.ask_user);
-    icon_set_color(up.half[id].reload, STYLE_TRACK);
+    reload_icon_set(&up.half[id].reload, false, STYLE_TRACK);
     text_set(up.half[id].age, "Updating");
-    lv_obj_set_clickable(up.half[id].touch, false);
 }
 
 void usage_page_build(lv_obj_t *tile, settings_t *settings)

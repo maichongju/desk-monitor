@@ -7,6 +7,7 @@
 #include "clockfmt.h"
 #include "pages.h"
 #include "records.h"
+#include "reload_icon.h"
 #include "shell.h"
 #include "state_view.h"
 #include "text.h"
@@ -16,6 +17,8 @@
 /* The left block, measured from its top left corner. */
 constexpr int WORDS_X = 25;
 constexpr int TEMPERATURE_X = 20;
+constexpr int RELOAD_RIGHT = 24;   /* the refresh icon, from the top right corner */
+constexpr int RELOAD_TOP = 23;
 
 /* The heights that grow when the title bar is away and the blocks are higher (layout.h). */
 typedef struct {
@@ -59,6 +62,7 @@ static struct {
     int           count;
     bool          built;
     int8_t        day;
+    page_reload_t reload;
     shown_t       shown;
     uint32_t      since;                /* when the page came on screen */
     lv_obj_t     *picture, *temperature, *condition, *feels, *range, *title, *line;
@@ -156,6 +160,8 @@ static void build_words(bool old)
     wp.feels = words(now, WORDS_X, y->line, LEFT, STYLE_BODY, quiet_now);
     wp.range = words(now, now.w - WORDS_X, y->line, RIGHT, STYLE_BODY, quiet_now);
 
+    page_reload_create(&wp.reload, PAGES_FEED_WEATHER, wp.page, now, RELOAD_RIGHT, RELOAD_TOP,
+                       style_dim(STYLE_TEXT, STYLE_WEATHER_UNDER));
     wp.title = words(chart, CHART_WORDS_X, CHART_WORDS_Y, LEFT, STYLE_BODY, quiet);
     wp.line = words(chart, chart.w - CHART_WORDS_X, CHART_WORDS_Y, RIGHT, STYLE_BODY, text);
     weather_chart_build(wp.page, old, wp.shown.bar);
@@ -173,6 +179,7 @@ static void build_words(bool old)
 
 static void build(weather_state_t state)
 {
+    wp.reload.view = (reload_icon_t){};
     lv_obj_clean(wp.page);
     wp.count = 0;
     bool old = state == WEATHER_VIEW_OLD, no_wifi = state == WEATHER_VIEW_NO_WIFI;
@@ -336,6 +343,7 @@ void weather_page_refresh(const store_t *store, uint32_t now_ms)
     if (wp.page == nullptr) {
         return;
     }
+    page_reload_step(&wp.reload);
     store_info_t info = {};
     bool received = store_info(store, STORE_WEATHER, now_ms, &info) && info.src != SRC_NONE;
     time_rec_t time;

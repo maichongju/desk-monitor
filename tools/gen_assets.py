@@ -385,6 +385,13 @@ ICONS = {
     "cloud": [("stroke", "M7 18a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9.5a4.3 4.3 0 0 1 0 8.5z")],
     # The AI usage page: a four-point sparkle and a small plus.
     "ai": [("stroke", "M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8z"), ("stroke", "M19 16v5M16.5 18.5h5")],
+    # "Bedside" in the pull-down menu. Lucide's "moon", https://lucide.dev. Its notice, as the ISC licence asks:
+    #   Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other
+    #   copyright (c) for Lucide are held by Lucide Contributors 2022. Permission to use, copy, modify, and/or
+    #   distribute this software for any purpose with or without fee is hereby granted, provided that the above
+    #   copyright notice and this permission notice appear in all copies. THE SOFTWARE IS PROVIDED "AS IS" AND THE
+    #   AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE.
+    "moon": [("stroke", "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z")],
 }
 
 ICON_SIZES = (24, 36, 72)

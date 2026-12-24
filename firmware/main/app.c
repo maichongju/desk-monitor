@@ -23,6 +23,7 @@
 #include "printer/printer_link.h"
 #include "printer/printer_setup.h"
 #include "printer_page.h"
+#include "reload_icon.h"
 #include "settings.h"
 #include "settings_page.h"
 #include "shell.h"
@@ -168,10 +169,19 @@ static bool bind_records(void)
 }
 
 #ifdef CONFIG_DASH_SAMPLE
-static void on_refresh(void *user)
+static bool refresh_ask(pages_feed_t feed, void *user)
 {
+    (void)feed;
     (void)user;
     sample_data_refresh();
+    return true;
+}
+
+static bool refresh_busy(pages_feed_t feed, void *user)
+{
+    (void)feed;
+    (void)user;
+    return false;   /* made up on the spot */
 }
 
 static void on_stock_selected(const char *symbol, void *user)
@@ -185,11 +195,16 @@ static feeds_t  feeds;
 static pclink_t pc_link;   /* the agent, over the web server's WebSocket */
 static bool     online, time_asked;
 
-static void on_refresh(void *user)
+static bool refresh_ask(pages_feed_t feed, void *user)
 {
     (void)user;
-    feeds_refresh(&feeds);
-    pclink_request_usage(&pc_link, (1u << USAGE_SERVICES) - 1);
+    return feeds_refresh_page(&feeds, feed);
+}
+
+static bool refresh_busy(pages_feed_t feed, void *user)
+{
+    (void)user;
+    return feeds_page_refreshing(&feeds, feed);
 }
 
 static void on_usage_refresh(unsigned services, void *user)
@@ -363,7 +378,7 @@ static void start(void)
     (void)wifi_restore(&wifi);   /* does not wait: the radio starts and joins on its own task */
     settings_page_set_wifi(&wifi);
     shell_set_wifi(&wifi);
-    shell_on_refresh(on_refresh, nullptr);
+    reload_icon_host(&(reload_host_t){.ask = refresh_ask, .busy = refresh_busy});
 #ifndef CONFIG_DASH_SAMPLE
     usage_page_on_refresh(on_usage_refresh, nullptr);
 #endif

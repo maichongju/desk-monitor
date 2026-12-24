@@ -388,6 +388,9 @@ void stocks_page_refresh(const store_t *store, uint32_t now_ms)
         }
         shell_bar_note(PAGE_STOCKS, note, true);
     }
+    if (sp.show == SHOW_PAGE && sp.built && on_page()) {
+        stocks_detail_step();
+    }
     if (sp.built && !lv_obj_is_visible(sp.c.page) && (sp.show != SHOW_PAGE || s.bar == sp.shown.bar)) {
         return;   /* it is brought up to date when it comes on screen */
     }

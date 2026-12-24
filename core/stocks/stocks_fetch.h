@@ -70,6 +70,13 @@ void stocks_fetch_set_focus(stocks_fetch_t *f, const char *symbol);
 void stocks_fetch_set_extended(stocks_fetch_t *f, bool extended);
 void stocks_fetch_set_refresh(stocks_fetch_t *f, uint32_t refresh_ms);
 
+/* A wish for fresh data: every symbol's day call is due again, and the year call of the focused one (its chart). The
+ * pace stays one request a run. */
+void stocks_fetch_force(stocks_fetch_t *f);
+
+/* True while a call that is due at once (after stocks_fetch_force(), or for a new symbol) has not been answered. */
+bool stocks_fetch_pending(stocks_fetch_t *f);
+
 /* The session table of a market for the provider this build uses, for stocks_axis() and stocks_session_at(). */
 const session_row_t *stocks_sessions(stock_market_t market, size_t *count);
 

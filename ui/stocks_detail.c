@@ -6,12 +6,15 @@
 
 #include "chart.h"
 #include "clockfmt.h"
+#include "reload_icon.h"
 #include "stock_line.h"
 #include "text.h"
 
 /* The large block, measured from its top left corner. */
 constexpr int PAD = 23;
 constexpr int NAME_Y = 36;
+constexpr int RELOAD_TOP = 16;      /* the refresh icon, at the right end of the name's line */
+constexpr int RELOAD_ROOM = 38;     /* the icon and the gap before it: the market word stands this far left */
 constexpr int NAME_GAP = 6;
 constexpr int PRICE_Y = 113;
 constexpr int CHANGE_GAP = 20;       /* from the price to the change beside it */
@@ -43,6 +46,7 @@ static const heights_t HEIGHTS[2] = {[true] = {104, 257}, [false] = {148, 301}};
 
 static struct {
     bool      loading, old, bar;
+    page_reload_t reload;
     int       name_w;       /* the room of the name, 0 at first */
     lv_obj_t *symbol, *name, *session, *price, *percent, *money, *currency, *close_word, *close, *close_percent;
     lv_obj_t *chart, *note, *axis[STOCK_CHART_LABELS];
@@ -138,6 +142,7 @@ void stocks_detail_build(stocks_canvas_t *c, bool loading, bool old)
     const int plot_h = HEIGHTS[dt.bar].plot_h;
     const int right = at.w - PAD;
     lv_obj_t *page = c->page;
+    dt.reload.view = (reload_icon_t){};
     dt.loading = loading;
     dt.old = old;
     dt.name_w = 0;
@@ -150,7 +155,8 @@ void stocks_detail_build(stocks_canvas_t *c, bool loading, bool old)
         return;
     }
     dt.name = words(page, PAD, NAME_Y, LEFT, STYLE_BODY, STYLE_QUIET);
-    dt.session = words(page, right, NAME_Y, RIGHT, STYLE_BODY, STYLE_QUIET);
+    dt.session = words(page, right - RELOAD_ROOM, NAME_Y, RIGHT, STYLE_BODY, STYLE_QUIET);
+    page_reload_create(&dt.reload, PAGES_FEED_STOCKS, page, at, PAD, RELOAD_TOP, STYLE_TRACK);
     dt.price = words(page, PAD, PRICE_Y, LEFT, STYLE_VALUE, STYLE_TEXT);
     dt.percent = words(page, PAD, PERCENT_Y, LEFT, STYLE_TITLE, STYLE_QUIET);
     dt.money = words(page, PAD, MONEY_Y, LEFT, STYLE_BODY, STYLE_QUIET);
@@ -182,6 +188,11 @@ void stocks_detail_choose(stocks_canvas_t *c, stock_span_t span)
     }
 }
 
+void stocks_detail_step(void)
+{
+    page_reload_step(&dt.reload);
+}
+
 /* ---- filling ---- */
 
 typedef size_t (*format_fn_t)(char *buf, size_t cap, int32_t value);
@@ -209,7 +220,7 @@ static void move_to(lv_obj_t *label, int x)
 static void fill_name(const char *symbol, const char *name, const char *session)
 {
     int x = PAD + text_width(STYLE_BODY, symbol) + NAME_GAP;
-    int end = grid()->stocks_detail.w - PAD - text_width(STYLE_BODY, session) - 4 * NAME_GAP;
+    int end = grid()->stocks_detail.w - PAD - RELOAD_ROOM - text_width(STYLE_BODY, session) - 4 * NAME_GAP;
     text_set(dt.session, session);
     if (dt.name_w != end - x) {
         dt.name_w = end - x;

@@ -33,6 +33,7 @@
 #include "all_pages_screen.h"
 #include "pages.h"
 #include "parts_screen.h"
+#include "reload_icon.h"
 #include "sim_panel.h"
 #include "base/store.h"
 #include "feeds.h"
@@ -522,7 +523,7 @@ static void apply_ctl(const sim_ctl_t *ctl, feeds_t *feeds, store_t *store)
     (void)sched_enable(net, feeds->weather_job, true, sim_now());
 }
 
-/* Refresh in the pull-down menu: every feed at once; canned data arrives anew. */
+/* The refresh icon of Weather or Stocks: that feed; canned data arrives anew. */
 typedef struct {
     feeds_t         *feeds;
     store_t         *store;
@@ -536,16 +537,30 @@ static void on_usage_refresh(unsigned services, void *user)
     pclink_request_usage(&pc_link, services);
 }
 
-static void on_refresh(void *user)
+static bool canned(const refresh_link_t *link, pages_feed_t feed)
+{
+    return feed == PAGES_FEED_WEATHER ? link->ctl->mock : link->stocks->mock >= 0;
+}
+
+static bool refresh_ask(pages_feed_t feed, void *user)
 {
     refresh_link_t *link = user;
-    pclink_request_usage(&pc_link, (1u << USAGE_SERVICES) - 1);
     g_data_age_ms = 0;
-    feeds_refresh(link->feeds);
-    if (link->ctl->mock) {
-        publish_mock(link->store, link->ctl->preset);
+    if (!canned(link, feed)) {
+        return feeds_refresh_page(link->feeds, feed);
     }
-    publish_mock_stocks(link->stocks);
+    if (feed == PAGES_FEED_WEATHER) {
+        publish_mock(link->store, link->ctl->preset);
+    } else {
+        publish_mock_stocks(link->stocks);
+    }
+    return true;
+}
+
+static bool refresh_busy(pages_feed_t feed, void *user)
+{
+    refresh_link_t *link = user;
+    return !canned(link, feed) && feeds_page_refreshing(link->feeds, feed);
 }
 
 /* --focus: the timer as it is some time after it was started. */
@@ -753,7 +768,7 @@ int main(int argc, char **argv)
     bool stocks_edit = false, stocks_add = false;
     const char *stocks_add_text = nullptr;
     const char *focus_how = nullptr;   /* --focus run, paused or done */
-    bool bedside = false;              /* --bedside: start with the bedside clock, inside its hours */
+    bool bedside = false;              /* --bedside: start with the bedside clock, as from the menu */
     bool show_popup = false, show_settings = false, swipe_test = false;
     bool show_all_pages = false;
     int all_pages_examples = 0;
@@ -1192,7 +1207,7 @@ int main(int argc, char **argv)
     shell_set_wifi(&wifi);
     static refresh_link_t refresh_link;
     refresh_link = (refresh_link_t){.feeds = &feeds, .store = &store, .ctl = &ctl, .stocks = &stocks_link};
-    shell_on_refresh(on_refresh, &refresh_link);
+    reload_icon_host(&(reload_host_t){.ask = refresh_ask, .busy = refresh_busy, .user = &refresh_link});
     usage_page_on_refresh(on_usage_refresh, nullptr);
     if (focus_how != nullptr && !start_focus(shell_focus(), focus_how)) {
         fprintf(stderr, "--focus wants run, paused or done\n");

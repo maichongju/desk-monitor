@@ -13,7 +13,7 @@ constexpr int TILE_Y = 109;
 constexpr int TILE_H = 164;
 constexpr layout_rect_t FOCUS_AT = {19, TILE_Y, 580, TILE_H};
 constexpr layout_rect_t OFF_AT = {613, TILE_Y, 301, TILE_H};
-constexpr layout_rect_t REFRESH_AT = {928, TILE_Y, 301, TILE_H};
+constexpr layout_rect_t BED_AT = {928, TILE_Y, 301, TILE_H};
 constexpr int TILE_BUTTON_Y = 74;
 constexpr int PULL = 40;                 /* a drag this long opens the menu, or closes it upwards */
 constexpr uint32_t HIDE_MS = 8000;       /* it closes this long after the last touch */
@@ -30,7 +30,6 @@ static struct {
     lv_obj_t             *scrim, *panel, *slider, *percent, *dot, *time;
     lv_obj_t             *tile, *idle, *running;                    /* the Focus tile and its two faces */
     lv_obj_t             *title, *aside, *left, *pause;
-    lv_obj_t             *refresh_icon, *refresh_title, *refresh_note;
     lv_timer_t           *hide_timer;
     lv_point_t            from;                                     /* where a drag started */
     bool                  dragging;
@@ -71,24 +70,6 @@ static void refresh_focus(void)
     controls_button_set_icon(mn.pause, paused ? ICON_RESUME : ICON_PAUSE);
 }
 
-static void refresh_tile(void)
-{
-    const menu_info_t *i = &mn.info;
-    lv_color_t color = i->wifi_lost ? STYLE_WARNING : STYLE_TEXT;
-    icon_set(mn.refresh_icon, i->wifi_lost ? ICON_WIFI : ICON_RELOAD, STYLE_ICON_36);
-    icon_set_color(mn.refresh_icon, color);
-    text_set(mn.refresh_title, i->wifi_lost ? "No Wi-Fi" : "Refresh");
-    text_set_color(mn.refresh_title, color);
-    char age[16], words[40];
-    clockfmt_age(age, sizeof age, i->age_ms);
-    snprintf(words, sizeof words, "Updated %s ago", age);
-    text_set(mn.refresh_note, i->wifi_lost       ? "Open Wi-Fi settings"
-                              : i->updating      ? "Updating"
-                              : !i->have_age     ? "Nothing received yet"
-                              : age[0] == '\0'   ? "Updated just now"
-                                                 : words);
-}
-
 static void refresh_time(void)
 {
     char words[16];
@@ -112,7 +93,6 @@ void menu_refresh(const menu_info_t *info)
     if (mn.open) {
         refresh_time();
         refresh_focus();
-        refresh_tile();
         refresh_percent();
         lv_obj_set_hidden(mn.dot, !info->attention);
     }
@@ -345,17 +325,11 @@ static void off_clicked(lv_event_t *e)
     mn.actions->screen_off();
 }
 
-static void refresh_clicked(lv_event_t *e)
+static void bedside_clicked(lv_event_t *e)
 {
     (void)e;
-    if (mn.info.wifi_lost) {
-        menu_close_now();
-        mn.actions->wifi();
-        return;
-    }
-    mn.actions->refresh();
-    mn.info.updating = true;
-    refresh_tile();
+    menu_close_now();
+    mn.actions->bedside();
 }
 
 /* ---- building ---- */
@@ -430,7 +404,7 @@ static void build_focus(void)
 }
 
 /* A tile that is one large button: an icon, a title and a line under it. */
-static lv_obj_t *build_action(layout_rect_t at, icon_t icon, const char *title, const char *note, lv_event_cb_t cb)
+static void build_action(layout_rect_t at, icon_t icon, const char *title, const char *note, lv_event_cb_t cb)
 {
     lv_obj_t *tile = block_create(mn.panel, at, BLOCK_MENU_TILE, GRID_TILE_RADIUS);
     lv_obj_set_style_bg_color(tile, STYLE_MENU_BUTTON, LV_STATE_PRESSED);
@@ -438,7 +412,6 @@ static lv_obj_t *build_action(layout_rect_t at, icon_t icon, const char *title, 
     lv_obj_set_pos(icon_create(tile, icon, STYLE_ICON_36, STYLE_TEXT), PAD, 16);
     words(tile, PAD, 113, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, title);
     words(tile, PAD, 143, LV_TEXT_ALIGN_LEFT, STYLE_LABEL, STYLE_QUIET, note);
-    return tile;
 }
 
 void menu_create(lv_obj_t *parent, settings_t *settings, focus_t *focus, const menu_actions_t *actions)
@@ -462,10 +435,7 @@ void menu_create(lv_obj_t *parent, settings_t *settings, focus_t *focus, const m
     build_brightness();
     build_focus();
     build_action(OFF_AT, ICON_SCREENOFF, "Screen off", "Touch to wake", off_clicked);
-    lv_obj_t *refresh = build_action(REFRESH_AT, ICON_RELOAD, "Refresh", "", refresh_clicked);
-    mn.refresh_icon = lv_obj_get_child(refresh, 0);
-    mn.refresh_title = lv_obj_get_child(refresh, 1);
-    mn.refresh_note = lv_obj_get_child(refresh, 2);
+    build_action(BED_AT, ICON_MOON, "Bedside", "Touch to wake", bedside_clicked);
 
     mn.hide_timer = lv_timer_create(hide_cb, HIDE_MS, nullptr);
     lv_timer_pause(mn.hide_timer);

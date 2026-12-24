@@ -46,6 +46,9 @@ void stocks_detail_build(stocks_canvas_t *c, bool loading, bool old);
 void stocks_detail_shapes(stocks_canvas_t *c);                         /* while loading */
 void stocks_detail_choose(stocks_canvas_t *c, stock_span_t span);   /* the looks of the tiles; stocks_show_blocks() follows */
 
+/* The refresh icon's look, on every refresh of the page while the page itself is shown (not loading, not a message). */
+void stocks_detail_step(void);
+
 /* `s` is nullptr while the stock has no quote. */
 void stocks_detail_refresh(const char *symbol, const stock_t *s, const stock_history_t *history, stock_span_t span, bool extended,
                            bool use24);

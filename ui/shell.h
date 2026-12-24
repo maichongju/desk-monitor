@@ -36,9 +36,6 @@ void shell_frame(void);
 /* The connection, to tell a lost Wi-Fi from old data. `wifi` must outlive the UI; without one it never counts as lost. */
 void shell_set_wifi(const wifi_t *wifi);
 
-/* Refresh in the menu: the host fetches again now. */
-void shell_on_refresh(void (*refresh)(void *user), void *user);
-
 /* Call about 4 times a second: the clock (from STORE_TIME), the Focus timer and each page's state. */
 void shell_tick(uint32_t now_ms);
 

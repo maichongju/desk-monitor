@@ -25,7 +25,6 @@ typedef enum : uint8_t {
 
 const char *page_name(page_id_t id);
 page_id_t   page_of_setting(settings_page_t page);   /* the swipe page of a row of Settings, Pages */
-store_id_t  page_record(page_id_t id);     /* the store record the page shows */
 
 /* Gives the pages what they need beyond the store; call once before page_build(). Both must outlive
  * the UI. */

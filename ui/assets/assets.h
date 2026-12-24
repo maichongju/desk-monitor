@@ -45,6 +45,7 @@ typedef enum : uint8_t {
     ICON_CODE,
     ICON_CLOUD,
     ICON_AI,
+    ICON_MOON,
     ICON_COUNT
 } icon_t;
 
@@ -166,6 +167,9 @@ extern const lv_image_dsc_t icon_cloud_72;
 extern const lv_image_dsc_t icon_ai_24;
 extern const lv_image_dsc_t icon_ai_36;
 extern const lv_image_dsc_t icon_ai_72;
+extern const lv_image_dsc_t icon_moon_24;
+extern const lv_image_dsc_t icon_moon_36;
+extern const lv_image_dsc_t icon_moon_72;
 
 extern const lv_image_dsc_t *const icons_24[ICON_COUNT];
 extern const lv_image_dsc_t *const icons_36[ICON_COUNT];

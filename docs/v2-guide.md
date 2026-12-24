@@ -230,6 +230,7 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 - The page opens on today. A chosen day stays until another is tapped.
 - The title bar shows the city in place of the page's name.
 - Without any data: grey shapes, "No Wi-Fi" when there is none, and "No weather yet" after 20 seconds without an answer.
+- **Refresh**, a 24 px reload icon in the top right corner of the current-weather block, white on the sky colour (see "The refresh icon"). It reads the weather and the air quality. It is there with data, old data too, and in no other state.
 - With the 12-hour clock the sun block leaves out AM and PM; the words "Sunrise" and "Sunset" say it.
 - Which hours belong to a day and every sentence are in `core/weather/weather_view.c`.
 
@@ -243,6 +244,7 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 
 ### The Stocks page **(proposed where the mockup shows nothing)**
 
+- **Refresh**, a 24 px reload icon in the top right corner of the stock's block; the market word stands 38 px to its left (see "The refresh icon"). It reads every stock in the list and the shown stock's chart.
 - The tiles are today, 5 days, 3 months, 6 months and 52 weeks. The first and the last show a range, the others a change. Today opens first; a chosen period stays when the stock changes.
 - A period's change runs from its first close to the live price, so the tile, the line and its colour always agree.
 - A stock without past prices says so in the chart: "No past prices yet", or "No prices for today yet" on today.
@@ -281,6 +283,15 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 - Without any data: grey shapes, "No Wi-Fi" when there is none, and "Printer is offline" after 20 seconds without a report.
 - The picture of the print is decoded once, when it arrives, and kept at 264 x 264.
 - What is shown, the names of the steps and all wording are in `core/printer/printer_view.c`; what counts as a warning is in `core/printer/hms.c`.
+
+### The refresh icon
+
+Only Weather, Stocks and AI usage have one. System, Flights and Printer have none, on purpose.
+
+- The touch area is 96 x 72 in the block's corner. Without Wi-Fi the icon is dim.
+- A tap reads that page's data only. Until new data or a failure, at most 30 seconds, the icon is dim and takes no touch. No words.
+- At most once in 10 seconds a page: a sooner tap, or one while the source is being left alone after failures, only dims the icon for a moment.
+- The piece is `ui/reload_icon.*`; the limits are in `core/reload.c`.
 
 ### The AI usage page
 
@@ -329,10 +340,10 @@ A tile for every page, so that no page is more than two touches away.
 - Tap a block on Home to open its page. The back arrow returns to Home; without the top bar, the all-pages screen does.
 - Swipe left and right to change page, as today. Pages has their order.
 - Swipe up from the bottom edge for all pages (above).
-- Swipe down from the top for the menu: the time, brightness, Settings, Focus, Screen off, Refresh. Without Wi-Fi, Refresh becomes "No Wi-Fi" and opens the Wi-Fi settings. It closes on a tap beside it, a swipe up, or after 8 seconds without a touch. It slides in from the top over the darkened page (0.24 s) and out again (0.18 s); on the board that is one finished picture moving, not a drawing for every step. Settings and Screen off take the screen at once.
+- Swipe down from the top for the menu: the time, brightness, Settings, Focus, Screen off, Bedside. While Wi-Fi is lost the Settings button has the amber dot; Settings opens at Wi-Fi. It closes on a tap beside it, a swipe up, or after 8 seconds without a touch. It slides in from the top over the darkened page (0.24 s) and out again (0.18 s); on the board that is one finished picture moving, not a drawing for every step. Settings, Screen off and Bedside take the screen at once.
 - A tap on a lit "Time is up" or "Print failed" only sends it away. A tap on the running Focus timer opens the menu, where its buttons are.
 - After sunset every page is about 20% dimmer.
-- The bedside clock comes during its hours after one minute without a touch, but not over Settings, an edit screen or a Focus timer. A touch goes back to Home. How it combines with sleep and the night hours is in [design.md](design.md), section 6.
+- The bedside clock comes during its hours after one minute without a touch, but not over Settings, an edit screen or a Focus timer. "Bedside" in the menu (moon, "Touch to wake") shows it at once, at any time of day, also with the automatic one off or the time unknown; it then stays until a touch. A touch goes back to Home. How it combines with sleep and the night hours is in [design.md](design.md), section 6.
 - Nothing else returns or closes by itself.
 
 ### States
@@ -374,6 +385,7 @@ Data is old after 30 minutes for weather, 20 minutes for stocks, 90 seconds for 
   | `ui/stock_line.*` | the small day line and the colour of a change, for Home and Stocks |
   | `ui/keyboard.*` | the keyboard. Which key types what is in `core/keys.c`; with `.symbols` it has capital letters only, for stock symbols |
   | `ui/all_pages_screen.*` | the all-pages screen: its tiles, the swipe up, sliding and scrolling. The rules are in `core/all_pages.c` |
+  | `ui/reload_icon.*` | the refresh icon of Weather, Stocks and AI usage |
   | `ui/title_bar.*`, `ui/menu.*`, `ui/cover.*` | the title bar; the pull-down menu; the black screen and the bedside clock. `ui/shell.c` decides when each is there |
   | `ui/home_page.c` | Home: its left block, where the rows go, touches. Its blocks are in `ui/home_pc.c`, `ui/home_lists.c`, `ui/home_activity.c` and `ui/home_usage.c` |
 

@@ -241,6 +241,37 @@ void feeds_refresh(feeds_t *f)
     }
 }
 
+bool feeds_refresh_page(feeds_t *f, pages_feed_t feed)
+{
+    if (feed != PAGES_FEED_WEATHER && feed != PAGES_FEED_STOCKS) {
+        return false;
+    }
+    int      job = feed == PAGES_FEED_WEATHER ? f->weather_job : f->stocks_job;
+    uint32_t now = now_ms(f);
+    if (!sched_is_enabled(f->cfg.net, job) || sched_backing_off(f->cfg.net, job, now)) {
+        return false;
+    }
+    if (feed == PAGES_FEED_STOCKS) {
+        stocks_fetch_force(&f->stocks);
+    }
+    f->refresh_runs[feed] = sched_trigger_run(f->cfg.net, job, now);
+    return true;
+}
+
+bool feeds_page_refreshing(feeds_t *f, pages_feed_t feed)
+{
+    if (feed == PAGES_FEED_WEATHER) {
+        return sched_runs(f->cfg.net, f->weather_job) < f->refresh_runs[feed];
+    }
+    if (feed != PAGES_FEED_STOCKS || !stocks_fetch_pending(&f->stocks)) {
+        return false;
+    }
+    /* A list takes a run for each call; one that failed ends the wait. */
+    net_result_t last;
+    return sched_runs(f->cfg.net, f->stocks_job) < f->refresh_runs[feed] || !sched_last(f->cfg.net, f->stocks_job, &last) ||
+           net_succeeded(last) || last.status == NET_CANCELLED;
+}
+
 void feeds_reconnected(feeds_t *f)
 {
     (void)sched_trigger(f->cfg.net, f->geo_job, now_ms(f));   /* another network may be another place */

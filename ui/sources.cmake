@@ -10,6 +10,7 @@ set(DASH_UI_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/pages.c
     ${CMAKE_CURRENT_LIST_DIR}/title_bar.c
     ${CMAKE_CURRENT_LIST_DIR}/menu.c
+    ${CMAKE_CURRENT_LIST_DIR}/reload_icon.c
     ${CMAKE_CURRENT_LIST_DIR}/all_pages_screen.c
     ${CMAKE_CURRENT_LIST_DIR}/cover.c
     ${CMAKE_CURRENT_LIST_DIR}/home_page.c
