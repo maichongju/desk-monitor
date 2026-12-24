@@ -36,6 +36,10 @@ Swipe left and right to change page, up from the bottom edge for [all pages](doc
 
 The simulator runs the same screens in a window, with live or made-up data. See [simulator/README.md](simulator/README.md).
 
+### Install a ready-built version
+
+Take the files from the [releases](https://github.com/maichongju/desk-monitor/releases) and follow [docs/building.md](docs/building.md#install-a-ready-built-version). No ESP-IDF needed.
+
 ### Build and flash the board
 
 With [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) 6.1 and the board's "Serial" USB-C port connected:

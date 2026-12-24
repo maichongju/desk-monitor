@@ -1,6 +1,21 @@
 # Build and flash the board
 
-## You need
+## Install a ready-built version
+
+Only for the board and screen of [hardware.md](hardware.md). You need Python, and the files of a [release](https://github.com/maichongju/desk-monitor/releases). Connect the board's "Serial" USB-C port, then:
+
+```sh
+pip install "esptool>=5.3"
+```
+
+| | Command |
+| --- | --- |
+| A new board. **Erases saved settings**, Wi-Fi and pairing included | `python -m esptool --chip esp32p4 -p <port> write-flash 0x0 smart-dashboard-<version>-full.bin` |
+| A board that already runs it. Keeps the settings | `python -m esptool --chip esp32p4 -p <port> write-flash 0x10000 smart-dashboard-<version>-update.bin` |
+
+`<port>` is the serial port, such as `COM5` on Windows. A new board may also need ESP-Hosted on its Wi-Fi chip, see below.
+
+## To build it you need
 
 - The board and screen of [hardware.md](hardware.md).
 - [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) 6.1. Exact versions of everything: [versions.md](versions.md).
