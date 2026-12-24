@@ -96,13 +96,17 @@ This project is not affiliated with any of them.
 | [docs/versions.md](docs/versions.md) | Exact versions used |
 | [docs/pc-screen-plan.md](docs/pc-screen-plan.md), [docs/finnhub-notes.md](docs/finnhub-notes.md) | An idea that is not built, and a stock source that is not used |
 
-## Third-party parts
+## License
 
-| Part | Licence |
+[MIT](LICENSE). It covers this project's own code, not the parts below, which keep their own licenses, nor the data services above, which have their own terms.
+
+### Third-party parts
+
+| Part | License |
 | --- | --- |
 | [LVGL](https://lvgl.io) (downloaded by the build) | MIT |
 | ESP-IDF and Espressif's components (downloaded by the build) | mostly Apache-2.0; see each component |
 | Panel driver in `platform/esp/axs15260/`, unchanged from the board maker | Apache-2.0, [text](platform/esp/axs15260/LICENSE) |
 | Archivo font | SIL Open Font License 1.1, [text](tools/fonts/OFL-Archivo.txt) |
 | Moon icon, from [Lucide](https://lucide.dev) | ISC, notice in `tools/gen_assets.py` |
-| Printer messages in `core/printer/hms_table.c` | texts from Bambu Lab's public list of codes |
+| Printer messages in `core/printer/hms_table.c` | texts by Bambu Lab, from its public list of codes; not covered by the MIT license |
