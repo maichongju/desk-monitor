@@ -32,4 +32,4 @@ While the market is open: 8 quotes plus 1 status call per minute is 9 of 60. Met
 
 ## If it is added
 
-The provider interface and capability flags already allow it. It would need a Data source switch in Settings > Stocks (shown only when both providers are built), a key stored in its own NVS entry and set from the web page or PC app, an amber "no key" note that falls back to Yahoo, and the Kconfig switches for primary and fallback. The Settings mock in the settings mockup still shows these screens.
+The provider interface and capability flags already allow it. It would need a Data source switch in Settings > Stocks (shown only when both providers are built), a key stored in its own NVS entry and set from the web page or PC app, an amber "no key" note that falls back to Yahoo, and the Kconfig switches for primary and fallback.

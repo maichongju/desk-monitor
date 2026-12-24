@@ -1,6 +1,6 @@
 # Design
 
-What the dashboard does, where its data comes from and what is planned. How it looks and behaves on the screen is in [v2-guide.md](v2-guide.md), and how the software is built is in [architecture.md](architecture.md). The pages, settings and data layers are built in the simulator; parts marked "not built" are plans.
+What the dashboard does, where its data comes from and what is planned. How it looks and behaves on the screen is in [v2-guide.md](v2-guide.md), and how the software is built is in [architecture.md](architecture.md). Everything here is built, on the board and in the simulator, except the parts marked "not built".
 
 ## 1. What it is
 
@@ -35,7 +35,7 @@ The device ships as a minimal built-in version that is complete on its own, and 
 Rules:
 - The built-in tier must be fully usable alone. A missing, unreadable or corrupt SD card falls back to built-in content and never leaves a blank screen.
 - Each extended item is declared by a small manifest file. Anything not in a valid manifest is ignored, and every extended item names its built-in fallback.
-- The flash budget is for the built-in tier only: fonts about 430 KB and icons about 230 KB (the `.bin` files in `ui/assets/`). The SD tier has no flash cost.
+- The flash budget is for the built-in tier only: fonts about 440 KB and icons about 260 KB (the `.bin` files in `ui/assets/`). The SD tier has no flash cost.
 
 The structure of the extended tier is in the next section.
 
@@ -92,7 +92,7 @@ Status: not built. Agreed in discussion, except the items under "Still open" bel
 - Theme or layout cannot be read: the built-in theme or layout.
 - Card missing at boot, unreadable, or removed while running: all of the above at once, so the screen is the built-in screen. Settings names the cause; reinserting the card (or a reboot) retries.
 
-**Loading and memory.** RAM size is not confirmed (32 MB PSRAM assumed), so memory is a budget rather than "load everything once":
+**Loading and memory.** The board has 32 MB of PSRAM, of which about 11 MB is free with every page opened, so memory is a budget rather than "load everything once":
 - Fonts (and themes, layouts, manifests) of the active pack are read into PSRAM at boot or when the card is inserted. They are small, and the text path then never touches the card.
 - Images are loaded on demand when a page is shown and kept in a size-limited cache (starting value 8 MB, to be tuned on the device). Evicted images are re-read from the card; a failed read uses the placeholder above.
 - Animated glyphs load only the frames of the glyph currently on screen.
@@ -112,11 +112,7 @@ Status: not built. Agreed in discussion, except the items under "Still open" bel
 Still open:
 - Whether a pack's theme replaces the built-in default theme or is offered as an extra choice next to default and dark. For now it replaces the default and dark stays built-in.
 - Converter: the developer prepares the files and packs. The user only copies finished pack folders onto the card and never converts anything. The converter is a developer tool (PC side, never on the device) and its form is left to implementation.
-- Real PSRAM and flash sizes, to be confirmed from the first boot log. What the board's own materials say, so far:
-  - Flash: the vendor firmware is built for 16 MB, with a 6 MB app partition (it embeds the Wi-Fi chip's firmware) and an about 8 MB FAT data partition. A 4 MB chip could not hold that image, so 16 MB is very likely. The schematic's "32M" is probably 32 Mbit for another chip, not this one.
-  - PSRAM: the module name points to 32 MB. The vendor config does not set a size and detects it at boot.
-  - The vendor firmware runs its code from PSRAM and uses PSRAM for the display buffers, so not all 32 MB is free. A rough guess is 12 to 20 MB free for the dashboard: two or three full-screen buffers are about 3.5 to 5 MB at RGB888, the app image is up to about 6 MB, and Wi-Fi and LVGL take the rest. The 8 MB + 8 MB budgets above fit in that guess but leave little spare, so they stay starting values.
-  - The SD card shares one controller with the Wi-Fi chip, so card reads and Wi-Fi traffic wait for each other. This is another reason to cache what is on screen and not stream from the card.
+- The SD card shares one controller with the Wi-Fi chip, so card reads and Wi-Fi traffic wait for each other: cache what is on screen and do not stream from the card.
 
 ## 3. Modules
 
@@ -126,9 +122,10 @@ A module is a data provider plus one or more widgets.
 | --- | --- | --- | --- | --- |
 | Clock and date | `time.now` | Network time (SNTP), local timezone setting | Device | 1 s display, sync at boot and daily |
 | Weather | `weather.now`, `weather.forecast` | Open-Meteo (no API key, personal use) | Device | 15-30 min, cached |
-| Stocks | `stocks.<symbol>` | Yahoo chart endpoint (see Stock providers) | Device, or PC agent pushes | 1 min while market open, slower when closed, cached |
+| Stocks | `stocks.<symbol>` | Yahoo chart endpoint (see Stock providers) | Device | 1 min while market open, slower when closed, cached |
 | Flights | `flights` (the aircraft around home) | adsb.fi point query for positions (no key; at most one request a second, a visible credit; adsb.lol, used before, allows 500 requests a day only), adsbdb.com for each plane's route, airline and type (no key; the route is a guess from the callsign) | Device | positions every 8 s; one lookup per new plane and detail, kept in a 64-plane cache |
 | System monitor | `sys.cpu`, `sys.gpu`, `sys.ram`, `sys.net` | PC agent | PC | 1 s |
+| AI usage | `usage` | PC agent | PC | 5 min, and on a tap |
 | 3D printer | `printer` | Bambu Cloud (see [printer-design.md](printer-design.md)) | Device | pushed |
 | Device status | `device.*` | Firmware | Device | on change |
 
@@ -223,16 +220,13 @@ Rules:
 **How the US sessions work (all times Eastern, which is also Toronto time).**
 - Pre-market about 4:00 to 9:30, regular 9:30 to 16:00 (Mon to Fri), after hours about 16:00 to 20:00. Some brokers open pre-market later (7:00 is common), so the available hours depend on the broker, not only the market.
 - Overnight is roughly 20:00 to 4:00 on Sunday to Thursday evenings. It is run by brokers through alternative venues (Blue Ocean ATS is the main one, also Bruce Markets and Moon ATS), not by NYSE or Nasdaq. Its price data is a separate feed that free quote APIs may not carry.
-- This is changing. Nasdaq has filed for near 24-hour weekday trading with a target of Sunday 6 December 2026, if the SEC approves and the consolidated data feed is ready. NYSE has initial SEC approval for a 22-hour weekday schedule. Sources disagree on exact start times (20:00 or 21:00 for overnight), and the status of the SEC approval was not confirmed.
+- This is changing (as read in November 2026; check again before relying on it). Nasdaq has filed for near 24-hour weekday trading with a target of Sunday 6 December 2026, if the SEC approves and the consolidated data feed is ready. NYSE has initial SEC approval for a 22-hour weekday schedule. Sources disagree on exact start times (20:00 or 21:00 for overnight), and the status of the SEC approval was not confirmed.
 - So session windows must not be hard-coded in the UI. They are a small table in the firmware (start and end per session and weekday) that can be updated by firmware, and where the provider reports its own trading periods (Yahoo's chart does) those win. If the exchanges move to around 22 to 23 hours a day, the "closed" band on the axis shrinks and the page needs no redesign.
 - Extended-hours prices are thinner, so they move more; the grey tag is there so nobody reads them as a regular-session price.
 
 **Rate budget.** Yahoo publishes none, so requests run one at a time: one request per run, a day call on each refresh and a year call daily for returns. On a failure or HTTP 429 the provider backs off (30 s up to 15 min) and the page shows its stale state. A failure that may be about one symbol (server error, timeout, unusable reply) also makes that symbol wait a minute, so it cannot keep the others from being fetched.
 
-**Where it runs.** On the device, so the page works with the PC off. If the real device turns out to be blocked by Yahoo, the PC agent can fetch and push (see open questions).
-
-**Still to check.**
-- Does Yahoo answer the ESP32's TLS connection? Only the real device can tell.
+**Where it runs.** On the device, so the page works with the PC off. Yahoo answers the board (checked 2026-12). If it ever blocks it, the PC agent could fetch and push (not built).
 
 ## 4. Pages and their data
 
@@ -266,7 +260,7 @@ An unknown code shows no picture (a dash), never a wrong one.
 
 ### Flights
 
-Aircraft around home (the weather place), airborne only. The radius is a step of 25, 50 or 100 nm, which reads 50, 100 or 200 km in metric units (the feed is asked for 27, 54 or 108 nm then). A plane squawking 7500, 7600 or 7700 is an emergency. Data sources and refresh are in the Modules table. Not checked on the real board yet: TLS to both hosts, and the 128 KB reply buffer against real memory.
+Aircraft around home (the weather place), airborne only. The radius is a step of 25, 50 or 100 nm, which reads 50, 100 or 200 km in metric units (the feed is asked for 27, 54 or 108 nm then). A plane squawking 7500, 7600 or 7700 is an emergency. Data sources and refresh are in the Modules table.
 
 ## 5. States
 
@@ -304,7 +298,7 @@ The Settings screen is described in [v2-guide.md](v2-guide.md), section 7. The r
   - The rules are one function, `core/screen_power.c`, with a table of cases in `core/tests/test_screen_power.c`.
 - **Focus timer.** The length is the setting `focus.mins` (5 to 120 minutes, default 25). A running timer is not stored, so a restart leaves it ready. No sound; a break length and a count of finished sessions were not wanted or not decided.
 - **SD card assets (not built).** Meant as a status view of what is on the card, not a picker, with a Reload button.
-- **About** gives only the credits that are required. No project licence, QR code or software licence list on the device; those live in the repository. Open: the vendor board support has no licence file, which must be settled before the repository is published.
+- **About** gives only the credits that are required. No project licence, QR code or software licence list on the device; those live in the repository (README.md, "Third-party parts").
 
 There are no API keys (Open-Meteo and Yahoo need none). Small values are stored in NVS. Secrets (Wi-Fi password, printer token, pairing token) stay on the device and are never written into this repo.
 
@@ -312,8 +306,8 @@ There are no API keys (Open-Meteo and Yahoo need none). Small values are stored 
 
 - Device joins the existing Wi-Fi as a client. No hotspot.
 - Web page served by the device over plain HTTP at a friendly name (for example `dashboard.local`), with no login in v1; it edits only the stock watchlist.
-- PC agent talks to the device over Wi-Fi (WebSocket) and later also USB. One message format over both. Unpaired it sends telemetry only; pairing with a 6-digit code shown on the device gives it a token and access to every setting except secrets.
-- First-time Wi-Fi setup: on-screen keyboard, or the PC agent over USB, or a `wifi.json` on the SD card.
+- PC agent talks to the device over Wi-Fi (WebSocket). Unpaired it sends telemetry only; pairing with a 6-digit code shown on the device gives it a token and access to every setting except secrets.
+- First-time Wi-Fi setup: the on-screen keyboard. Not built: over USB from the PC agent, or a `wifi.json` on the SD card.
 
 ## 8. Later
 
@@ -328,10 +322,9 @@ Limits that stay in force:
 - Scripting (an embedded interpreter so packs can carry logic) was considered and is not planned: it reopens the security question and fights the flat, predictable UI.
 - The built-in firmware always has its built-in pages, so removing a pack or the card never leaves the device without pages.
 
-Flash will fill over time as widgets are added, because code has no SD-card overflow the way fonts and images do. Two things to settle once the real flash size is known from the first boot log: OTA updates need two app slots, which makes each slot smaller than the whole app area, and the vendor's 8 MB assets partition can be dropped from our own partition table to make room.
+Flash will fill over time as widgets are added, because code has no SD-card overflow the way fonts and images do. The program takes 2.9 MB of an 8 MB partition today, and about 8 MB of the 16 MB flash is unused, which leaves room for the second slot that updates over Wi-Fi would need.
 
 ## 9. Open questions
 
 1. Weather: Open-Meteo is the source (no key); keep the weather module provider-agnostic so another source (for example Taiwan CWA) can be added later.
-2. Stocks are fetched by the device. The PC agent fetching and pushing is the fallback only if Yahoo turns out to block the device.
-3. PC agent form: tray icon only, or a window with settings?
+2. PC agent form: tray icon only, or a window with settings?

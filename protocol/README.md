@@ -1,8 +1,8 @@
 # PC link protocol
 
-What the PC agent and the device say to each other over the WebSocket at `/ws`. The wider network API (REST, settings, pairing) is in [../docs/architecture.md](../docs/architecture.md) section 4; this folder is the exact definition of the PC telemetry part. The firmware parser tests and the agent tests are meant to read the files in `samples/`.
+What the PC agent and the device say to each other over the WebSocket at `/ws`. The wider network API (REST, settings, pairing) is in [../docs/architecture.md](../docs/architecture.md) section 4; this folder is the exact definition of the PC telemetry part. The device's parser tests and the agent's tests read the files in `samples/`.
 
-Current version: `proto` = 1. Status: the device side is implemented in `core/system/pclink.c` (messages and sessions) and `core/system/pairing.c` (pairing), tested against `samples/` (`core/tests/test_pclink.c`, `core/tests/test_pairing.c`). The transport is `hal_pclink_t`. The simulator has both ends of it: a mock agent (`simulator/mock_agent.c`, the default) and a real WebSocket at `ws://localhost:8080/ws` (`platform/sim/websrv_sim.c`, started with `--pc-link ws`), so any client that speaks this protocol can drive the System page. The agent is `pc-agent/` (Go, console only for now); its tests check every sample it sends against `sys.schema.json`.
+Current version: `proto` = 1. Status: the device side is implemented in `core/system/pclink.c` (messages and sessions) and `core/system/pairing.c` (pairing), tested against `samples/` (`core/tests/test_pclink.c`, `core/tests/test_pairing.c`). The transport is `hal_pclink_t`: on the board a WebSocket at `ws://dashboard.local/ws` (`platform/esp/web_server.c`). The simulator has two: a mock agent (`simulator/mock_agent.c`, the default) and a real WebSocket at `ws://localhost:8080/ws` (`platform/sim/websrv_sim.c`, started with `--pc-link ws`), so any client that speaks this protocol can drive the System page. The agent is `pc-agent/` (Go, console only for now); its tests check every sample it sends against `sys.schema.json`.
 
 ## Rules
 
@@ -54,7 +54,7 @@ The code only *authorises* a pairing; the token is not derived from it. Six digi
 
 What this does and does not protect: a web page in the owner's browser cannot pair or link (the WebSocket refuses any request that carries an `Origin` other than its own page), and a device on the network cannot pair without the code or link with full access without the token. It does **not** hide the traffic: the connection is plain WebSocket on the home network, so someone listening on that network while pairing, or later, can read the token. Someone on the network can also use up the three tries in a window (the owner opens a new one), and can drop a paired agent's link by connecting without a token, since a new connection replaces the old one. HTTPS or a key-exchange pairing would close the first of these later without changing the messages. `welcome.interval_ms` is how often the agent sends `sys`: 1000 by default, and **0 means pause**. The device may send `welcome` again with a new interval at any time. The agent sends one `sys` right after `welcome`, then follows the interval, and never sends faster than it.
 
-`settings`, `patch` and `status` share the same socket and are defined in architecture.md 4.3; they do not affect telemetry.
+The settings messages below share the same socket and do not affect telemetry.
 
 ## Settings
 
@@ -150,7 +150,7 @@ Notes:
 
 ### Samples
 
-`samples/` holds the messages the tests will use. The expected result is described here, not in the files.
+`samples/` holds the messages the tests use. The expected result is described here, not in the files.
 
 | File | Shows |
 | --- | --- |

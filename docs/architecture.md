@@ -1,6 +1,6 @@
-# System architecture (draft 1)
+# System architecture
 
-Status: draft for review, written 2026-11-02 once the page mockups were complete. It turns [design.md](design.md) (what the device shows and does) into a software structure. The layers, pages, providers, web page and PC link are built in the simulator. On the board, the screen, touch, backlight, saved settings, sleep, Wi-Fi, network time, live weather, stocks and flights, the web page, the PC link and the printer run. Values marked "starting value" are to be tuned on the real device. Items under "Open decisions" need an answer before the milestone that depends on them.
+How the software is built; [design.md](design.md) says what the device shows and does. Everything here runs on the board and in the simulator unless it is marked **not built**.
 
 ## 1. Parts and how they connect
 
@@ -8,17 +8,33 @@ Status: draft for review, written 2026-11-02 once the page mockups were complete
  Internet                          Wi-Fi (LAN)                          PC (Windows)
  Open-Meteo, Yahoo,                +-------------------------+          +---------------+
  geo-IP, SNTP          <---HTTPS-->|   Device (ESP32-P4)     |<--WS---->|   PC agent    |
-                                   |   firmware              |  telemetry|  (Go, tray)  |
+                                   |   firmware              |  telemetry|  (Go)        |
  Browser (any LAN PC)  <---HTTP--->|   web page + REST + WS  |  + control|               |
                                    +-----------+-------------+          +---------------+
                                                | SDMMC
-                                          microSD (packs)
+                                          microSD (log)
 ```
 
 - **Device** owns all state: settings, watchlist, layouts, cached data. It fetches weather, stocks, time and location itself, so Home, Weather and Stocks work with the PC off.
 - **PC agent** only adds PC telemetry and gives a second way to edit settings. The device is the server; the agent connects to it. This keeps the device's address and token the only pairing data and lets the web page and agent use the same API.
 - **Web page** is static files stored in flash and served by the device. It talks to the same API as the agent.
 - **Simulator** runs the same `core/` and UI code on a PC with a fake platform layer (section 3), so most of the product is testable before the board is in hand.
+
+### Folders of the repository
+
+| Folder | Purpose |
+| --- | --- |
+| `core/` | The logic, in portable C23 with unit tests. No LVGL, no ESP-IDF |
+| `ui/` | The screens, in LVGL. Fonts, icons and how they are made: [ui/assets/README.md](../ui/assets/README.md) |
+| `platform/` | What differs between the board (`esp/`) and the simulator (`sim/`), behind `hal.h` |
+| `firmware/` | The ESP-IDF project |
+| `simulator/` | The PC simulator, and the build of the unit tests |
+| `pc-agent/` | The PC program, in Go |
+| `protocol/` | What the PC agent and the device say to each other: [protocol/README.md](../protocol/README.md) |
+| `web/` | The two web pages the device serves: the stock list and the printer setup |
+| `tools/` | Scripts that generate fonts, icons and tables |
+| `docs/` | Design and hardware notes; the pictures of the README are in `docs/images/`, made with the simulator |
+| `sdcard/`, `ui-design/` | Empty, kept for later |
 
 ## 2. Layers inside the firmware
 
@@ -32,7 +48,7 @@ Status: draft for review, written 2026-11-02 once the page mockups were complete
    sim/         PC implementation (libcurl or WinHTTP, SDL, files)
 ```
 
-`core/` holds the portable logic (today: PC telemetry state, records and freshness, settings, clock formatting, logging); the data store, providers and scheduler grow into it. `ui/` holds the LVGL code. Rule: nothing above `platform/` includes an ESP-IDF or SDL header. Everything below the UI is plain C (C23) with no LVGL, so it has unit tests.
+`core/` holds the portable logic. `ui/` holds the LVGL code. Rule: nothing above `platform/` includes an ESP-IDF or SDL header. Everything below the UI is plain C (C23) with no LVGL, so it has unit tests.
 
 Inside `core/`, modules sit in folders by what they are about, and include each other with the folder in the path (`#include "weather/weather.h"`). A folder may include only the folders listed here, and `ui/` and `platform/` may include any of them:
 
@@ -69,7 +85,7 @@ Records: `time`, `weather` (now, hourly and daily), `stock[8]` (quote, session, 
 Rules:
 - **Single writer per record** (its provider), many readers. Writers fill a private copy and publish it with one pointer swap under a short mutex, so the UI never reads a half-updated record.
 - **Missing is explicit** (`valid=false`), never 0 (design principle 3). Freshness (fresh, stale, offline) is computed from `updated_ms` and `max_age_ms` on read, not stored, so it cannot go out of date.
-- **Cache to flash**: weather and the stock quotes are written to NVS or the data partition at most every 15 minutes (wear), and loaded at boot so a restart shows stale-but-real data, marked stale, instead of a loading state.
+- **Cache to flash (not built)**: writing weather and stock quotes to flash and loading them at boot, marked old. Today a restart begins with the loading state. The store already knows such records (`SRC_CACHED`).
 - The UI polls `version` once per refresh tick (about 4 Hz for most widgets, 1 Hz clock, trends on new data). No callbacks into LVGL from other tasks.
 
 ### 2.2 Providers
@@ -108,12 +124,10 @@ The scheduler (`core/base/scheduler.c`) is also the **net manager**. No code on 
 | `slide` | high, core 0 | 4 KB | copies finished pictures into the frame buffer during a swipe, while the menu or the all-pages screen slides, and while that screen scrolls |
 | `touch` | high | 4 KB | reads the touch controller when it signals |
 | LVGL draw threads (2) | LVGL | 8 KB each (about 1.3 KB used) | drawing |
-| `net` workers (2 to 4, `sched_start_workers`) | medium | 8 KB each | the net manager: Wi-Fi events, and every job that waits on the network, taken by priority, one run per job at a time |
+| `net` workers (2, `sched_start_workers`) | 4 | 16 KB each, in PSRAM | the net manager: Wi-Fi events, and every job that waits on the network, taken by priority, one run per job at a time |
 | `httpd` | medium | 6 KB, in PSRAM | web page, REST, WebSocket server; API requests are handed to the `ui` task |
-| `store` (writer) | low | 4 KB | NVS and SD writes, flushes caches |
+| `log` | 2, core 1 | in PSRAM | writes the saved log to the card |
 | esp_hosted / lwIP | system | | Wi-Fi to the C5 over SDIO |
-
-Providers run one at a time on the `net` task. HTTPS to three or four hosts at modest cadence does not need parallel requests, and one TLS session at a time keeps RAM predictable (a TLS session is roughly 40 to 50 KB, starting estimate). The `ui`, `slide`, `touch` and draw tasks exist on the board; the rest are starting values for the stages that add them.
 
 LVGL is single-threaded. Any code outside the `ui` task asks the UI to do something by posting to a queue (`ui_post(intent)`); the `ui` task also reads the store snapshot. This avoids `lv_lock()` scattered through app code.
 
@@ -132,11 +146,11 @@ One **settings struct** is the source of truth, kept in NVS (small values). Ther
 | `pages` | order, hidden pages | |
 | `pair` | hash of the paired PC agent's token, and that PC's name | not a `settings_set` group: kept in its own two keys (`pair.hash`, `pair.pc`) by `core/system/pairing.c`, written at once, never sent out |
 
-Mechanics: every change goes through `settings_set(group, patch)`, which validates (clamps and rejects unknown values), applies, notifies interested modules by group, and schedules a debounced NVS write (2 s). Touch, web page and PC agent all call this one function, so the three editors cannot disagree. A restart made by the program writes what is still waiting (`board_on_restart()`). On the board the store is NVS, namespace `dash` (`platform/esp/kv.c`): an unchanged value is not written again, a power cut leaves each key old or new, and the partition is erased only when ESP-IDF says it must (no free page, or a newer format). The largest possible set takes 140 of the 756 entries of the 24 KB partition. Secrets are write-only through the API: the device answers "key set: yes/no", never the key. NVS is not encrypted in v1 (open decision 4).
+Mechanics: every change goes through `settings_set(group, patch)`, which validates (clamps and rejects unknown values), applies, notifies interested modules by group, and schedules a debounced NVS write (2 s). Touch, web page and PC agent all call this one function, so the three editors cannot disagree. A restart made by the program writes what is still waiting (`board_on_restart()`). On the board the store is NVS, namespace `dash` (`platform/esp/kv.c`): an unchanged value is not written again, a power cut leaves each key old or new, and the partition is erased only when ESP-IDF says it must (no free page, or a newer format). The largest possible set takes 140 of the 756 entries of the 24 KB partition. Secrets are write-only through the API: the device answers "key set: yes/no", never the key. NVS is not encrypted (section 11).
 
-### 2.5 Assets and SD packs
+### 2.5 Assets and SD packs (not built)
 
-Implemented as specified in design.md "SD card packs". Structure:
+The plan, following design.md "SD card packs":
 - `assets` module scans the card at boot and on insert/Reload, validates manifests (size, CRC, format, firmware version), and builds a **resolver** table: slot name to built-in or pack asset.
 - The UI never opens files. It asks `asset_font(slot)`, `asset_image(id)`, `asset_theme()`, `asset_layout(page)` and always gets an answer (built-in on any failure).
 - The image cache is a size-bounded LRU in PSRAM (8 MB starting value).
@@ -183,8 +197,8 @@ Small interfaces, one implementation each for ESP and the simulator:
 | `hal_http_t` (`hal.h`: get with a chunked sink, timeout, cancel) | `platform/esp/http.c`: its own GET on esp-tls and `http_parser`, so every wait is short and a cancel takes effect within a fraction of a second; certificate, name and dates always checked (the dates against network time); idle connections are kept and reused | libcurl |
 | `hal_pclink` (`hal.h`: connected, recv, send, close, all polled) | the WebSocket server at `/ws` | `simulator/mock_agent.c`, a mock agent that speaks the protocol (the simulator's controls window switches it between live, absent and the other modes) |
 | `hal_ws_server` | esp_http_server WebSocket | `platform/sim/websrv_sim.c`: the same small socket server as the web page, with the WebSocket framing in `ws_proto.c` (tested on its own); `--pc-link ws` makes it the PC link |
-| `hal_kv` (settings) | NVS | JSON file |
-| `hal_fs` | FATFS on SD and data partition | host folder |
+| `hal_kv` (settings) | NVS | a text file of `key=value` lines |
+| `hal_logfs_t` (the saved log) | FatFs on the memory card | a folder, or a pretend card |
 | wall-clock time | the chip's clock (`platform/esp/services.c`), kept across a reset; `core/time_mark.c` says whether it is real and from whom. `platform/esp/sntp.c` keeps the network's time as its own offset, so a time set by hand is not overwritten; `firmware/main/time_keeper.c` publishes the clock in the place's zone | system clock, in the place's zone once it is known |
 | `hal_log_sink` | `esp_log` | console and `dash_sim.log` |
 | `hal_clock`, `hal_lock`, `hal_runner` (scheduler and store) | `esp_timer`, FreeRTOS mutex, `xTaskCreate` with the stack in PSRAM | host monotonic clock, Win32 or pthread mutexes, one detached thread per net worker; the local scheduler is still stepped by the main loop (`hal_sim_runner` spawns nothing) |
@@ -206,7 +220,7 @@ One schema, three clients (browser, PC agent, later USB). JSON text messages. Ve
 - Device advertises `dashboard.local` (mDNS) and a service `_deskdash._tcp`. HTTP on port 80, WebSocket at `/ws`.
 - **The web page has no login** (decided 2026-11-04). Anyone on the home network can open the page and change what it exposes, which is the stocks watchlist only. Secrets stay write-only, and the page exposes none.
 - **The PC agent has two levels** (decided 2026-11-05, because the agent is meant to change settings, not only send numbers). Without a token it links as `telemetry`: it can feed the System page and nothing else, no login needed. With the token it got from **pairing** it links as `full`, which is the gate for reading and changing settings. Pairing is section 4.5.
-- Plain HTTP on a home LAN in v1. HTTPS with a self-signed certificate is a later option (open decision 5).
+- Plain HTTP on a home LAN in v1. HTTPS with a self-signed certificate is a later option.
 
 ### 4.2 REST (web page)
 
@@ -216,13 +230,9 @@ The page edits one setting in v1, the stocks watchlist (`st.list`); everything e
 | --- | --- |
 | `GET /api/state` | the watchlist, its limit, protocol and firmware version |
 | `PATCH /api/settings` | `{"st.list": [...]}` replaces the whole list; a bad symbol, a duplicate or too many gives 400 and changes nothing |
-| `GET /api/stocks/search?q=` | provider symbol search, used by Add stock |
-| `PUT /api/keys/<name>` | set an API key (write-only) |
-| `GET /api/assets` | pack list and state |
-| `POST /api/assets/reload` | re-scan the card |
-| `POST /api/reboot` | restart |
+| `GET /api/printer/status`, `POST /api/printer/setup` | the printer setup page (printer-design.md, section 3) |
 
-### 4.3 WebSocket (agent and live web page)
+### 4.3 WebSocket (PC agent)
 
 Every message is `{ "t": "<type>", ... }`.
 
@@ -237,7 +247,6 @@ Every message is `{ "t": "<type>", ... }`.
 | device to agent | `refresh` | read the limits of one service, or both, and the statuses now |
 | device to agent | `settings` | full access only: every non-secret setting and its limits, after `welcome`, on every change and on `get` (secrets are never sent) |
 | agent to device | `get` / `patch` | full access only: ask for the settings again / change settings, all or nothing, answered by `patched` (protocol/README.md, "Settings") |
-| device to client | `status` | provider status changes (so web page shows live state) |
 | either | `ping` / `pong` | 10 s; no traffic for 15 s closes the link |
 
 **Telemetry sample.** Every field is optional; an absent field is a missing value, never 0. Units fixed in the schema.
@@ -250,7 +259,7 @@ The JSON schema and sample messages live in `protocol/` and are used by both the
 
 ### 4.4 Agent connection logic
 
-Find the device by mDNS (fall back to the last good address, then a typed address), connect, send `hello`, then stream. Reconnect with 1 s to 30 s backoff. Sampling follows the device's wanted interval so the agent can idle when the device screen is off (`welcome.interval_ms` = 0 means "pause").
+Connect to the address saved by pairing (or given with `--url`), send `hello`, then stream. Reconnect with 1 s to 30 s backoff. Sampling follows the device's wanted interval so the agent can idle when the device screen is off (`welcome.interval_ms` = 0 means "pause").
 
 ### 4.5 Pairing the PC agent
 
@@ -258,91 +267,57 @@ The owner opens Settings > PC > Pair a PC on the device, which shows a 6-digit c
 
 ## 5. Web page
 
-**Built (v1).** `web/index.html` is one self-contained file (inline CSS and JS, about 7 KB, light and dark by the browser's setting) that edits the stocks watchlist only (add, remove, reorder), with Save and Revert; it re-reads the device every 5 s while nothing is being edited. The simulator serves it from `platform/sim/websrv_sim.c`, a small non-blocking socket server (no library, polled from the main loop, listening on `localhost:8080` only; `--web-port n` changes it, 0 turns it off). CMake compiles the page into the simulator, so it runs from any folder. The board serves the same files, compressed, from the program with `esp_http_server` (`platform/esp/web_server.c`); both route and answer requests with `core/web_service.c`. Not built: symbol search on the page, the sections below.
+**Built (v1).** `web/index.html` is one self-contained file (inline CSS and JS, about 7 KB, light and dark by the browser's setting) that edits the stocks watchlist only (add, remove, reorder), with Save and Revert; it re-reads the device every 5 s while nothing is being edited. The simulator serves it from `platform/sim/websrv_sim.c`, a small non-blocking socket server (no library, polled from the main loop, listening on `localhost:8080` only; `--web-port n` changes it, 0 turns it off). CMake compiles the page into the simulator, so it runs from any folder. The board serves the same files, compressed, from the program with `esp_http_server` (`platform/esp/web_server.c`); both route and answer requests with `core/web_service.c`. Not built: symbol search on the page, and the larger page below.
 
-Static single-page app, gzip, stored in the flash data partition (about 100 to 200 KB budget, starting estimate), no external CDN so it works offline. Sections: Overview (live state, provider status), Stocks (watchlist, key, source), Place and units, Display, Pages, Assets, About. It talks only to section 4. Plain HTML, CSS and small vanilla JS; no framework or build step unless it proves necessary.
+**Plan for a larger page (not built).** A static single-page app, compressed, compiled into the program, with nothing loaded from elsewhere. Sections: Overview (live state, provider status), Stocks (watchlist, key, source), Place and units, Display, Pages, Assets, About. It talks only to section 4. Plain HTML, CSS and small vanilla JS; no framework or build step unless it proves necessary.
 
 ## 6. PC agent
 
 Go, in `pc-agent/`, one program for Windows, Linux and macOS (Windows is the first target). The same code reads CPU, memory, network and disks on all three through gopsutil, and one small binary needs no runtime installed. Packages: `internal/metrics` (a `Source` that returns one `Sample`, the real one is `System`), `internal/usage` (the limits of Claude Code and Codex, and the two status pages) and `internal/link` (section 4.3 and `protocol/README.md`: hello, welcome, samples at the device's interval, ping/pong, reconnect with backoff from 1 s to 30 s). Commands: `pc-agent` runs it, `pc-agent pair` pairs with the device (section 4.5), `pc-agent unpair` forgets the pairing on this PC, `pc-agent settings` lists the device's settings and `pc-agent set key=value ...` changes them (all or nothing). The last two connect in place of a running agent, because the device keeps one PC link; the richer settings screen (a local page the agent serves, so that one link does both jobs) is still to build. Options: `--url` (default: the paired device, else `ws://localhost:8080/ws`) and `--config` (where the pairing is kept; default `desk-monitor/pc-agent.json` in the user's configuration folder, readable by that user only). The device sets the sample interval. A token is only sent to the address it was issued for, and if the device no longer accepts it the agent carries on with telemetry only and says to pair again.
 
-Built (v1, console): CPU load, RAM, the main network adapter (most traffic since boot, so a VPN adapter does not take over when idle) and fixed drives; every sample is tested against `protocol/sys.schema.json`. Not built: CPU temperature, clock, power, GPU and ping (CPU temperature and power need a kernel driver and administrator rights on Windows; the best library for them, LibreHardwareMonitor, is .NET, so they would come from a small helper), autostart (Windows Run key, a launchd agent, a systemd user unit), the tray icon (form is open decision 6; GNOME shows no tray icons by default), finding the device without typing its address.
+Built (console): CPU load, an NVIDIA graphics card (Windows), RAM, the main network adapter (most traffic since boot, so a VPN adapter does not take over when idle), fixed drives, the AI limits, and autostart on Windows; every sample is tested against `protocol/sys.schema.json`. Not built: CPU temperature, clock and power, other graphics cards, and ping (CPU temperature and power need a kernel driver and administrator rights on Windows; the best library for them, LibreHardwareMonitor, is .NET, so they would come from a small helper), autostart outside Windows (a launchd agent, a systemd user unit), a tray icon (GNOME shows none by default), finding the device without typing its address.
 
-Build and run: `go build -o pc-agent` in `pc-agent/` (`pc-agent.exe` on Windows), then `pc-agent --url ws://<device>:8080/ws`; `go test ./...` runs the tests. Cross-compile with `GOOS=linux` or `GOOS=darwin`; those two compile, but have not been run.
+Build and run: `go build -o pc-agent` in `pc-agent/` (`pc-agent.exe` on Windows), then `pc-agent pair --url ws://dashboard.local/ws` once and `pc-agent` from then on; `go test ./...` runs the tests. Cross-compile with `GOOS=linux` or `GOOS=darwin`; those two compile, but have not been run.
 
 ## 7. Memory and storage
 
-16 MB flash and 32 MB PSRAM (confirmed). Measured on the board with Wi-Fi and live data: the program is 2.7 MB of an 8 MB partition, about 205 KB of internal RAM stays free with the web page, a paired PC and the printer all running (lowest 203 KB) and about 11 MB of PSRAM with every page opened (lowest 8.1 MB, while a print picture was decoded). What keeps it so: LVGL's memory comes from PSRAM alone (its allocator is in `platform/esp/display.c`; a page is thousands of pieces of a few dozen bytes, and through `malloc()` they took more than 100 KB of internal RAM for good); the program's other allocations over 256 bytes and TLS's go to PSRAM; the `.bss` of `ui/` and `firmware/main/` is placed there (`linker.lf`); LVGL's draw threads have 8 KB stacks and the screen task 20 KB. The radio link's buffers stay internal: with ESP-Hosted's own PSRAM switch the SDIO send fails and the driver restarts the chip.
+16 MB flash and 32 MB PSRAM (confirmed). Measured on the board with Wi-Fi and live data: the program is 2.9 MB of an 8 MB partition, about 205 KB of internal RAM stays free with the web page, a paired PC and the printer all running (lowest 203 KB) and about 11 MB of PSRAM with every page opened (lowest 8.1 MB, while a print picture was decoded). What keeps it so: LVGL's memory comes from PSRAM alone (its allocator is in `platform/esp/display.c`; a page is thousands of pieces of a few dozen bytes, and through `malloc()` they took more than 100 KB of internal RAM for good); the program's other allocations over 256 bytes and TLS's go to PSRAM; the `.bss` of `ui/` and `firmware/main/` is placed there (`linker.lf`); LVGL's draw threads have 8 KB stacks and the screen task 20 KB. The radio link's buffers stay internal: with ESP-Hosted's own PSRAM switch the SDIO send fails and the driver restarts the chip.
 
-The budget below was written before the board arrived; the parts not built yet are still estimates, and the image cache and pack caps have to shrink to fit.
-
-| Item | Where | Budget |
-| --- | --- | --- |
-| App image | flash, `factory` (or two OTA slots later) | up to 6 MB |
-| Built-in fonts, icons | in app | about 660 KB |
-| Web page | flash data partition | 200 KB |
-| Settings, caches | NVS | under 64 KB |
-| LVGL frame buffers | PSRAM | 2 x 1.7 MB (RGB888) plus rotation buffer |
-| Image cache | PSRAM | 8 MB |
-| SD-pack fonts, themes, layouts | PSRAM | 8 MB cap |
-| Heap for TLS and JSON | PSRAM-backed | 1 to 2 MB |
-
-Total PSRAM use about 20 MB against the 12 to 20 MB estimated free, so the two 8 MB caps stay starting values and shrink first if the budget is tight. JSON from providers is parsed in a streaming or bounded way (Yahoo charts are 13 to 28 KB): use a bounded reader that extracts the needed keys rather than building a full tree.
+The partitions are NVS (24 KB), the radio's data (4 KB) and the program (8 MB); the rest of the flash is free. JSON from providers is read with a bounded reader that extracts the needed keys rather than building a full tree (Yahoo charts are 13 to 28 KB).
 
 ## 8. Testing
 
 1. **Unit tests** (host, ctest): store and freshness, settings validation, logger levels and sinks, number formatting rules (stocks prices and percents), session-axis builder, protocol parsing against `protocol/` samples, manifest validation, time zone offset on a date.
-2. **Simulator scenarios**: each page in each state (live, loading, stale, offline, missing value), driven by recorded replies and fault injection. Screenshots compared to the mockups by eye.
+2. **Simulator scenarios**: each page in each state (live, loading, stale, offline, missing value), driven by recorded replies and fault injection. Screenshots are compared to the mockups by eye. `--swipe-test` checks the dragging.
 3. **Protocol round trip**: the agent's tests and firmware tests read the same sample files; a fake device and fake agent run against each other in CI-less local scripts.
-4. **On device**: bring-up checklist in [hardware-checklist.md](hardware-checklist.md), then a soak (24 h, memory trend, reconnect after router restart and PC sleep).
+4. **On the board**: the measuring build (building.md), then a run of several days that watches memory, restarts and reconnects.
 
-## 9. Build order
+## 9. What is not built
 
-| Milestone | Result | Needs hardware |
-| --- | --- | --- |
-| M0 Bring-up | Board boots, panel and touch work, SD mounts, Wi-Fi joins, boot log gives flash and PSRAM size | yes |
-| M1 Skeleton | `platform/` HAL, store, settings, scheduler, page container with swipe and top bar, runs in simulator and on the board | partly |
-| M2 Home and Weather | time, location, Open-Meteo provider, weather pictures, Home, Weather page | simulator first |
-| M3 PC link (deferred, no PC yet) | System page on fake telemetry first; protocol and agent MVP later | simulator first |
-| M4 Stocks | Yahoo provider, Stocks page, watchlist editing, Settings category | simulator first |
-
-M4 status: Yahoo provider, refresh job, watchlist and refresh settings in the store, the Stocks page (list and detail, five market states), the add-stock screen and the Settings Stocks category are built and run in the simulator. Remove and reorder (the Edit stocks screen) and the loading and stale states are built too.
-
-M3 status: the device side is done in the simulator: the real WebSocket at `ws://localhost:8080/ws` carries the protocol into the same `pclink` code as the mock agent, so the agent could be written against it. The agent (`pc-agent/`, section 6) now exists as a console program and drives the System page in the simulator with real numbers from the PC; autostart and the tray are not done. Pairing (section 4.5) is built on both sides and works end to end in the simulator; the settings messages it unlocks (`get`, `settings`, `patch`, `patched`) are built too and verified against the simulator with `pc-agent settings` and `pc-agent set`. The agent's own settings screen is not built.
-
-M5 status: the web page's API is `core/webapi.c` (section 4.2): one pure handler, tested on the PC. v1 exposes the stocks watchlist only and has no login.
-
-| M5 Settings and web page | all Settings categories, Wi-Fi keyboard, web page and token pairing | partly |
-| M6 Assets | SD packs, Assets screens, Reload | yes |
-| M7 Polish | display schedule, bedside screen, soak | yes |
-
-Board stage 1 (2026-12): screen, touch, swiping and backlight run the real pages with sample data. Stage 2: saved settings (NVS), sleep and turning off, and the clock. Stage 3: Wi-Fi, network time with the place's zone, and live weather, stocks and flights. Stage 4: the web page, mDNS, the PC link and pairing, and the printer.
-
-The simulator-first order let M2 to M4 proceed before the board arrived. The UI font sizes are those of [v2-guide.md](v2-guide.md), section 4.
+SD card packs and the Assets screens, caches in flash, updates over Wi-Fi, HTTPS on the device, a larger web page, the PC agent's own settings screen and its tray icon, and Bambu's email sign-in.
 
 ## 10. Risks
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |
 | Yahoo blocks or changes the chart endpoint | Stocks lose series, extended hours, returns | the provider interface allows another source; PC agent could fetch and push |
-| TLS RAM and heap fragmentation under long uptime | crashes after days | one HTTPS session at a time, PSRAM heap, soak test, watchdog reboot with reason logged |
+| Memory use and fragmentation under long uptime | crashes after days | TLS and large blocks in PSRAM, a run of several days, the reason of each restart in the log |
 | SDIO shared by Wi-Fi and SD | stalls during card reads | cache what is on screen, never stream from the card |
 | esp_hosted 4-bit SDIO broken on this batch (vendor note) | slower Wi-Fi only | accept 1-bit; verify throughput is enough (it is, for small JSON) |
 | Window combinations (bedside, auto off, sleep) conflict | odd screen behaviour | one display state machine, tested table of combinations |
 | IP geolocation wrong | wrong weather place | visible place line, one-tap switch to Manual |
-| Unsecured LAN API | token sniffed | owner-only, about note, HTTPS later |
+| Unsecured LAN API | token sniffed | home network only, said in README.md, HTTPS later |
 
 ## 11. Decisions
 
-Answered 2026-11-02:
-1. **Agent direction:** the agent connects to the device (as assumed). The whole PC link is future work, with no PC to test against yet, so M3 moves to the end and the System page is built against the simulator's fake telemetry first.
-2. **Simulator HTTP:** not decided. Keep it minimal and realizable; `hal_http_get` hides the choice, so it can be made when M2 starts.
-3. **OTA:** not in v1. Updates are by USB flash, so the app keeps the single large slot.
-4. **Secrets:** plain NVS on the board, no encryption in v1.
-5. **API transport:** not decided. The minimal choice is plain HTTP with a token; revisit before M5.
-6. **PC agent form:** deferred until there is a PC to build on.
-7. **Fetching while the screen is off:** yes, keep fetching so data is ready on wake.
-8. **Geo-IP service:** not decided; Location can start as Manual only. To be researched before M2.
+1. **Agent direction:** the agent connects to the device.
+2. **Simulator HTTP:** libcurl, behind `hal_http_t`.
+3. **Updates over Wi-Fi:** not yet. Updates are by USB, so the program has one large slot.
+4. **Secrets:** plain NVS on the board, no encryption.
+5. **API transport:** plain HTTP; the web page has no login, the PC agent has a token.
+6. **PC agent form:** a console program, started at login on Windows if wanted.
+7. **Fetching while the screen is off:** the weather goes on; stocks and planes rest and are asked at once on waking (section 2.3).
+8. **Place from the network address:** ipwho.is.
 9. **Language:** C (C23, `gnu23`) for `core/`, `platform/` and `ui/`. Providers are structs of function pointers. C++ may be added later for a specific part only if it clearly pays.
    - The simulator and the firmware use the same dialect (ESP-IDF 6.x defaults to `gnu23`). Checked 2026-11-02: LVGL 9.6.0 and our sources compile cleanly under `gnu23` with `-Wall -Wextra`.
    - Write new code in C23 style: `bool`/`true`/`false` as keywords (no `<stdbool.h>`), `nullptr` instead of `NULL`, `constexpr` instead of `#define` or `enum` for typed constants, `= {}` to zero-initialize, `[[nodiscard]]`/`[[maybe_unused]]`/`[[fallthrough]]` instead of `__attribute__`, `enum name : type` where the width matters, `#embed` for fonts and icons, `<stdckdint.h>` for checked arithmetic, `0b` literals and `'` digit separators for masks and timeouts.

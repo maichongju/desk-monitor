@@ -35,14 +35,14 @@ Anything the agent cannot read is left out of the message, never sent as 0. Not 
 
 ## Build and run
 
-You need [Go](https://go.dev/dl/) 1.27 or newer.
+You need [Go](https://go.dev/dl/) 1.27.3 or newer.
 
 ```bash
 go build -o pc-agent
 ./pc-agent --url ws://localhost:8080/ws
 ```
 
-That address is the simulator's. For the board use `--url ws://dashboard.local/ws` (pairing saves it).
+That address is the simulator's. For the board, pair once (see Pairing below); after that `pc-agent` alone finds it, because pairing saves the address. To run without pairing use `--url ws://dashboard.local/ws`.
 
 On Windows the file is `pc-agent.exe`. Stop it with Ctrl+C; it closes the link cleanly.
 
@@ -81,7 +81,7 @@ If the device is not there or drops the link, the agent keeps trying, waiting 1 
 An unpaired agent can send its numbers to the System page and nothing more. Pairing gives it a token, which is what lets it do more later (change settings). You pair once per PC:
 
 1. On the device open Settings > PC > Pair a PC. It shows a 6-digit code for two minutes.
-2. Run `pc-agent pair` and type the code (spaces and dashes are fine), or give it with `--code 123456`.
+2. Run the command the device shows, for example `pc-agent pair --url ws://dashboard.local/ws`, and type the code (spaces and dashes are fine), or give it with `--code 123456`. Without `--url` it looks for the simulator.
 3. The agent saves the token. From then on `pc-agent` sends it automatically and the log says `full access`.
 
 ## Changing the device's settings

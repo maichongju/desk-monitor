@@ -1,6 +1,6 @@
 # Version 2 guide
 
-How version 2 of the screen is built. Work happens on the `v2` branch. The approved look is the Graphite mockup. Mockups are kept outside this repository, on purpose; ask the owner for the current one. This file gives the rules and exact values behind it.
+How version 2 of the screen is built. The approved look is the Graphite mockup. Mockups are kept outside this repository, on purpose; ask the owner for the current one. This file gives the rules and exact values behind it.
 
 **Which document wins.** For anything you see or touch, this guide and the mockup win over the older mockups, which describe version 1. What the dashboard does and where its data comes from is in [design.md](design.md); tasks, networking and code layers are in [architecture.md](architecture.md). When a rule here turns out to be wrong, change this file in the same commit as the code.
 
@@ -416,8 +416,6 @@ These have no mockup yet. Draw and approve each before its page is built, so tha
 5. **Settings**, keyboard and the smaller screens (built).
 6. **Clean up:** the old theme, glyphs, images and settings deleted; design.md rewritten (done).
 
-When the board arrives, measure step 1 on it before going further: the time to draw a still page, the time for a page change, and the weather picture.
-
 ## 12. Done means
 
 - [ ] It matches the mockup side by side at 1280 x 452, and reads well at real size.
@@ -432,4 +430,4 @@ When the board arrives, measure step 1 on it before going further: the time to d
 ## 13. Open questions
 
 1. **Accented letters.** Names like "Montréal" need them. Adding European letters costs about 85 KB for sizes 20, 24 and 30.
-2. **Flash size**, and whether 20 px is large enough on the real panel. Both need the board.
+2. **Print names in other scripts** (for example Chinese) show boxes, because the fonts are Latin only.
