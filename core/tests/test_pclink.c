@@ -308,6 +308,7 @@ typedef struct {
     char out[QMAX][4096];   /* a settings message is a few KB */
     int  out_n;
     uint32_t now;
+    uint32_t session;
 } fake_t;
 
 static bool f_connected(void *c) { return ((fake_t *)c)->connected; }
@@ -344,6 +345,8 @@ static void f_close(void *c)
     f->connected = false;
 }
 
+static uint32_t f_session(void *c) { return ((fake_t *)c)->session; }
+
 static uint32_t f_now(void *c) { return ((fake_t *)c)->now; }
 
 static void push(fake_t *f, const char *msg)
@@ -360,11 +363,95 @@ static void setup(fake_t *f, hal_pclink_t *io, hal_clock_t *clk, store_t *st, te
                   pclink_verify_fn_t verify)
 {
     *f = (fake_t){.connected = true};
-    *io = (hal_pclink_t){.ctx = f, .connected = f_connected, .recv = f_recv, .send = f_send, .close = f_close};
+    *io = (hal_pclink_t){.ctx = f, .connected = f_connected, .recv = f_recv, .send = f_send, .close = f_close,
+                         .session = f_session};
     *clk = (hal_clock_t){.ctx = f, .now_ms = f_now};
     store_init(st, nullptr);
     assert(store_bind(st, STORE_SYS, body, sizeof *body, TELEMETRY_STALE_AFTER_MS));
     pclink_init(l, &(pclink_cfg_t){.io = io, .clock = clk, .store = st, .device_version = "9.9", .verify = verify});
+}
+
+/* AI usage: the samples, and what is left out of a bad one. Sent after hello, without a token, it reaches the store. */
+static void test_usage(void)
+{
+    usage_rec_t u = {};
+    load("usage.json");
+    assert(pclink_msg_type(file, file_len) == PCLINK_MSG_USAGE);
+    assert(pclink_parse_usage(file, file_len, &u));
+    assert(u.sent_at == 1'800'000'000 && usage_count(&u) == 2);
+    const usage_service_t *c = &u.service[USAGE_CLAUDE], *x = &u.service[USAGE_CODEX];
+    assert(c->read_at == 1'799'999'940 && c->session.pct == 12 && c->session.resets_at == 1'800'012'000);
+    assert(c->week.pct == 50 && x->session.pct == 7 && x->week.pct == 33 && x->week.resets_at == 1'800'400'000);
+
+    load("usage-one.json");
+    assert(pclink_parse_usage(file, file_len, &u));
+    assert(usage_count(&u) == 1 && !u.service[USAGE_CODEX].have);   /* replaced, not merged */
+    assert(c->session.have && c->session.pct == 0 && c->session.resets_at == 0 && c->week.pct == 100);
+
+    load("usage-bad-values.json");
+    assert(pclink_parse_usage(file, file_len, &u));
+    assert(!c->session.have && c->week.have && c->week.pct == 50 && c->week.resets_at == 0);
+    assert(!u.service[USAGE_CODEX].have);
+
+    static const char *const BAD[] = {"", "x", "{\"t\":\"usage\"}", "{\"t\":\"usage\",\"now\":5}",
+                                      "{\"t\":\"sys\",\"now\":1800000000}", "{\"t\":\"usage\",\"now\":\"1800000000\"}"};
+    u.sent_at = 123;
+    for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
+        assert(!pclink_parse_usage(BAD[i], strlen(BAD[i]), &u) && u.sent_at == 123);
+    }
+    static const char EMPTY[] = "{\"t\":\"usage\",\"now\":1800000000,\"claude\":{\"read_at\":1800000000},\"codex\":7}";
+    assert(pclink_parse_usage(EMPTY, sizeof EMPTY - 1, &u) && usage_count(&u) == 0);
+
+    static fake_t f;
+    static hal_pclink_t io;
+    static hal_clock_t clk;
+    static store_t st;
+    static telemetry_t body;
+    static usage_rec_t slot, got;
+    static pclink_t l;
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    assert(store_bind(&st, STORE_USAGE, &slot, sizeof slot, 600'000));
+    load("usage.json");
+    push(&f, file);
+    assert(pclink_run(&l));
+    store_info_t info;
+    assert(!store_read(&st, STORE_USAGE, &got, sizeof got, 0, &info));   /* not before hello */
+    push(&f, "{\"t\":\"hello\",\"proto\":1}");
+    push(&f, file);
+    assert(pclink_run(&l));
+    assert(store_read(&st, STORE_USAGE, &got, sizeof got, 0, &info) && usage_count(&got) == 2);
+    assert(got.linked && got.status[USAGE_CLAUDE] == USAGE_STATUS_UNKNOWN && got.answers[USAGE_CLAUDE] == 0);
+
+    /* A refresh goes to the agent; each message that answers one is counted. */
+    f.out_n = 0;
+    pclink_request_usage(&l, 1u << USAGE_CODEX);
+    pclink_request_usage(&l, 3);
+    pclink_request_usage(&l, 0);
+    assert(f.out_n == 2 && strcmp(f.out[0], "{\"t\":\"refresh\",\"service\":\"codex\"}") == 0);
+    assert(strcmp(f.out[1], "{\"t\":\"refresh\"}") == 0 && pclink_msg_type(f.out[1], strlen(f.out[1])) == PCLINK_MSG_REFRESH);
+    load("usage-status.json");
+    for (int i = 1; i <= 2; i++) {
+        push(&f, file);
+        assert(pclink_run(&l));
+        assert(store_read(&st, STORE_USAGE, &got, sizeof got, 0, &info));
+        assert(got.answers[USAGE_CLAUDE] == i && got.answers[USAGE_CODEX] == 0 && usage_count(&got) == 1);
+        assert(got.status[USAGE_CLAUDE] == USAGE_STATUS_PROBLEM && got.status[USAGE_CODEX] == USAGE_STATUS_DOWN);
+    }
+    static const char ODD[] = "{\"t\":\"usage\",\"now\":1800000000,\"status\":{\"claude\":\"fine\",\"codex\":3},\"answers\":\"claude\"}";
+    assert(pclink_parse_usage(ODD, sizeof ODD - 1, &u));
+    assert(u.status[0] == USAGE_STATUS_UNKNOWN && u.status[1] == USAGE_STATUS_UNKNOWN && u.answers[0] == 0);
+
+    /* The PC goes: the numbers stay and keep their age, but nothing can be asked and no status holds. */
+    uint16_t version = info.version;
+    f.connected = false;
+    f.now = 5000;
+    assert(pclink_run(&l));
+    assert(store_read(&st, STORE_USAGE, &got, sizeof got, 5000, &info));
+    assert(!got.linked && info.version != version && info.age_ms == 5000 && usage_count(&got) == 1);
+    assert(usage_status(&got, USAGE_CLAUDE, info.age_ms) == USAGE_STATUS_UNKNOWN);
+    f.out_n = 0;
+    pclink_request_usage(&l, 1);
+    assert(f.out_n == 0);
 }
 
 static void test_session(void)
@@ -437,6 +524,15 @@ static void test_session(void)
     push(&f, "{\"t\":\"sys\",\"seq\":0,\"cpu\":{\"load\":55}}");
     assert(pclink_run(&l));
     assert(l.linked && l.cur.hist.count == 3 && l.lost_samples == 1);
+
+    /* A new connection that takes the old one's place is a new session: what was proved on the old one is gone. */
+    setup(&f, &io, &clk, &st, &body, &l, only_good);
+    push(&f, "{\"t\":\"hello\",\"proto\":1,\"token\":\"good\"}");
+    assert(pclink_run(&l) && l.linked && pclink_full_access(&l));
+    f.session++;
+    assert(pclink_run(&l) && !l.linked && !pclink_full_access(&l));
+    push(&f, "{\"t\":\"hello\",\"proto\":1}");
+    assert(pclink_run(&l) && l.linked && !pclink_full_access(&l));
 
     /* Wrong token: an error, then the link is closed. Nothing is published. */
     setup(&f, &io, &clk, &st, &body, &l, only_good);
@@ -722,6 +818,7 @@ int main(void)
     test_builders();
     test_history();
     test_session();
+    test_usage();
     test_access_and_pairing();
     test_settings_messages();
     puts("test_pclink: ok");

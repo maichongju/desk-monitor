@@ -83,6 +83,16 @@ void sched_init(sched_t *s, const hal_lock_t *lock);
  * keeps failing is still backed off after this one run. A job that is running is run again as soon as it ends. */
 bool sched_trigger(sched_t *s, int id, uint32_t now_ms);
 
+/* Finished runs of a job (0 for an unknown id). */
+uint32_t sched_runs(const sched_t *s, int id);
+
+/* As sched_trigger(), and the number sched_runs() reaches when the run asked for here has finished; 0 for an unknown id. */
+uint32_t sched_trigger_run(sched_t *s, int id, uint32_t now_ms);
+
+/* True while a job that failed waits out its back-off (or runs after failures): a wish for fresh data should not
+ * trigger it. */
+bool sched_backing_off(const sched_t *s, int id, uint32_t now_ms);
+
 /* A disabled job never runs. Enabling makes it due now and clears its failure count. */
 bool sched_enable(sched_t *s, int id, bool enabled, uint32_t now_ms);
 

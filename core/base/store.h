@@ -23,6 +23,7 @@ typedef enum : uint8_t {
     STORE_PRINTER,
     STORE_PRINTER_LINK,   /* the printer link's state and the printers found (printer/printer_link.h) */
     STORE_SYS,
+    STORE_USAGE,    /* the Claude and ChatGPT limits (system/usage.h) */
     STORE_DEVICE,
 #ifdef DASH_DEV_BUILD
     STORE_DEV,      /* developer statistics (system/devstats.h); not in a release build */
@@ -68,6 +69,10 @@ void store_init(store_t *s, const hal_lock_t *lock);
  * SRC_LIVE or SRC_CACHED. A cached record is never reported fresh. */
 [[nodiscard]] bool store_publish(store_t *s, store_id_t id, const void *data, size_t size,
                                  store_src_t src, uint32_t now_ms);
+
+/* Replaces the body of a published record with the same data seen differently (another part of it shown): the
+ * version changes so readers redraw, the age and source stay. False before the first publish. */
+[[nodiscard]] bool store_amend(store_t *s, store_id_t id, const void *data, size_t size);
 
 /* Freshness and version without copying the record. False for an unbound slot. */
 [[nodiscard]] bool store_info(const store_t *s, store_id_t id, uint32_t now_ms, store_info_t *out);

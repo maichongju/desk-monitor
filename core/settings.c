@@ -9,9 +9,56 @@ typedef struct {
     const char *key;      /* at most HAL_KV_KEY_MAX characters */
     size_t      offset;
     int32_t     min, max, def;
+    bool (*valid)(int32_t);   /* a rule the range cannot say; nullptr = none */
 } key_def_t;
 
-#define KEY(name, field, lo, hi, d) { name, offsetof(settings_values_t, field), lo, hi, d }
+#define KEY(name, field, lo, hi, d) { name, offsetof(settings_values_t, field), lo, hi, d, nullptr }
+
+/* System, Weather, Stocks, Printer, AI usage, Flights. */
+#define PAGE_ORDER_DEFAULT 0x453210
+
+/* The first `count` pages, each exactly once. */
+static bool order_of(int32_t v, int count)
+{
+    unsigned seen = 0;
+    for (int i = 0; i < count; i++) {
+        int page = (v >> (4 * i)) & 0xF;
+        if (page >= count || (seen & (1u << page))) {
+            return false;
+        }
+        seen |= 1u << page;
+    }
+    return (v >> (4 * count)) == 0;
+}
+
+/* An order saved, or sent by an editor, from before there was an AI usage page gets it after Printer. */
+static int32_t page_order_full(int32_t v)
+{
+    if (!order_of(v, SETTINGS_PAGE_USAGE)) {
+        return v;
+    }
+    int32_t out = 0;
+    int     at = 0;
+    for (int i = 0; i < SETTINGS_PAGE_USAGE; i++) {
+        int32_t page = (v >> (4 * i)) & 0xF;
+        out |= page << (4 * at++);
+        if (page == SETTINGS_PAGE_PRINTER) {
+            out |= (int32_t)SETTINGS_PAGE_USAGE << (4 * at++);
+        }
+    }
+    return out;
+}
+
+/* Every page exactly once. */
+static bool page_order_valid(int32_t v)
+{
+    return order_of(page_order_full(v), SETTINGS_PAGE_COUNT);
+}
+
+static bool log_size_valid(int32_t v)
+{
+    return v == 1 || v == 5 || v == 20 || v == 100;
+}
 
 /* Defaults are starting values; sleep_s and brightness are tuned on the real device. */
 static const key_def_t keys[] = {
@@ -20,18 +67,11 @@ static const key_def_t keys[] = {
     KEY("time.fmt",    time_fmt,    TIME_FMT_AUTO, TIME_FMT_12H, TIME_FMT_AUTO),
     KEY("u.temp",      temp_unit,   TEMP_AUTO, TEMP_F, TEMP_AUTO),
     KEY("u.wind",      wind_unit,   WIND_AUTO, WIND_MPH, WIND_AUTO),
-    KEY("home.layout", home_layout, HOME_DETAIL, HOME_SIMPLE, HOME_DETAIL),
-    KEY("home.cols",   home_cols,   2, 3, 2),
     KEY("focus.mins",  focus_mins,  5, 120, 25),
-    /* Defaults are wl_default(): high and low, sun times / rain, UV, wind / empty. */
-    KEY("wx.row0",     wx_row0,     0, 0xFFFF, 0x0201),
-    KEY("wx.row1",     wx_row1,     0, 0xFFFF, 0x0654),
-    KEY("wx.row2",     wx_row2,     0, 0xFFFF, 0x0007),
-    /* Stored only for now: the display schedule and bedside screen arrive with M7. */
+    /* The hours of the night and of the bedside clock: screen_power.c. */
     KEY("disp.autooff", auto_off,   0, 1, 1),
     KEY("disp.off_from", off_from,  0, 1439, 0),
     KEY("disp.off_to", off_to,      0, 1439, 360),
-    KEY("home.wxbg",   wx_bg,       0, 1, 1),
     KEY("home.bed",    bed_on,      0, 1, 1),
     KEY("home.bed_from", bed_from,  0, 1439, 1380),
     KEY("home.bed_to", bed_to,      0, 1439, 420),
@@ -41,14 +81,19 @@ static const key_def_t keys[] = {
     KEY("st.ext",      st_ext,      0, 1, 1),
     KEY("fl.units",    fl_units,    0, 1, 0),
     KEY("fl.radius",   fl_radius,   0, 2, 1),
-    KEY("sys.view",    sys_view,    0, 1, 0),
-    /* What a slot may show depends on the slot (system_page.c); a value that does not fit it is shown as the default. */
-    KEY("sys.c0",      sys_cols[0], 0, 9, 0),
-    KEY("sys.c1",      sys_cols[1], 0, 9, 1),
-    KEY("sys.c2",      sys_cols[2], 0, 9, 2),
-    KEY("sys.c3",      sys_cols[3], 0, 9, 3),
-    KEY("sys.t2",      sys_trend[0], 0, 9, 2),
-    KEY("sys.t3",      sys_trend[1], 0, 9, 3),
+    KEY("home.pc",     home_pc_on,      0, 1, 1),
+    KEY("home.stocks", home_stocks_on,  0, 1, 1),
+    KEY("home.printer", home_printer_on, 0, 1, 1),
+    KEY("home.plane",  home_plane_on,   0, 1, 1),
+    KEY("home.ai",     home_usage_on,      0, 1, 1),
+    KEY("home.hot",    pc_hot,          0, 2, 1),
+    {"pg.order", offsetof(settings_values_t, page_order), 0, 0x555555, PAGE_ORDER_DEFAULT, page_order_valid},
+    KEY("pg.hide",     page_hidden,     0, (1 << SETTINGS_PAGE_COUNT) - 1, 0),
+    KEY("pg.bar",      top_bar,         0, 1, 1),
+    KEY("log.save",    log_save,        0, 1, 1),
+    {"log.size", offsetof(settings_values_t, log_mb), 1, 100, 5, log_size_valid},
+    KEY("log.all",     log_all,         0, 1, 0),
+    KEY("log.detail",  log_detail,      0, 1, 0),
 };
 #define KEY_COUNT ((int)(sizeof keys / sizeof keys[0]))
 
@@ -63,6 +108,11 @@ static const key_def_t *find(const char *key)
         }
     }
     return NULL;
+}
+
+static bool accepts(const key_def_t *k, int32_t value)
+{
+    return value >= k->min && value <= k->max && (k->valid == nullptr || k->valid(value));
 }
 
 static int32_t *slot(settings_t *s, const key_def_t *k)
@@ -100,6 +150,23 @@ static bool store_place(const hal_kv_t *kv, const place_info_t *p)
            kv->set_str(kv->ctx, "loc.country", p->country) && kv->set_str(kv->ctx, "loc.cc", p->country_code) &&
            kv->set_i32(kv->ctx, "loc.lat", (int32_t)lround(p->place.latitude * LOC_SCALE)) &&
            kv->set_i32(kv->ctx, "loc.lon", (int32_t)lround(p->place.longitude * LOC_SCALE));
+}
+
+const char *settings_zone(const settings_t *s)
+{
+    return s->zone;
+}
+
+void settings_set_zone(settings_t *s, const char *zone, uint32_t now_ms)
+{
+    if (zone == nullptr || tz_rule(zone) == nullptr || strlen(zone) >= sizeof s->zone || strcmp(s->zone, zone) == 0) {
+        return;
+    }
+    snprintf(s->zone, sizeof s->zone, "%s", zone);
+    if (!s->dirty) {
+        s->dirty = true;
+        s->dirty_since_ms = now_ms;
+    }
 }
 
 static bool same_place_info(const place_info_t *a, const place_info_t *b)
@@ -232,17 +299,21 @@ void settings_init(settings_t *s, const hal_kv_t *kv)
         memset(&s->place, 0, sizeof s->place);
     }
     load_watch(s);
+    if (kv && kv->get_str && (!kv->get_str(kv->ctx, "loc.tz", s->zone, sizeof s->zone) || tz_rule(s->zone) == nullptr)) {
+        s->zone[0] = '\0';
+    }
     for (int i = 0; i < KEY_COUNT; i++) {
         const key_def_t *k = &keys[i];
         int32_t v = k->def;
         if (kv && kv->get_i32) {
             int32_t stored;
-            if (kv->get_i32(kv->ctx, k->key, &stored) && stored >= k->min && stored <= k->max) {
+            if (kv->get_i32(kv->ctx, k->key, &stored) && accepts(k, stored)) {
                 v = stored;
             }
         }
         *slot(s, k) = v;
     }
+    s->v.page_order = page_order_full(s->v.page_order);
 }
 
 set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_t now_ms)
@@ -251,10 +322,13 @@ set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_
     if (!k) {
         return SET_UNKNOWN_KEY;
     }
-    if (value < k->min || value > k->max) {
+    if (!accepts(k, value)) {
         return SET_BAD_VALUE;
     }
     int32_t *p = slot(s, k);
+    if (p == &s->v.page_order) {
+        value = page_order_full(value);
+    }
     if (*p == value) {
         return SET_OK;
     }
@@ -267,6 +341,39 @@ set_result_t settings_set(settings_t *s, const char *key, int32_t value, uint32_
         s->listeners[i].fn(k->key, s->listeners[i].user);
     }
     return SET_OK;
+}
+
+bool settings_value_ok(const char *key, int32_t value)
+{
+    const key_def_t *k = find(key);
+    return k != nullptr && accepts(k, value);
+}
+
+int settings_pc_hot_degrees(const settings_t *s)
+{
+    return 80 + 5 * (int)s->v.pc_hot;
+}
+
+void settings_page_list(const settings_t *s, settings_page_t out[SETTINGS_PAGE_COUNT])
+{
+    int32_t v = page_order_valid(s->v.page_order) ? page_order_full(s->v.page_order) : PAGE_ORDER_DEFAULT;
+    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+        out[i] = (settings_page_t)((v >> (4 * i)) & 0xF);
+    }
+}
+
+int32_t settings_pack_pages(const settings_page_t order[SETTINGS_PAGE_COUNT])
+{
+    int32_t v = 0;
+    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+        v |= (int32_t)order[i] << (4 * i);
+    }
+    return v;
+}
+
+bool settings_page_hidden(const settings_t *s, settings_page_t page)
+{
+    return page < SETTINGS_PAGE_COUNT && (s->v.page_hidden & (1 << page)) != 0;
 }
 
 bool settings_get(const settings_t *s, const char *key, int32_t *out)
@@ -305,6 +412,9 @@ bool settings_flush(settings_t *s)
     }
     if (s->have_place && s->kv->set_str) {
         ok = store_place(s->kv, &s->place) && ok;
+    }
+    if (s->kv->set_str && s->zone[0] != '\0') {
+        ok = s->kv->set_str(s->kv->ctx, "loc.tz", s->zone) && ok;
     }
     if (s->kv->set_str) {
         ok = store_watch(s->kv, s) && ok;

@@ -33,6 +33,14 @@ typedef enum : uint8_t {
     PRINTER_SETUP_NOT_SAVED      /* the storage refused; the window stays open for another try */
 } printer_setup_result_t;
 
+/* Why the last window closed, for the screen that showed it. */
+typedef enum : uint8_t {
+    PRINTER_SETUP_ENDED_CLOSED,  /* never opened, or closed by the owner */
+    PRINTER_SETUP_ENDED_TIME,    /* its ten minutes are over */
+    PRINTER_SETUP_ENDED_TRIES,   /* too many wrong codes */
+    PRINTER_SETUP_ENDED_SAVED    /* a sign-in was saved */
+} printer_setup_ended_t;
+
 typedef struct {
     hal_kv_t           *kv;
     const hal_clock_t  *clock;
@@ -46,6 +54,7 @@ typedef struct {
     uint32_t            opened_ms;
     int                 tries_left;
     printer_creds_t     creds;      /* what is saved; creds.set is false when no printer is set up */
+    printer_setup_ended_t ended;    /* meaningful while no window is open */
     uint32_t            revision;   /* changes whenever what the screen shows changes */
 } printer_setup_t;
 

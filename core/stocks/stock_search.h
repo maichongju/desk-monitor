@@ -1,4 +1,4 @@
-/* Finding a stock to add to the watchlist (design.md "Editing the watchlist"): the user types a few letters
+/* Finding a stock to add to the watchlist (docs/v2-guide.md, section 7, "The Stocks page"): the user types a few letters
  * and Yahoo's symbol search gives up to four matches, or types a whole ticker and one chart call checks it.
  * Only symbols this build can show are kept: US listings and Toronto (".TO"). The blocking calls run on a
  * task from the platform's runner (stock_search_t), so a slow network never freezes the screen. The UI task

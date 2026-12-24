@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "usage.schema.json",
+  "title": "PC link usage message, proto 1",
+  "description": "Describes a valid message. A receiver drops a bad window or service by itself (see README.md).",
+  "type": "object",
+  "required": ["t", "now"],
+  "properties": {
+    "t": { "const": "usage" },
+    "now": { "$ref": "#/$defs/time" },
+    "claude": { "$ref": "#/$defs/service" },
+    "codex": { "$ref": "#/$defs/service" },
+    "status": {
+      "type": "object",
+      "properties": {
+        "claude": { "$ref": "#/$defs/status" },
+        "codex": { "$ref": "#/$defs/status" }
+      }
+    },
+    "answers": { "type": "array", "items": { "enum": ["claude", "codex"] } }
+  },
+  "$defs": {
+    "status": { "enum": ["ok", "problem", "down"] },
+    "time": { "type": "integer", "minimum": 1577836800, "maximum": 4102444800 },
+    "window": {
+      "type": "object",
+      "required": ["used_pct"],
+      "properties": {
+        "used_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "resets_at": { "$ref": "#/$defs/time" }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": ["read_at"],
+      "anyOf": [ { "required": ["session"] }, { "required": ["week"] } ],
+      "properties": {
+        "read_at": { "$ref": "#/$defs/time" },
+        "session": { "$ref": "#/$defs/window" },
+        "week": { "$ref": "#/$defs/window" }
+      }
+    }
+  }
+}

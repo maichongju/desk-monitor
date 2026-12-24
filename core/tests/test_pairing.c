@@ -96,6 +96,7 @@ int main(void)
     assert(pairing_seconds_left(&p) == 1 && pairing_is_open(&p));
     g_now += 1000;      /* 120.000 s */
     assert(!pairing_is_open(&p) && pairing_seconds_left(&p) == 0 && pairing_code(&p)[0] == '\0');
+    assert(p.ended == PAIRING_ENDED_TIME);
     assert(pairing_redeem(&p, "123456", "BOX", token, sizeof token) == PAIRING_CLOSED);
 
     /* Three wrong tries close the window, even for the right code afterwards. */
@@ -107,7 +108,7 @@ int main(void)
     assert(pairing_redeem(&p, "12345", "BOX", token, sizeof token) == PAIRING_WRONG);       /* too short counts */
     assert(pairing_is_open(&p));
     assert(pairing_redeem(&p, "1234567", "BOX", token, sizeof token) == PAIRING_WRONG);     /* too long counts */
-    assert(!pairing_is_open(&p));
+    assert(!pairing_is_open(&p) && p.ended == PAIRING_ENDED_TRIES);
     assert(pairing_redeem(&p, "123456", "BOX", token, sizeof token) == PAIRING_CLOSED);
     assert(!pairing_paired(&p));
 
@@ -121,6 +122,8 @@ int main(void)
     assert(pairing_redeem(&p, "000000", "BOX", token, sizeof token) == PAIRING_WRONG);
     assert(pairing_redeem(&p, "000001", "BOX", token, sizeof token) == PAIRING_WRONG);
     assert(pairing_is_open(&p));
+    pairing_close(&p);
+    assert(!pairing_is_open(&p) && p.ended == PAIRING_ENDED_CLOSED);
 
     /* The good path: a token comes back once, the window closes, the PC is paired and the token verifies. */
     fresh(&p);
@@ -130,7 +133,7 @@ int main(void)
     script(tok_bytes, sizeof tok_bytes);
     assert(pairing_redeem(&p, "123456", "OFFICE-PC", token, sizeof token) == PAIRING_OK);
     assert(strcmp(token, "000102030405060708090a0b0c0d0e0f") == 0);
-    assert(!pairing_is_open(&p) && pairing_code(&p)[0] == '\0');
+    assert(!pairing_is_open(&p) && pairing_code(&p)[0] == '\0' && p.ended == PAIRING_ENDED_PAIRED);
     assert(pairing_paired(&p) && strcmp(pairing_pc(&p), "OFFICE-PC") == 0);
     assert(pairing_verify(&p, token));
     assert(!pairing_verify(&p, "000102030405060708090a0b0c0d0e0e"));   /* one digit off */

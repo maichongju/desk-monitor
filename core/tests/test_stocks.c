@@ -68,20 +68,18 @@ int main(void)
     pct(99950, "+1000%");
 
     char b[32];
-    stocks_fmt_pct_abs(b, sizeof b, -80);
-    assert(strcmp(b, "0.80%") == 0);
-    stocks_fmt_pct_abs(b, sizeof b, 123400);
-    assert(strcmp(b, "1234%") == 0);
     stocks_fmt_return(b, sizeof b, 120);
-    assert(strcmp(b, "1.2%") == 0);
+    assert(strcmp(b, "+1.2%") == 0);
     stocks_fmt_return(b, sizeof b, -640);
-    assert(strcmp(b, "6.4%") == 0);
+    assert(strcmp(b, "-6.4%") == 0);
     stocks_fmt_return(b, sizeof b, 14630);
-    assert(strcmp(b, "146.3%") == 0);
+    assert(strcmp(b, "+146.3%") == 0);
     stocks_fmt_return(b, sizeof b, 99949);
-    assert(strcmp(b, "999.5%") == 0);
+    assert(strcmp(b, "+999.5%") == 0);
     stocks_fmt_return(b, sizeof b, 99950);
-    assert(strcmp(b, "1000%") == 0);
+    assert(strcmp(b, "+1000%") == 0);
+    stocks_fmt_return(b, sizeof b, -4);
+    assert(strcmp(b, "+0.0%") == 0);
 
     /* Percent of a base. */
     opt_i32_t p = stocks_pct_of(34510, 34463);

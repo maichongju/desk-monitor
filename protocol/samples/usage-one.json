@@ -1,0 +1,4 @@
+{ "t": "usage", "now": 1800000000,
+  "claude": { "read_at": 1800000000,
+    "session": { "used_pct": 0 },
+    "week": { "used_pct": 100, "resets_at": 1800300000 } } }

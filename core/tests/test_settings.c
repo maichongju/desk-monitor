@@ -41,6 +41,7 @@ static void test_everything_fits(void)
         list[i] = names[i];
     }
     settings_set_watchlist(&s, list, STOCKS_MAX, 0);
+    settings_set_zone(&s, "America/Argentina/ComodRivadavia", 0);
     assert(settings_flush(&s));
 
     /* the longest printer token, the pairing and the Wi-Fi network */
@@ -55,8 +56,130 @@ static void test_everything_fits(void)
     assert(kv.count + 16 <= HAL_SIM_KV_MAX);   /* room for what comes next */
 }
 
+/* Home's switches, the heat warning and the page order. */
+static void test_home_and_pages(void)
+{
+    settings_t s;
+    settings_init(&s, NULL);
+    assert(s.v.home_pc_on == 1 && s.v.home_stocks_on == 1 && s.v.home_printer_on == 1 && s.v.home_plane_on == 1);
+    assert(settings_pc_hot_degrees(&s) == 85);
+    assert(settings_set(&s, "home.hot", 0, 0) == SET_OK && settings_pc_hot_degrees(&s) == 80);
+    assert(settings_set(&s, "home.hot", 2, 0) == SET_OK && settings_pc_hot_degrees(&s) == 90);
+    assert(settings_set(&s, "home.hot", 3, 0) == SET_BAD_VALUE);
+
+    settings_page_t order[SETTINGS_PAGE_COUNT];
+    static const settings_page_t DEFAULT[SETTINGS_PAGE_COUNT] = {SETTINGS_PAGE_SYSTEM,  SETTINGS_PAGE_WEATHER,
+                                                                SETTINGS_PAGE_STOCKS,  SETTINGS_PAGE_PRINTER,
+                                                                SETTINGS_PAGE_USAGE,      SETTINGS_PAGE_FLIGHTS};
+    settings_page_list(&s, order);
+    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+        assert(order[i] == DEFAULT[i] && !settings_page_hidden(&s, order[i]));
+    }
+    settings_page_t first = order[0];
+    order[0] = order[5];
+    order[5] = first;
+    assert(settings_set(&s, "pg.order", settings_pack_pages(order), 0) == SET_OK);
+    settings_page_list(&s, order);
+    assert(order[0] == SETTINGS_PAGE_FLIGHTS && order[5] == SETTINGS_PAGE_SYSTEM);
+    assert(s.v.home_usage_on == 1 && settings_set(&s, "home.ai", 0, 0) == SET_OK);
+
+    int32_t kept = s.v.page_order;
+    static const int32_t BAD[] = {0, 0x43211, 0x43216, 0x3210, 0x143210, 0x1453210, -1};   /* twice, unknown, short, long */
+    for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++) {
+        assert(!settings_value_ok("pg.order", BAD[i]) && settings_set(&s, "pg.order", BAD[i], 0) == SET_BAD_VALUE);
+        assert(s.v.page_order == kept);
+    }
+    assert(settings_set(&s, "pg.hide", 1 << SETTINGS_PAGE_STOCKS, 0) == SET_OK);
+    assert(settings_page_hidden(&s, SETTINGS_PAGE_STOCKS) && !settings_page_hidden(&s, SETTINGS_PAGE_WEATHER));
+    assert(settings_set(&s, "pg.hide", 64, 0) == SET_BAD_VALUE);
+    assert(s.v.top_bar == 1 && settings_set(&s, "pg.bar", 0, 0) == SET_OK && s.v.top_bar == 0);
+    assert(settings_set(&s, "pg.bar", 2, 0) == SET_BAD_VALUE);
+}
+
+/* An order written before there was an AI usage page keeps its pages and gets the new one after Printer; its hidden
+ * pages stay hidden. */
+static void test_old_page_order(void)
+{
+    static const char PATH[] = "test_settings_order.tmp";
+    static const struct {
+        int32_t old, now;
+    } CASES[] = {{0x43210, 0x453210}, {0x01234, 0x012534}, {0x30214, 0x530214}};
+    for (size_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++) {
+        FILE *fp = fopen(PATH, "w");
+        assert(fp != NULL);
+        fprintf(fp, "pg.order=%d\npg.hide=16\n", (int)CASES[i].old);
+        fclose(fp);
+        static hal_sim_kv_t kv;
+        static settings_t   s;
+        hal_sim_kv_open(&kv, PATH);
+        settings_init(&s, &kv.kv);
+        assert(s.v.page_order == CASES[i].now && settings_page_hidden(&s, SETTINGS_PAGE_FLIGHTS));
+        /* An older editor sends five pages. */
+        assert(settings_value_ok("pg.order", CASES[i].old) && settings_set(&s, "pg.order", CASES[i].old, 0) == SET_OK);
+        assert(s.v.page_order == CASES[i].now);
+    }
+    remove(PATH);
+}
+
+/* A saved file with a key this software does not know (an old one, or a newer version's) loads as if it were not
+ * there; so does a stored value that is not allowed. */
+static void test_unknown_key_in_the_file(void)
+{
+    static const char PATH[] = "test_settings_unknown.tmp";
+    FILE *fp = fopen(PATH, "w");
+    assert(fp != NULL);
+    fputs("disp.bright=40\nwx.gone=7\nold.name=s:text\nhome.hot=0\npg.order=17\nnot a line\n", fp);
+    assert(fclose(fp) == 0);
+
+    static hal_sim_kv_t kv;
+    static settings_t s;
+    hal_sim_kv_open(&kv, PATH);
+    settings_init(&s, &kv.kv);
+    assert(s.v.brightness == 40 && s.v.pc_hot == 0 && s.v.page_order == 0x453210 && s.v.home_pc_on == 1);
+    assert(settings_set(&s, "disp.bright", 41, 0) == SET_OK && settings_flush(&s));
+    hal_sim_kv_open(&kv, PATH);
+    settings_init(&s, &kv.kv);
+    assert(s.v.brightness == 41 && s.v.pc_hot == 0);
+    (void)remove(PATH);
+}
+
+/* A file saved by the first version still has keys that are gone. It loads, and everything else keeps its value. */
+static void test_old_keys_in_the_file(void)
+{
+    static const char PATH[] = "test_settings_old.tmp";
+    static const char *const OLD[] = {"home.layout", "home.cols", "home.wxbg", "wx.row0", "wx.row1", "wx.row2", "sys.view",
+                                      "sys.c0", "sys.c1", "sys.c2", "sys.c3", "sys.t2", "sys.t3"};
+    FILE *fp = fopen(PATH, "w");
+    assert(fp != NULL);
+    fputs("disp.bright=40\n", fp);
+    for (size_t i = 0; i < sizeof OLD / sizeof OLD[0]; i++) {
+        fprintf(fp, "%s=1\n", OLD[i]);
+    }
+    fputs("u.temp=2\nfl.radius=2\nhome.plane=0\n", fp);
+    assert(fclose(fp) == 0);
+
+    static hal_sim_kv_t kv;
+    static settings_t s;
+    hal_sim_kv_open(&kv, PATH);
+    settings_init(&s, &kv.kv);
+    assert(s.v.brightness == 40 && s.v.temp_unit == TEMP_F && s.v.fl_radius == 2 && s.v.home_plane_on == 0);
+    for (size_t i = 0; i < sizeof OLD / sizeof OLD[0]; i++) {
+        int32_t v;
+        assert(!settings_get(&s, OLD[i], &v) && settings_set(&s, OLD[i], 0, 0) == SET_UNKNOWN_KEY);
+    }
+    assert(settings_set(&s, "disp.bright", 41, 0) == SET_OK && settings_flush(&s));
+    hal_sim_kv_open(&kv, PATH);
+    settings_init(&s, &kv.kv);
+    assert(s.v.brightness == 41 && s.v.temp_unit == TEMP_F && s.v.fl_radius == 2 && s.v.home_plane_on == 0);
+    (void)remove(PATH);
+}
+
 int main(void)
 {
+    test_home_and_pages();
+    test_old_page_order();
+    test_unknown_key_in_the_file();
+    test_old_keys_in_the_file();
     test_everything_fits();
     hal_sim_kv_t kv;
     settings_t s;
@@ -74,19 +197,19 @@ int main(void)
     /* Defaults with an empty store. */
     hal_sim_kv_open(&kv, NULL);
     settings_init(&s, &kv.kv);
-    assert(s.v.brightness == 80 && s.v.time_fmt == TIME_FMT_AUTO && s.v.home_layout == HOME_DETAIL);
+    assert(s.v.brightness == 80 && s.v.time_fmt == TIME_FMT_AUTO && s.v.temp_unit == TEMP_AUTO);
 
-    /* Home has two columns until the user chooses three; Focus starts at 25 minutes. */
-    assert(s.v.home_cols == 2 && s.v.focus_mins == 25);
+    /* The heat warning is the middle step until the user chooses; Focus starts at 25 minutes. */
+    assert(s.v.pc_hot == 1 && s.v.focus_mins == 25);
     settings_t hc;
     settings_init(&hc, NULL);
-    assert(settings_set(&hc, "home.cols", 3, 0) == SET_OK && hc.v.home_cols == 3);
-    assert(settings_set(&hc, "home.cols", 4, 0) == SET_BAD_VALUE && hc.v.home_cols == 3);
-    assert(settings_set(&hc, "home.cols", 1, 0) == SET_BAD_VALUE);
+    assert(settings_set(&hc, "home.hot", 2, 0) == SET_OK && hc.v.pc_hot == 2);
+    assert(settings_set(&hc, "home.hot", 3, 0) == SET_BAD_VALUE && hc.v.pc_hot == 2);
+    assert(settings_set(&hc, "home.hot", -1, 0) == SET_BAD_VALUE);
     assert(settings_set(&hc, "focus.mins", 45, 0) == SET_OK && settings_set(&hc, "focus.mins", 4, 0) == SET_BAD_VALUE);
 
     assert(s.v.auto_off == 1 && s.v.off_from == 0 && s.v.off_to == 360);
-    assert(s.v.wx_bg == 1 && s.v.bed_on == 1 && s.v.bed_from == 23 * 60 && s.v.bed_to == 7 * 60);
+    assert(s.v.home_pc_on == 1 && s.v.bed_on == 1 && s.v.bed_from == 23 * 60 && s.v.bed_to == 7 * 60);
 
     /* Flights: aviation units and the middle radius step (50 nm) until the user chooses; only these choices are valid. */
     assert(s.v.fl_units == 0 && s.v.fl_radius == 1);
@@ -141,12 +264,12 @@ int main(void)
     hal_sim_kv_t f;
     hal_sim_kv_open(&f, path);
     settings_init(&s, &f.kv);
-    settings_set(&s, "home.layout", HOME_SIMPLE, 0);
+    settings_set(&s, "u.temp", TEMP_F, 0);
     assert(settings_flush(&s));
     hal_sim_kv_t f2;
     hal_sim_kv_open(&f2, path);
     settings_init(&s2, &f2.kv);
-    assert(s2.v.home_layout == HOME_SIMPLE);
+    assert(s2.v.temp_unit == TEMP_F);
     remove(path);
 
     /* The saved place: text and coordinates survive a restart through a file; bad places are refused. */
@@ -227,6 +350,24 @@ int main(void)
     settings_init(&s, NULL);
     assert(settings_set(&s, "disp.bright", 20, 0) == SET_OK);
     assert(settings_flush(&s) && !s.dirty);
+
+    /* The time zone: unknown at first, only names tz.h knows, saved and read back. */
+    {
+        static hal_sim_kv_t zkv;
+        static settings_t z;
+        hal_sim_kv_open(&zkv, nullptr);
+        settings_init(&z, &zkv.kv);
+        assert(settings_zone(&z)[0] == '\0');
+        settings_set_zone(&z, "Nowhere/Town", 0);
+        settings_set_zone(&z, nullptr, 0);
+        assert(settings_zone(&z)[0] == '\0' && !z.dirty);
+        settings_set_zone(&z, "Asia/Kolkata", 100);
+        assert(z.dirty && settings_flush(&z));
+        settings_set_zone(&z, "Asia/Kolkata", 200);
+        assert(!z.dirty);   /* the same again changes nothing */
+        settings_init(&z, &zkv.kv);
+        assert(strcmp(settings_zone(&z), "Asia/Kolkata") == 0);
+    }
 
     printf("test_settings: ok\n");
     return 0;

@@ -54,6 +54,32 @@ bool manual_clock_set(manual_clock_t *c, const wall_time_t *t)
     c->base_s = days_from_civil(t->year, t->month, t->day) * 86400 + t->hour * 3600 + t->minute * 60 + t->second;
     c->base_ms = c->clock->now_ms(c->clock->ctx);
     c->set = true;
+    c->revision++;
+    return true;
+}
+
+int64_t manual_clock_local_ms(manual_clock_t *c)
+{
+    wall_time_t t;
+    if (!manual_clock_get(c, &t)) {   /* also folds the elapsed time into the base */
+        return 0;
+    }
+    return c->base_s * 1000 + (uint32_t)(c->clock->now_ms(c->clock->ctx) - c->base_ms);
+}
+
+bool manual_clock_restore(manual_clock_t *c, int64_t local_ms)
+{
+    int year, month, day;
+    if (local_ms < 0) {
+        return false;
+    }
+    civil_from_days(local_ms / 86'400'000, &year, &month, &day);
+    if (year < MANUAL_CLOCK_YEAR_MIN || year > MANUAL_CLOCK_YEAR_MAX) {
+        return false;
+    }
+    c->base_s = local_ms / 1000;
+    c->base_ms = c->clock->now_ms(c->clock->ctx) - (uint32_t)(local_ms % 1000);
+    c->set = true;
     return true;
 }
 

@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -42,7 +43,7 @@ static void check_url(void)
     assert(n == strlen(url) && n > 0);
     assert(strncmp(url, "https://api.open-meteo.com/v1/forecast?", 38) == 0);
     assert(strstr(url, "latitude=43.7001&longitude=-79.4163"));
-    assert(strstr(url, "timezone=auto") && strstr(url, "forecast_days=5") && strstr(url, "forecast_hours=6"));
+    assert(strstr(url, "timezone=auto") && strstr(url, "forecast_days=5") && strstr(url, "forecast_hours=120"));
     assert(strstr(url, "current=") && strstr(url, "hourly=") && strstr(url, "daily="));
     assert(strstr(url, "uv_index") && strstr(url, "precipitation_probability") && strstr(url, "moonset"));
     assert(strchr(url, ' ') == nullptr);
@@ -60,6 +61,7 @@ static void check_day(void)
     weather_rec_t w;
     size_t n = make("2026-11-02T13:30", 1);
     assert(openmeteo_parse(reply, n, &w) == OPENMETEO_OK);
+    assert(strcmp(w.zone, "America/Toronto") == 0);
 
     assert(w.temp.valid && w.temp.v == 180 && w.feels.valid && w.feels.v == 158);
     assert(w.code.valid && w.code.v == 3 && w.is_day.valid && w.is_day.v == 1);
@@ -184,8 +186,65 @@ static void check_failures(void)
     }
 }
 
+static size_t add(size_t n, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int k = vsnprintf(reply + n, sizeof reply - n, fmt, ap);
+    va_end(ap);
+    assert(k >= 0 && (size_t)k < sizeof reply - n);
+    return n + (size_t)k;
+}
+
+/* One hourly column: WEATHER_HOURS values of `value`, or the times from 23:00 on 2026-12-28. */
+static size_t add_column(size_t n, const char *name, const char *value)
+{
+    n = add(n, "\"%s\":[", name);
+    for (int i = 0; i < WEATHER_HOURS; i++) {
+        if (value != nullptr) {
+            n = add(n, "%s%s", i ? "," : "", value);
+        } else {
+            int t = 23 + i;
+            n = add(n, "%s\"2026-12-%02dT%02d:00\"", i ? "," : "", 28 + t / 24, t % 24);
+        }
+    }
+    return add(n, "],");
+}
+
+/* The widest reply worth expecting: every hour and day filled with the longest values. */
+static void check_long_reply(void)
+{
+    size_t n = add(0, REPLY_HEAD, "2026-12-28T23:45", 0);
+    n = add(n, "\"hourly\":{");
+    n = add_column(n, "time", nullptr);
+    n = add_column(n, "temperature_2m", "-45.5");
+    n = add_column(n, "weather_code", "99");
+    n = add_column(n, "is_day", "0");
+    n = add_column(n, "precipitation_probability", "100");
+    n = add_column(n, "uv_index", "11.25");
+    reply[n - 1] = '}';
+    n = add(n, ",%s", strstr(REPLY_TAIL, "\"daily\""));
+    assert(n < OPENMETEO_REPLY_MAX / 2);   /* room to spare */
+
+    static weather_rec_t w;
+    assert(openmeteo_parse(reply, n, &w) == OPENMETEO_OK);
+    const weather_hour_t *last = &w.hours[WEATHER_HOURS - 1];
+    assert(last->minute.valid && last->minute.v == 22 * 60 && last->temp.v == -455 && last->rain.v == 100);
+
+    int first = -1, count = -1, total = 0;
+    for (int day = 0; day <= 5; day++) {
+        assert(weather_day_hours(&w, day, &first, &count));
+        assert(first == total && count == (day == 0 ? 1 : day == 5 ? WEATHER_HOURS - 97 : 24));
+        assert(w.hours[first].minute.v == (day == 0 ? 23 * 60 : 0));
+        total += count;
+    }
+    assert(total == WEATHER_HOURS && !weather_day_hours(&w, 6, &first, &count));
+    assert(!weather_day_hours(&w, -1, &first, &count));
+}
+
 int main(void)
 {
+    check_long_reply();
     check_url();
     check_day();
     check_night();

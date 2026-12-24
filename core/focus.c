@@ -19,7 +19,7 @@ int focus_preset(int index)
 
 void focus_init(focus_t *f, int minutes)
 {
-    *f = (focus_t){.state = FOCUS_IDLE, .minutes = clamp_minutes(minutes)};
+    *f = (focus_t){.state = FOCUS_IDLE, .minutes = clamp_minutes(minutes), .end_minute = -1};
 }
 
 void focus_set_minutes(focus_t *f, int minutes)
@@ -36,6 +36,7 @@ void focus_toggle(focus_t *f, uint32_t now_ms)
         f->remaining_ms = (uint32_t)f->minutes * 60'000u;
         f->last_ms = now_ms;
         f->state = FOCUS_RUNNING;
+        f->done = false;
         break;
     case FOCUS_RUNNING:
         (void)focus_tick(f, now_ms);
@@ -50,6 +51,17 @@ void focus_toggle(focus_t *f, uint32_t now_ms)
     }
 }
 
+void focus_stop(focus_t *f)
+{
+    f->state = FOCUS_IDLE;
+    f->remaining_ms = 0;
+}
+
+void focus_dismiss(focus_t *f)
+{
+    f->done = false;
+}
+
 bool focus_tick(focus_t *f, uint32_t now_ms)
 {
     if (f->state != FOCUS_RUNNING) {
@@ -59,11 +71,31 @@ bool focus_tick(focus_t *f, uint32_t now_ms)
     if (elapsed >= f->remaining_ms) {
         f->state = FOCUS_IDLE;
         f->remaining_ms = 0;
+        f->done = true;
         return true;
     }
     f->remaining_ms -= elapsed;
     f->last_ms = now_ms;
     return false;
+}
+
+void focus_track_end(focus_t *f, int now_minute)
+{
+    constexpr int DAY = 24 * 60;
+    if (f->state != FOCUS_RUNNING || now_minute < 0) {
+        f->end_minute = -1;
+        return;
+    }
+    int end = (now_minute + focus_minutes_left(f)) % DAY;
+    int off = (end - f->end_minute + DAY) % DAY;
+    if (f->end_minute < 0 || (off > 1 && off < DAY - 1)) {
+        f->end_minute = (int16_t)end;
+    }
+}
+
+int focus_minutes_left(const focus_t *f)
+{
+    return (focus_seconds(f) + 59) / 60;
 }
 
 bool focus_running(const focus_t *f)

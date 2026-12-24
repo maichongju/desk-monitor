@@ -17,6 +17,7 @@ static struct {
     char              urls[16][160];
     char              last_url[160];
     bool              had_agent;
+    const char       *select_during_call;   /* the UI selects this stock while the request is out */
 } net;
 
 static const char DAY[] =
@@ -33,6 +34,8 @@ static const char YEAR[] =
     "1793284200,1793370600,1793457000,1793543400,1793629800],\"indicators\":{\"quote\":[{\"close\":"
     "[90.0,92.0,94.0,96.0,98.0,100.0,102.0,104.0]}]}}],\"error\":null}}";
 
+static stocks_fetch_t f;
+
 static hal_http_result_t fake_get(void *ctx, const hal_http_req_t *req, hal_http_sink_t sink, void *user)
 {
     (void)ctx;
@@ -41,6 +44,10 @@ static hal_http_result_t fake_get(void *ctx, const hal_http_req_t *req, hal_http
     }
     snprintf(net.last_url, sizeof net.last_url, "%s", req->url);
     net.calls++;
+    if (net.select_during_call) {
+        stocks_fetch_set_focus(&f, net.select_during_call);
+        net.select_during_call = nullptr;
+    }
     net.had_agent = req->headers != nullptr && req->headers[0] != nullptr &&
                     strncmp(req->headers[0], "User-Agent:", 11) == 0;
     if (net.not_found && strstr(req->url, net.not_found)) {
@@ -78,7 +85,6 @@ static int64_t clk_unix(void *ctx)
 static const hal_clock_t clock_ = {.now_ms = clk_now, .unix_s = clk_unix};
 static const hal_http_t http_ = {.get = fake_get};
 
-static stocks_fetch_t f;
 static store_t store;
 static stocks_rec_t body;
 
@@ -168,6 +174,56 @@ static void test_one_bad_symbol_does_not_block_the_rest(void)
     assert(published().s[0].ret_5d.valid);
 }
 
+/* The record carries the selected stock's closes, from the year calls already made. */
+static void test_history_follows_the_selection(void)
+{
+    const char *list[] = {"AAPL", "NVDA"};
+    fresh_list(list, 2);
+    assert(published().history.count == 0);
+    for (int i = 0; i < 3; i++) {   /* two day calls, then the year of the first */
+        assert(net_succeeded(stocks_fetch_run(&f)));
+    }
+    stocks_rec_t r = published();
+    assert(strcmp(r.history.symbol, "AAPL") == 0 && r.history.count == 8 && r.history.close[7] == 10400);
+
+    /* Selecting another stock drops the first one's closes at once, without making the data look newer. */
+    fake_now += 5'000;
+    store_info_t before, after;
+    assert(store_info(&store, STORE_STOCKS, fake_now, &before));
+    stocks_fetch_set_focus(&f, "NVDA");
+    assert(store_info(&store, STORE_STOCKS, fake_now, &after));
+    assert(after.version != before.version && after.age_ms == before.age_ms);
+    assert(published().history.count == 0);
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.last_url, "/NVDA?interval=1d"));
+    assert(strcmp(published().history.symbol, "NVDA") == 0 && published().history.count == 8);
+
+    int calls = net.calls;
+    stocks_fetch_set_focus(&f, "AAPL");
+    assert(strcmp(published().history.symbol, "AAPL") == 0);
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == calls);   /* no additional request */
+
+    /* The selection changes while a year reply is on its way: it goes to the stock it was asked for. */
+    fresh_list(list, 2);
+    for (int i = 0; i < 2; i++) {
+        assert(net_succeeded(stocks_fetch_run(&f)));
+    }
+    net.select_during_call = "NVDA";
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.last_url, "/AAPL?interval=1d"));
+    assert(published().history.count == 0 && published().s[0].ret_5d.valid);
+    stocks_fetch_set_focus(&f, "AAPL");
+    assert(published().history.count == 8);
+
+    /* A stock that leaves the list takes its closes with it, and the prices that stay keep their age. */
+    const char *rest[] = {"NVDA"};
+    fake_now += 5'000;
+    assert(store_info(&store, STORE_STOCKS, fake_now, &before));
+    stocks_fetch_set_list(&f, rest, 1);
+    assert(store_info(&store, STORE_STOCKS, fake_now, &after));
+    assert(after.version != before.version && after.age_ms == before.age_ms && after.age_ms >= 5'000);
+    stocks_fetch_set_list(&f, list, 2);
+    assert(published().history.count == 0);
+}
+
 /* Holding a symbol back must not leave idle runs that pass for success: in an outage the back-off keeps growing. */
 static void test_outage_still_backs_off(void)
 {
@@ -187,9 +243,29 @@ static void test_outage_still_backs_off(void)
     }
 }
 
+/* A refresh by hand: every day call and the chart of the focused stock are due again, and it is known when they are in. */
+static void test_force(void)
+{
+    const char *list[] = {"AAPL", "NVDA"};
+    fresh_list(list, 2);
+    for (int i = 0; i < 3; i++) {
+        assert(net_succeeded(stocks_fetch_run(&f)));
+    }
+    assert(!stocks_fetch_pending(&f) && net.calls == 3);
+    stocks_fetch_force(&f);
+    assert(stocks_fetch_pending(&f));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.urls[3], "/AAPL?interval=5m") && stocks_fetch_pending(&f));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.urls[4], "/NVDA?interval=5m") && stocks_fetch_pending(&f));
+    assert(net_succeeded(stocks_fetch_run(&f)) && strstr(net.urls[5], "/AAPL?interval=1d&range=1y"));
+    assert(!stocks_fetch_pending(&f));
+    assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 6);
+}
+
 int main(void)
 {
+    test_history_follows_the_selection();
     test_outage_still_backs_off();
+    test_force();
     test_one_bad_symbol_does_not_block_the_rest();
     memset(&net, 0, sizeof net);
     fake_now = 0;
@@ -209,7 +285,7 @@ int main(void)
     assert(r.count == 3 && strcmp(r.s[0].symbol, "AAPL") == 0 && strcmp(r.s[2].symbol, "NOPE") == 0);
     assert(!r.s[0].have && !r.s[1].have);
 
-    /* One request per run: the symbols in order, with a browser User-Agent. */
+    /* One request per run: the symbols in order, with a User-Agent. */
     net.not_found = "/NOPE?";
     assert(net_succeeded(stocks_fetch_run(&f)) && net.calls == 1 && strstr(net.urls[0], "/AAPL?interval=5m") && net.had_agent);
     assert(net_succeeded(stocks_fetch_run(&f)) && net_succeeded(stocks_fetch_run(&f)) && net.calls == 3);

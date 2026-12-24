@@ -45,6 +45,7 @@ typedef struct {
         uint32_t day_wait_ms, year_wait_ms;   /* how long after that the call is due again; chosen when it ran */
         bool     day_done, year_done;
     } slot[STOCKS_MAX];
+    stock_history_t history[STOCKS_MAX];   /* by symbol, so selecting a stock again needs no new year call */
     char   focus[STOCK_SYMBOL_MAX];   /* the stock whose returns are wanted; empty = the first in the list */
     char   reply[YAHOO_REPLY_MAX];
     size_t len;
@@ -60,13 +61,21 @@ void stocks_fetch_set_list(stocks_fetch_t *f, const char *const *symbols, size_t
 
 /* Order of calls: a symbol never fetched first (the focused one before the rest), then the day call most
  * overdue, then the year call. The returns (5D, 3M, YTD) come on demand, from one year call for the stock the page shows, and are kept
- * for the day. Call this when the selection changes. All the setters are safe to call from the UI while a worker runs
+ * for the day. The daily closes of the same call are kept for each stock, and the
+ * record carries those of the selected one. Call this when the selection changes. All the setters are safe to call from the UI while a worker runs
  * (give `lock` a mutex first): a symbol that leaves the list while its request is out is dropped when the answer arrives. */
 void stocks_fetch_set_focus(stocks_fetch_t *f, const char *symbol);
 
 /* Settings: the extended-hours switch and the refresh interval. Both make every symbol due again. */
 void stocks_fetch_set_extended(stocks_fetch_t *f, bool extended);
 void stocks_fetch_set_refresh(stocks_fetch_t *f, uint32_t refresh_ms);
+
+/* A wish for fresh data: every symbol's day call is due again, and the year call of the focused one (its chart). The
+ * pace stays one request a run. */
+void stocks_fetch_force(stocks_fetch_t *f);
+
+/* True while a call that is due at once (after stocks_fetch_force(), or for a new symbol) has not been answered. */
+bool stocks_fetch_pending(stocks_fetch_t *f);
 
 /* The session table of a market for the provider this build uses, for stocks_axis() and stocks_session_at(). */
 const session_row_t *stocks_sessions(stock_market_t market, size_t *count);

@@ -1,6 +1,7 @@
 /* The manual clock (Settings > Time & place > Clock > Manual): a wall time the user typed in, kept running from a
- * monotonic ms clock. It is not corrected and not stored, so it drifts and is lost at power-off (the Settings page
- * says so). Pure C, no LVGL, no platform headers. */
+ * monotonic ms clock. It is not corrected, so it drifts, and it is lost at power-off (the Settings page says so). The
+ * board keeps it across a restart in the chip's clock (firmware/main/time_keeper.c). Pure C, no LVGL, no platform
+ * headers. */
 #ifndef MANUAL_CLOCK_H
 #define MANUAL_CLOCK_H
 
@@ -30,6 +31,7 @@ typedef struct {
 typedef struct {
     const hal_clock_t *clock;   /* the monotonic ms clock every caller shares */
     bool     set;
+    uint32_t revision;   /* counts manual_clock_set() */
     int64_t  base_s;    /* local seconds since 1970-01-01 00:00 (the time zone is not applied again) at base_ms */
     uint32_t base_ms;
 } manual_clock_t;
@@ -50,6 +52,13 @@ bool manual_clock_set(manual_clock_t *c, const wall_time_t *t);
 /* The wall time now. False when the clock was never set. It folds the elapsed time into the base, so call it at
  * least once every 49 days (the ms counter wraps) or the time is lost; the time provider calls it every second. */
 bool manual_clock_get(manual_clock_t *c, wall_time_t *out);
+
+/* The wall time now, in milliseconds since 1970-01-01 00:00 local time; 0 when the clock was never set. */
+int64_t manual_clock_local_ms(manual_clock_t *c);
+
+/* Continues from a time kept across a restart, as manual_clock_local_ms() gave it. False (and nothing changes) for a
+ * time outside the years the clock takes. Does not count as a new setting (`revision`). */
+bool manual_clock_restore(manual_clock_t *c, int64_t local_ms);
 
 #ifdef __cplusplus
 }

@@ -15,7 +15,7 @@ set(DASH_LVGL_TAG "v9.6.0" CACHE STRING "LVGL release tag")
 # The firmware release build leaves this OFF; -DDASH_DEV_BUILD=OFF shows the release layout here.
 option(DASH_DEV_BUILD "Developer build: performance statistics and the top bar readout" ON)
 
-option(DASH_BUILD_SIM"Build the SDL simulator (OFF = only the unit tests, no SDL/LVGL)" ON)
+option(DASH_BUILD_SIM "Build the SDL simulator (OFF = only the unit tests, no SDL/LVGL)" ON)
 
 if(NOT DASH_BUILD_SIM)
   enable_testing()
@@ -48,38 +48,15 @@ add_library(sim_agent STATIC mock_agent.c)
 target_include_directories(sim_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(sim_agent PUBLIC dash_core)
 
-file(GLOB DASH_ASSET_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/ui/assets/*.c)
-add_library(dash_ui STATIC ${REPO_ROOT}/ui/shell.c ${REPO_ROOT}/ui/pages.c ${REPO_ROOT}/ui/home_page.c ${REPO_ROOT}/ui/weather_page.c ${REPO_ROOT}/ui/stocks_page.c ${REPO_ROOT}/ui/flights_page.c ${REPO_ROOT}/ui/printer_page.c ${REPO_ROOT}/ui/printer_setup_page.c ${REPO_ROOT}/ui/system_page.c ${REPO_ROOT}/ui/stock_add_screen.c ${REPO_ROOT}/ui/settings_page.c ${REPO_ROOT}/ui/city_screen.c ${REPO_ROOT}/ui/wifi_page.c ${REPO_ROOT}/ui/pair_page.c ${REPO_ROOT}/ui/wifi_screen.c ${REPO_ROOT}/ui/keyboard.c
-            ${REPO_ROOT}/ui/glyph.c ${DASH_ASSET_SOURCES})
+include(${REPO_ROOT}/ui/sources.cmake)
+add_library(dash_ui STATIC ${DASH_UI_SOURCES})
 target_include_directories(dash_ui PUBLIC ${REPO_ROOT}/ui ${REPO_ROOT}/ui/assets)
 target_link_libraries(dash_ui PUBLIC dash_core lvgl)
 
-# The web page (web/index.html) is compiled into the simulator as bytes, so it runs from any folder.
-# The board stores the same file gzipped in its flash data partition.
-set(DASH_WEB_PAGE ${REPO_ROOT}/web/index.html)
-file(READ ${DASH_WEB_PAGE} DASH_WEB_HEX HEX)
-string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," DASH_WEB_BYTES "${DASH_WEB_HEX}")
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/web_page.c.tmp
-     "const unsigned char web_page[] = {${DASH_WEB_BYTES}0};
-const unsigned long web_page_len = sizeof web_page - 1;
-")
-file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/web_page.c.tmp ${CMAKE_CURRENT_BINARY_DIR}/web_page.c ONLY_IF_DIFFERENT)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DASH_WEB_PAGE})
+include(${REPO_ROOT}/cmake/web_assets.cmake)
 
-# The printer setup page (web/printer-setup.html): its own page, served only for the setup window.
-set(DASH_PRINTER_PAGE ${REPO_ROOT}/web/printer-setup.html)
-file(READ ${DASH_PRINTER_PAGE} DASH_PRINTER_HEX HEX)
-string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," DASH_PRINTER_BYTES "${DASH_PRINTER_HEX}")
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/printer_page.c.tmp
-     "const unsigned char printer_setup_page[] = {${DASH_PRINTER_BYTES}0};
-const unsigned long printer_setup_page_len = sizeof printer_setup_page - 1;
-")
-file(COPY_FILE ${CMAKE_CURRENT_BINARY_DIR}/printer_page.c.tmp ${CMAKE_CURRENT_BINARY_DIR}/printer_page.c ONLY_IF_DIFFERENT)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DASH_PRINTER_PAGE})
-
-add_executable(dash_sim main.c sim_panel.c map_sim.c weather_presets.c stocks_presets.c flights_presets.c printer_presets.c ${CMAKE_CURRENT_BINARY_DIR}/web_page.c ${CMAKE_CURRENT_BINARY_DIR}/printer_page.c)
-find_package(ZLIB REQUIRED)   # the radar map's PNG tiles (map_sim.c)
-target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_agent ZLIB::ZLIB)
+add_executable(dash_sim main.c parts_screen.c sim_panel.c weather_presets.c stocks_presets.c flights_presets.c printer_presets.c usage_presets.c ${DASH_WEB_SOURCES})
+target_link_libraries(dash_sim PRIVATE dash_ui dash_hal_sim dash_hal_sim_http sim_agent)
 target_compile_definitions(dash_sim PRIVATE SDL_MAIN_HANDLED)
 
 if(WIN32)

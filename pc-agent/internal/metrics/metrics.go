@@ -4,9 +4,12 @@
 // read is left out, never reported as 0: the device treats an absent value as "missing".
 package metrics
 
+import "strings"
+
 // Sample is one reading. Nil blocks are omitted from the JSON.
 type Sample struct {
 	CPU   *CPU   `json:"cpu,omitempty"`
+	GPU   *GPU   `json:"gpu,omitempty"`
 	RAM   *RAM   `json:"ram,omitempty"`
 	Net   *Net   `json:"net,omitempty"`
 	Disks []Disk `json:"disks,omitempty"`
@@ -15,6 +18,17 @@ type Sample struct {
 // CPU: load in percent, 0..100.
 type CPU struct {
 	Load float64 `json:"load"`
+}
+
+// GPU: the graphics card; load in percent, the chip in degrees C, its memory in GB of 2^30 bytes. What the card does not
+// say is nil and left out.
+type GPU struct {
+	Name        string   `json:"name,omitempty"`
+	Load        *float64 `json:"load,omitempty"`
+	Temp        *float64 `json:"temp,omitempty"`
+	ClockGHz    *float64 `json:"clock_ghz,omitempty"`
+	VRAMUsedGB  *float64 `json:"vram_used_gb,omitempty"`
+	VRAMTotalGB *float64 `json:"vram_total_gb,omitempty"`
 }
 
 // RAM in GB of 2^30 bytes, the figure Task Manager shows.
@@ -42,7 +56,18 @@ type Source interface {
 	Sample() Sample
 }
 
-const gb = 1 << 30
+const (
+	gb         = 1 << 30
+	maxGPUName = 31
+)
+
+// shortGPUName leaves the maker out: "NVIDIA GeForce RTX 5070 Ti" is "RTX 5070 Ti".
+func shortGPUName(s string) string {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "NVIDIA ")
+	return truncate(strings.TrimPrefix(s, "GeForce "), maxGPUName)
+}
+
+func ptr(v float64) *float64 { return &v }
 
 // truncate cuts s to at most n characters, the limits in the protocol.
 func truncate(s string, n int) string {

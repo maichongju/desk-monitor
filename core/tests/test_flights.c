@@ -24,16 +24,6 @@ static void dist(int32_t tenths, const char *want)
     assert(strcmp(b, want) == 0);
 }
 
-static void heading(int32_t deg, const char *want)
-{
-    char b[32];
-    flights_fmt_heading(b, sizeof b, deg);
-    if (strcmp(b, want) != 0) {
-        fprintf(stderr, "heading %d: got '%s', want '%s'\n", deg, b, want);
-    }
-    assert(strcmp(b, want) == 0);
-}
-
 static void compass(int32_t deg, const char *want)
 {
     const char *got = flights_compass(deg);
@@ -61,12 +51,6 @@ int main(void)
     dist(5, "0.5");
     dist(-3, "0");              /* never negative */
 
-    heading(55, "055");
-    heading(270, "270");
-    heading(0, "000");
-    heading(-1, "-");
-    heading(360, "000");
-
     compass(0, "N");
     compass(22, "N");
     compass(23, "NE");
@@ -79,12 +63,6 @@ int main(void)
     compass(359, "N");
     compass(360, "N");
     compass(-1, "");
-
-    char b[16];
-    flights_fmt_vrate(b, sizeof b, -1728);
-    assert(strcmp(b, "1,728") == 0);
-    flights_fmt_vrate(b, sizeof b, 2100);
-    assert(strcmp(b, "2,100") == 0);
 
     flight_t f = {.callsign = "ACA854", .from = "YYZ", .to = "LHR"};
     assert(flight_has_route(&f));
@@ -136,7 +114,7 @@ int main(void)
     assert(flight_emergency(&(flight_t){.squawk = 7700}) && flight_emergency(&(flight_t){.squawk = 7600}) &&
            flight_emergency(&(flight_t){.squawk = 7500}));
 
-    /* ---- the numbers in each unit (14,200 ft, 372 kt, 9.2 nm, 2,100 ft/min) ---- */
+    /* ---- the numbers in each unit (14,200 ft, 372 kt, 9.2 nm) ---- */
     char u[24];
     flights_fmt_alt_u(u, sizeof u, 14200, FLIGHT_UNITS_AVIATION);
     assert(strcmp(u, "14,200") == 0);
@@ -160,16 +138,9 @@ int main(void)
     assert(strcmp(u, "9.3") == 0);                         /* 9.26 km stays one decimal */
     flights_fmt_dist_u(u, sizeof u, 54, FLIGHT_UNITS_METRIC);
     assert(strcmp(u, "10") == 0);                          /* 10.0 km: from 10 up it is whole */
-    flights_fmt_vrate_u(u, sizeof u, 2100, FLIGHT_UNITS_AVIATION);
-    assert(strcmp(u, "2,100") == 0);
-    flights_fmt_vrate_u(u, sizeof u, 2100, FLIGHT_UNITS_METRIC);
-    assert(strcmp(u, "10.7") == 0);
-    flights_fmt_vrate_u(u, sizeof u, -1728, FLIGHT_UNITS_METRIC);
-    assert(strcmp(u, "8.8") == 0);                         /* a magnitude: the arrow shows the direction */
     assert(strcmp(flights_unit_alt(0), "ft") == 0 && strcmp(flights_unit_alt(1), "m") == 0);
     assert(strcmp(flights_unit_speed(0), "kt") == 0 && strcmp(flights_unit_speed(1), "km/h") == 0);
     assert(strcmp(flights_unit_dist(0), "nm") == 0 && strcmp(flights_unit_dist(1), "km") == 0);
-    assert(strcmp(flights_unit_vrate(0), "ft/min") == 0 && strcmp(flights_unit_vrate(1), "m/s") == 0);
 
     printf("flights ok\n");
     return 0;

@@ -19,8 +19,41 @@ static int64_t now_unix(const stocks_fetch_t *f)
     return f->clock->unix_s != nullptr ? f->clock->unix_s(f->clock->ctx) : 0;
 }
 
+/* The stock the page shows: the selected one, or the first while nothing is selected. */
+static bool is_focus(const stocks_fetch_t *f, int i)
+{
+    return f->focus[0] != '\0' ? strcmp(f->rec.s[i].symbol, f->focus) == 0 : i == 0;
+}
+
+/* The cached closes of `symbol`, or nullptr. */
+static stock_history_t *history_of(stocks_fetch_t *f, const char *symbol)
+{
+    for (int i = 0; i < STOCKS_MAX; i++) {
+        if (strcmp(f->history[i].symbol, symbol) == 0) {
+            return &f->history[i];
+        }
+    }
+    return nullptr;
+}
+
+/* Puts the closes of the selected stock into the record. */
+static void show_history(stocks_fetch_t *f)
+{
+    f->rec.history = (stock_history_t){};
+    for (int i = 0; i < f->rec.count; i++) {
+        if (is_focus(f, i)) {
+            const stock_history_t *h = history_of(f, f->rec.s[i].symbol);
+            if (h != nullptr) {
+                f->rec.history = *h;
+            }
+            return;
+        }
+    }
+}
+
 static void publish(stocks_fetch_t *f)
 {
+    show_history(f);
     if (!store_publish(f->store, STORE_STOCKS, &f->rec, sizeof f->rec, SRC_LIVE, now_ms(f))) {
         LOG_E("cannot publish the record");
     }
@@ -39,7 +72,8 @@ void stocks_fetch_init(stocks_fetch_t *f, const hal_http_t *http, const hal_cloc
 void stocks_fetch_set_list(stocks_fetch_t *f, const char *const *symbols, size_t count)
 {
     lock_take(f->lock);
-    stocks_rec_t next = {};
+    static stocks_rec_t next;   /* too big for the UI task's stack; only that task sets the list */
+    next = (stocks_rec_t){};
     typeof(f->slot) slots = {};
     for (size_t i = 0; i < count && next.count < STOCKS_MAX; i++) {
         char sym[STOCK_SYMBOL_MAX];
@@ -58,8 +92,25 @@ void stocks_fetch_set_list(stocks_fetch_t *f, const char *const *symbols, size_t
         }
     }
     f->rec = next;
+    for (int i = 0; i < STOCKS_MAX; i++) {   /* drop the closes of symbols that left */
+        bool listed = false;
+        for (int k = 0; k < f->rec.count; k++) {
+            listed = listed || strcmp(f->rec.s[k].symbol, f->history[i].symbol) == 0;
+        }
+        if (!listed) {
+            f->history[i] = (stock_history_t){};
+        }
+    }
     memcpy(f->slot, slots, sizeof f->slot);
-    publish(f);
+    bool kept = false;
+    for (int i = 0; i < f->rec.count; i++) {
+        kept = kept || f->rec.s[i].have;
+    }
+    show_history(f);
+    /* Prices that stay are no newer because the list changed, so their age stays too. */
+    if (!kept || !store_amend(f->store, STORE_STOCKS, &f->rec, sizeof f->rec)) {
+        publish(f);
+    }
     lock_give(f->lock);
 }
 
@@ -67,6 +118,13 @@ void stocks_fetch_set_focus(stocks_fetch_t *f, const char *symbol)
 {
     lock_take(f->lock);
     snprintf(f->focus, sizeof f->focus, "%s", symbol);
+    char shown[STOCK_SYMBOL_MAX];
+    memcpy(shown, f->rec.history.symbol, sizeof shown);
+    show_history(f);
+    /* The data is no newer for being selected, so its age stays. Nothing was published before the list was set. */
+    if (strcmp(shown, f->rec.history.symbol) != 0) {
+        (void)store_amend(f->store, STORE_STOCKS, &f->rec, sizeof f->rec);
+    }
     lock_give(f->lock);
 }
 
@@ -96,6 +154,29 @@ void stocks_fetch_set_refresh(stocks_fetch_t *f, uint32_t refresh_ms)
         make_all_due(f);
     }
     lock_give(f->lock);
+}
+
+void stocks_fetch_force(stocks_fetch_t *f)
+{
+    lock_take(f->lock);
+    make_all_due(f);
+    for (int i = 0; i < f->rec.count; i++) {
+        if (is_focus(f, i)) {
+            f->slot[i].year_done = false;
+        }
+    }
+    lock_give(f->lock);
+}
+
+bool stocks_fetch_pending(stocks_fetch_t *f)
+{
+    lock_take(f->lock);
+    bool pending = false;
+    for (int i = 0; i < f->rec.count; i++) {
+        pending = pending || !f->slot[i].day_done || (is_focus(f, i) && f->rec.s[i].have && !f->slot[i].year_done);
+    }
+    lock_give(f->lock);
+    return pending;
 }
 
 const session_row_t *stocks_sessions(stock_market_t market, size_t *count)
@@ -138,12 +219,6 @@ static net_result_t get(stocks_fetch_t *f, const char *url, const char *symbol)
         LOG_W("%s: fetch failed: %s (status %d)", symbol, net_status_name(r.status), res.status);
     }
     return r;
-}
-
-/* The stock the page shows: the selected one, or the first while nothing is selected. */
-static bool is_focus(const stocks_fetch_t *f, int i)
-{
-    return f->focus[0] != '\0' ? strcmp(f->rec.s[i].symbol, f->focus) == 0 : i == 0;
 }
 
 /* Milliseconds until the market of `s` next enters a session that counts (any session with the extended
@@ -296,7 +371,7 @@ static net_result_t apply_day(stocks_fetch_t *f, int i, uint32_t now, net_result
     *s = fresh;
     f->slot[i].day_wait_ms = wait_after_day(f, i);
     publish(f);
-    LOG_I("%s: %s %s", s->symbol, stocks_session_word(s->session), s->price.valid ? "ok" : "no price");
+    LOG_D("%s: %s %s", s->symbol, stocks_session_word(s->session), s->price.valid ? "ok" : "no price");
     return got;
 }
 
@@ -306,7 +381,12 @@ static net_result_t apply_year(stocks_fetch_t *f, int i, uint32_t now, net_resul
     f->slot[i].year_done = true;
     f->slot[i].year_ms = now;
     f->slot[i].year_wait_ms = STOCKS_YEAR_REFRESH_MS;
-    if (got.status == NET_OK && yahoo_parse_year(f->reply, f->len, s) == YAHOO_OK) {
+    /* The stock's own entry, else a free one: there are as many as the list holds. */
+    stock_history_t *history = history_of(f, s->symbol);
+    if (history == nullptr) {
+        history = history_of(f, "");
+    }
+    if (got.status == NET_OK && yahoo_parse_year(f->reply, f->len, s, history) == YAHOO_OK) {
         publish(f);
     } else {
         LOG_W("%s: year reply not usable", s->symbol);

@@ -5,18 +5,17 @@
 #include "printer_page.h"
 #include "stocks_page.h"
 #include "system_page.h"
+#include "usage_page.h"
 #include "weather_page.h"
 
-static const struct {
-    const char *name;
-    store_id_t  record;
-} PAGES[PAGE_COUNT] = {
-    [PAGE_HOME]    = {"Home", STORE_TIME},
-    [PAGE_SYSTEM]  = {"System", STORE_SYS},
-    [PAGE_STOCKS]  = {"Stocks", STORE_STOCKS},
-    [PAGE_WEATHER] = {"Weather", STORE_WEATHER},
-    [PAGE_FLIGHTS] = {"Flights", STORE_FLIGHTS},
-    [PAGE_PRINTER] = {"Printer", STORE_PRINTER},
+static const char *const NAMES[PAGE_COUNT] = {
+    [PAGE_HOME]    = "Home",
+    [PAGE_SYSTEM]  = "System",
+    [PAGE_STOCKS]  = "Stocks",
+    [PAGE_WEATHER] = "Weather",
+    [PAGE_FLIGHTS] = "Flights",
+    [PAGE_PRINTER] = "Printer",
+    [PAGE_USAGE]   = "AI usage",
 };
 
 static settings_t *page_settings;
@@ -51,12 +50,39 @@ bool pages_attention(uint32_t now_ms)
 
 const char *page_name(page_id_t id)
 {
-    return id < PAGE_COUNT ? PAGES[id].name : "?";
+    return id < PAGE_COUNT ? NAMES[id] : "?";
 }
 
-store_id_t page_record(page_id_t id)
+page_id_t page_of_setting(settings_page_t page)
 {
-    return PAGES[id < PAGE_COUNT ? id : 0].record;
+    static const page_id_t IDS[SETTINGS_PAGE_COUNT] = {
+        [SETTINGS_PAGE_SYSTEM] = PAGE_SYSTEM,   [SETTINGS_PAGE_WEATHER] = PAGE_WEATHER, [SETTINGS_PAGE_STOCKS] = PAGE_STOCKS,
+        [SETTINGS_PAGE_PRINTER] = PAGE_PRINTER, [SETTINGS_PAGE_FLIGHTS] = PAGE_FLIGHTS, [SETTINGS_PAGE_USAGE] = PAGE_USAGE,
+    };
+    return page < SETTINGS_PAGE_COUNT ? IDS[page] : PAGE_COUNT;
+}
+
+void pages_arrange(lv_obj_t *const tiles[PAGE_COUNT], lv_dir_t swipes[PAGE_COUNT])
+{
+    settings_page_t order[SETTINGS_PAGE_COUNT];
+    page_id_t shown[PAGE_COUNT] = {PAGE_HOME}, hidden[PAGE_COUNT];
+    int n = 1, out = 0;
+    settings_page_list(page_settings, order);
+    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+        if (settings_page_hidden(page_settings, order[i])) {
+            hidden[out++] = page_of_setting(order[i]);
+        } else {
+            shown[n++] = page_of_setting(order[i]);
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        lv_obj_set_pos(tiles[shown[i]], lv_pct(i * 100), 0);
+        swipes[shown[i]] = (lv_dir_t)((i > 0 ? LV_DIR_LEFT : 0) | (i < n - 1 ? LV_DIR_RIGHT : 0));
+    }
+    for (int i = 0; i < out; i++) {
+        lv_obj_set_pos(tiles[hidden[i]], lv_pct((n + 1 + i) * 100), 0);
+        swipes[hidden[i]] = LV_DIR_NONE;
+    }
 }
 
 void page_build(page_id_t id, lv_obj_t *tile)
@@ -88,6 +114,10 @@ void page_build(page_id_t id, lv_obj_t *tile)
         printer_page_build(tile, page_settings);
         return;
     }
+    if (id == PAGE_USAGE) {
+        usage_page_build(tile, page_settings);
+        return;
+    }
 }
 
 void page_refresh(page_id_t id, const store_t *store, uint32_t now_ms)
@@ -114,6 +144,10 @@ void page_refresh(page_id_t id, const store_t *store, uint32_t now_ms)
     }
     if (id == PAGE_PRINTER) {
         printer_page_refresh(store, now_ms);
+        return;
+    }
+    if (id == PAGE_USAGE) {
+        usage_page_refresh(store, now_ms);
         return;
     }
 }

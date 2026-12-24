@@ -1,5 +1,5 @@
 // Package link speaks the PC link protocol (protocol/README.md) to the device over a WebSocket: hello, welcome, then a
-// sys sample at the interval the device asks for, with ping/pong, and a reconnect when the link drops.
+// sys sample at the interval the device asks for, the AI usage limits when there are new ones, with ping/pong, and a reconnect when the link drops.
 package link
 
 import (
@@ -13,6 +13,7 @@ import (
 	"github.com/coder/websocket"
 
 	"pcagent/internal/metrics"
+	"pcagent/internal/usage"
 )
 
 const (
@@ -31,6 +32,7 @@ type Config struct {
 	PC     string         // computer name for hello
 	Token  string         // from pairing; empty sends telemetry only. A device that refuses it is told no more (see Run)
 	Source metrics.Source // where samples come from
+	Usage  UsageSource    // the Claude and Codex limits; nil sends none
 	Logf   func(format string, args ...any)
 
 	MinBackoff, MaxBackoff time.Duration // wait between attempts: doubles from Min up to Max; defaults 1 s and 30 s
@@ -46,6 +48,14 @@ func (c *Config) defaults() {
 	if c.MaxBackoff < c.MinBackoff {
 		c.MaxBackoff = max(30*time.Second, c.MinBackoff)
 	}
+}
+
+// UsageSource holds the latest `usage` message (usage.Poller).
+type UsageSource interface {
+	Latest(now time.Time) (usage.Message, bool) // false while there is nothing to say
+	Changed() <-chan struct{}                   // receives when there is news
+	// Refresh reads the named services again, without waiting; news follows.
+	Refresh(ctx context.Context, claude, codex bool)
 }
 
 // Messages. Unknown fields are ignored on both sides.
@@ -72,6 +82,7 @@ type incoming struct {
 	Token      string `json:"token"`
 	Code       string `json:"code"`
 	Msg        string `json:"msg"`
+	Service    string `json:"service"` // of "refresh": "claude", "codex", or absent for both
 }
 
 // DeviceError is an error message from the device (protocol/README.md): Code is "auth", "pair", "proto" or "busy".
@@ -217,6 +228,11 @@ func session(ctx context.Context, cfg *Config) (welcomed bool, err error) {
 					failed <- err
 					return
 				}
+			case "refresh": // the owner tapped the refresh icon; the readings go on if this link drops
+				if cfg.Usage != nil {
+					all := m.Service == ""
+					cfg.Usage.Refresh(ctx, all || m.Service == "claude", all || m.Service == "codex")
+				}
 			case "welcome": // a new interval at any time
 				select {
 				case <-intervals: // keep only the latest
@@ -239,6 +255,24 @@ func session(ctx context.Context, cfg *Config) (welcomed bool, err error) {
 	var seq int64
 	var lastPing time.Time
 
+	// The limits go out right after welcome, so a restarted device has them at once, and again after each reading.
+	var news <-chan struct{}
+	sendUsage := func() error {
+		if cfg.Usage == nil {
+			return nil
+		}
+		if msg, ok := cfg.Usage.Latest(time.Now()); ok {
+			return writeJSON(ctx, c, msg)
+		}
+		return nil
+	}
+	if cfg.Usage != nil {
+		news = cfg.Usage.Changed()
+	}
+	if err := sendUsage(); err != nil {
+		return true, err
+	}
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -256,6 +290,10 @@ func session(ctx context.Context, cfg *Config) (welcomed bool, err error) {
 				sample.Reset(0)
 			default:
 				sample.Reset(iv)
+			}
+		case <-news:
+			if err := sendUsage(); err != nil {
+				return true, err
 			}
 		case <-sample.C:
 			msg := sysMsg{T: "sys", Seq: seq, Sample: cfg.Source.Sample()}

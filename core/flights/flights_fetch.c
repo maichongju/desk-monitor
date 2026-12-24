@@ -179,6 +179,12 @@ static net_result_t get(flights_fetch_t *f, const char *url, const char *const *
 net_result_t flights_positions_run(void *user)
 {
     flights_fetch_t *f = user;
+    /* A new place or radius asks again at once, often within a second of the last request: wait first, then read the
+     * settings, so that one request serves changes that come close together. */
+    uint32_t since = now_ms(f) - f->asked_ms;
+    if (f->asked && since < FLIGHTS_POSITION_GAP_MS) {
+        f->clock->sleep_ms(f->clock->ctx, FLIGHTS_POSITION_GAP_MS - since);
+    }
     lock_take(f->lock);
     bool have_place = f->have_place;
     double lat = f->lat, lon = f->lon;
@@ -189,13 +195,15 @@ net_result_t flights_positions_run(void *user)
         return net_result(NET_OK);   /* nothing to ask yet */
     }
 
-    char url[ADSBLOL_URL_MAX];
-    if (adsblol_url(url, sizeof url, lat, lon, radius_nm) == 0) {
+    char url[ADSBFI_URL_MAX];
+    if (adsbfi_url(url, sizeof url, lat, lon, radius_nm) == 0) {
         LOG_E("positions: url does not fit");
         return net_result(NET_ERROR_OTHER);
     }
     reply_t reply = {.buf = f->reply, .cap = sizeof f->reply};
-    net_result_t got = get(f, url, adsblol_headers(), "positions", &reply, FLIGHTS_POSITION_TIMEOUT_MS);
+    net_result_t got = get(f, url, adsbfi_headers(), "positions", &reply, FLIGHTS_POSITION_TIMEOUT_MS);
+    f->asked = true;
+    f->asked_ms = now_ms(f);
     f->len = reply.len;
     f->overflow = reply.over;
     if (got.status != NET_OK) {
@@ -203,7 +211,7 @@ net_result_t flights_positions_run(void *user)
     }
     adsb_plane_t fresh[FLIGHTS_MAX];
     size_t n = 0;
-    adsb_status_t st = adsblol_parse(f->reply, f->len, fresh, FLIGHTS_MAX, &n);
+    adsb_status_t st = adsbfi_parse(f->reply, f->len, fresh, FLIGHTS_MAX, &n);
     if (st != ADSB_OK) {
         LOG_W("positions: reply not usable (%zu bytes, parser status %d)", f->len, (int)st);
         return (net_result_t){.status = NET_BAD_REPLY, .http_code = got.http_code};
@@ -231,7 +239,7 @@ net_result_t flights_positions_run(void *user)
     }
     publish(f);
     lock_give(f->lock);
-    LOG_I("positions: %zu aircraft", n);
+    LOG_D("positions: %zu aircraft", n);
     return got;
 }
 
@@ -329,7 +337,7 @@ net_result_t flights_details_run(void *user)
     }
 
     reply_t reply = {.buf = f->dreply, .cap = sizeof f->dreply};
-    net_result_t got = get(f, q.url, adsbdb_headers(), q.route ? q.callsign : q.hex, &reply, FLIGHTS_HTTP_TIMEOUT_MS);
+    net_result_t got = get(f, q.url, adsbdb_headers(), q.route ? "route" : "type", &reply, FLIGHTS_HTTP_TIMEOUT_MS);
     f->dlen = reply.len;
     f->doverflow = reply.over;
     if (got.status == NET_OK && reply.over) {

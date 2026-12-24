@@ -98,15 +98,15 @@ net_result_t weather_fetch_run(void *user)
         return r;
     }
 
-    weather_rec_t rec;
-    openmeteo_status_t st = openmeteo_parse(f->reply, f->len, &rec);
+    weather_rec_t *rec = &f->rec;
+    openmeteo_status_t st = openmeteo_parse(f->reply, f->len, rec);
     if (st != OPENMETEO_OK) {
         LOG_W("reply not usable (parser status %d, %zu bytes)", (int)st, f->len);
         return (net_result_t){.status = NET_BAD_REPLY, .http_code = res.status};
     }
-    snprintf(rec.city, sizeof rec.city, "%s", place.name);
+    snprintf(rec->city, sizeof rec->city, "%s", place.name);
     uint32_t now = f->clock->now_ms(f->clock->ctx);
-    rec.aqi = fetch_aqi(f, &place, now);   /* a failure here never costs the forecast */
+    rec->aqi = fetch_aqi(f, &place, now);   /* a failure here never costs the forecast */
 
     lock_take(f->lock);
     bool moved = gen != f->place_gen;
@@ -115,10 +115,10 @@ net_result_t weather_fetch_run(void *user)
         LOG_I("place changed during the fetch: dropped");
         return net_result(NET_CANCELLED);
     }
-    if (!store_publish(f->store, STORE_WEATHER, &rec, sizeof rec, SRC_LIVE, now)) {
+    if (!store_publish(f->store, STORE_WEATHER, rec, sizeof *rec, SRC_LIVE, now)) {
         LOG_E("cannot publish the record");
         return net_result(NET_ERROR_OTHER);
     }
-    LOG_I("updated for %s: %s", rec.city, weather_condition(rec.code, rec.is_day));
+    LOG_I("updated");   /* the place stays out of the log */
     return (net_result_t){.status = NET_OK, .http_code = res.status};
 }

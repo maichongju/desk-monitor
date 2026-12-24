@@ -1,0 +1,66 @@
+# The LVGL user interface, compiled by the simulator and the firmware alike.
+if(CMAKE_SCRIPT_MODE_FILE)   # ESP-IDF reads components once in script mode, where CONFIGURE_DEPENDS is not allowed
+  file(GLOB DASH_ASSET_SOURCES ${CMAKE_CURRENT_LIST_DIR}/assets/*.c)
+else()
+  file(GLOB DASH_ASSET_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/assets/*.c)
+endif()
+set(DASH_UI_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/shell.c
+    ${CMAKE_CURRENT_LIST_DIR}/feeds.c
+    ${CMAKE_CURRENT_LIST_DIR}/pages.c
+    ${CMAKE_CURRENT_LIST_DIR}/title_bar.c
+    ${CMAKE_CURRENT_LIST_DIR}/menu.c
+    ${CMAKE_CURRENT_LIST_DIR}/reload_icon.c
+    ${CMAKE_CURRENT_LIST_DIR}/all_pages_screen.c
+    ${CMAKE_CURRENT_LIST_DIR}/cover.c
+    ${CMAKE_CURRENT_LIST_DIR}/home_page.c
+    ${CMAKE_CURRENT_LIST_DIR}/home_pc.c
+    ${CMAKE_CURRENT_LIST_DIR}/home_lists.c
+    ${CMAKE_CURRENT_LIST_DIR}/home_activity.c
+    ${CMAKE_CURRENT_LIST_DIR}/home_usage.c
+    ${CMAKE_CURRENT_LIST_DIR}/usage_page.c
+    ${CMAKE_CURRENT_LIST_DIR}/weather_page.c
+    ${CMAKE_CURRENT_LIST_DIR}/weather_chart.c
+    ${CMAKE_CURRENT_LIST_DIR}/weather_side.c
+    ${CMAKE_CURRENT_LIST_DIR}/stocks_page.c
+    ${CMAKE_CURRENT_LIST_DIR}/stocks_detail.c
+    ${CMAKE_CURRENT_LIST_DIR}/stocks_list.c
+    ${CMAKE_CURRENT_LIST_DIR}/stock_line.c
+    ${CMAKE_CURRENT_LIST_DIR}/stock_edit_screen.c
+    ${CMAKE_CURRENT_LIST_DIR}/flights_page.c
+    ${CMAKE_CURRENT_LIST_DIR}/flights_radar.c
+    ${CMAKE_CURRENT_LIST_DIR}/flights_list.c
+    ${CMAKE_CURRENT_LIST_DIR}/printer_page.c
+    ${CMAKE_CURRENT_LIST_DIR}/printer_blocks.c
+    ${CMAKE_CURRENT_LIST_DIR}/printer_picture.c
+    ${CMAKE_CURRENT_LIST_DIR}/printer_print.c
+    ${CMAKE_CURRENT_LIST_DIR}/printer_filament.c
+    ${CMAKE_CURRENT_LIST_DIR}/printer_temperatures.c
+    ${CMAKE_CURRENT_LIST_DIR}/printer_warnings.c
+    ${CMAKE_CURRENT_LIST_DIR}/printer_setup_screen.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_pc.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_printer.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_wifi.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_panes.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_pages.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_city_screen.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_wifi_screen.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_range_screen.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_time_screen.c
+    ${CMAKE_CURRENT_LIST_DIR}/drum.c
+    ${CMAKE_CURRENT_LIST_DIR}/text_field.c
+    ${CMAKE_CURRENT_LIST_DIR}/code_steps.c
+    ${CMAKE_CURRENT_LIST_DIR}/system_page.c
+    ${CMAKE_CURRENT_LIST_DIR}/stock_add_screen.c
+    ${CMAKE_CURRENT_LIST_DIR}/settings_page.c
+    ${CMAKE_CURRENT_LIST_DIR}/keyboard.c
+    ${CMAKE_CURRENT_LIST_DIR}/weather_picture.c
+    ${CMAKE_CURRENT_LIST_DIR}/overlay.c
+    ${CMAKE_CURRENT_LIST_DIR}/block.c
+    ${CMAKE_CURRENT_LIST_DIR}/chart.c
+    ${CMAKE_CURRENT_LIST_DIR}/ring.c
+    ${CMAKE_CURRENT_LIST_DIR}/text.c
+    ${CMAKE_CURRENT_LIST_DIR}/controls.c
+    ${CMAKE_CURRENT_LIST_DIR}/state_view.c
+    ${CMAKE_CURRENT_LIST_DIR}/slide.c
+    ${DASH_ASSET_SOURCES})

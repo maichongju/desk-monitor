@@ -1,10 +1,12 @@
-// Command pc-agent sends this computer's CPU, memory, network and disk numbers to the desk dashboard.
+// Command pc-agent sends this computer's CPU, memory, network and disk numbers to the desk dashboard, and how much of the
+// Claude and ChatGPT (Codex) limits is used.
 //
 //	pc-agent [--url ws://host:8080/ws]          run the agent
 //	pc-agent pair [--url ...] [--code 123456]   pair with the device (code from Settings > PC on its screen)
 //	pc-agent unpair                             forget the saved pairing on this PC
 //	pc-agent settings                           show the device's settings (needs a pairing)
 //	pc-agent set key=value ...                  change device settings, all or nothing (needs a pairing)
+//	pc-agent autostart on|off|status            start the agent when you log in to Windows, without a window
 package main
 
 import (
@@ -17,15 +19,17 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 
 	"pcagent/internal/config"
 	"pcagent/internal/link"
 	"pcagent/internal/metrics"
+	"pcagent/internal/usage"
 )
 
 const (
-	version    = "0.2.0"
+	version    = "0.4.0"
 	defaultURL = "ws://localhost:8080/ws"
 )
 
@@ -49,8 +53,10 @@ func run(args []string, in io.Reader, out, errOut io.Writer) int {
 		return runSettings(args, out, errOut)
 	case "set":
 		return runSet(args, out, errOut)
+	case "autostart":
+		return runAutostart(args, out, errOut)
 	default:
-		fmt.Fprintf(errOut, "unknown command %q; use run, pair, unpair, settings or set\n", cmd)
+		fmt.Fprintf(errOut, "unknown command %q; use run, pair, unpair, settings, set or autostart\n", cmd)
 		return 2
 	}
 }
@@ -73,6 +79,7 @@ func configPath(override string) (string, error) {
 
 func runAgent(args []string, errOut io.Writer) int {
 	fs, urlFlag, pathFlag := flags("run", errOut)
+	noUsage := fs.Bool("no-usage", false, "do not ask Claude Code and Codex for their limits, nor their status pages")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -99,7 +106,21 @@ func runAgent(args []string, errOut io.Writer) int {
 	if saved.Token != "" && token == "" {
 		log.Printf("the saved pairing is for %s, not this address; sending telemetry only", saved.URL)
 	}
+	var limits link.UsageSource
+	// The tools run in a folder of their own, so that nothing of a project is picked up or left behind. It is in the user's
+	// cache folder: in a shared temporary folder another user could make it first and put files there for the tools to read.
+	if cache, cacheErr := os.UserCacheDir(); cacheErr != nil {
+		log.Printf("AI usage is not read: %v", cacheErr)
+	} else if !*noUsage {
+		dir := filepath.Join(cache, "desk-monitor-pc-agent", "run")
+		agent := "pc-agent/" + version + " (desk dashboard)"
+		poller := usage.NewPoller(usage.Claude{Dir: dir}, usage.Codex{Dir: dir}, log.Printf).
+			WithStatus(usage.ClaudeStatus(agent), usage.CodexStatus(agent))
+		go poller.Run(ctx)
+		limits = poller
+	}
 	err = link.Run(ctx, link.Config{
+		Usage:  limits,
 		URL:    url,
 		Agent:  "pc-agent " + version,
 		PC:     name,

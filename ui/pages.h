@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-/* Swipe order, as in design.md section 4. Settings is not a swipe page: the gear opens it. */
+/* The swipe pages. The user sets their order in Settings (pg.order). Settings is not a swipe page. */
 typedef enum : uint8_t {
     PAGE_HOME,
     PAGE_SYSTEM,
@@ -19,11 +19,12 @@ typedef enum : uint8_t {
     PAGE_WEATHER,
     PAGE_FLIGHTS,
     PAGE_PRINTER,
+    PAGE_USAGE,
     PAGE_COUNT
 } page_id_t;
 
 const char *page_name(page_id_t id);
-store_id_t  page_record(page_id_t id);     /* the store record the page shows */
+page_id_t   page_of_setting(settings_page_t page);   /* the swipe page of a row of Settings, Pages */
 
 /* Gives the pages what they need beyond the store; call once before page_build(). Both must outlive
  * the UI. */
@@ -38,6 +39,10 @@ void pages_set_fetching(pages_feed_t feed, bool fetching, uint32_t now_ms);
 /* True while any page has something to warn about (the top bar puts a coral dot on the gear): stale or missing
  * data that is being fetched, or the printer's. */
 [[nodiscard]] bool pages_attention(uint32_t now_ms);
+
+/* Puts the tiles side by side in the owner's order (Home first) and gives each the swipes that lead from it. A hidden page
+ * stands apart behind them, where no swipe leads; a block on Home can still open it. */
+void pages_arrange(lv_obj_t *const tiles[PAGE_COUNT], lv_dir_t swipes[PAGE_COUNT]);
 
 /* Fills `tile` with the page. `store` must outlive the UI. */
 void page_build(page_id_t id, lv_obj_t *tile);

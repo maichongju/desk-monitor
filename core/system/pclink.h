@@ -14,6 +14,7 @@
 #include "settings_api.h"
 #include "system/pairing.h"
 #include "system/telemetry.h"
+#include "system/usage.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,7 +39,9 @@ typedef enum : uint8_t {
     PCLINK_MSG_GET,        /* agent asks for the settings (full access only) */
     PCLINK_MSG_SETTINGS,   /* the device's settings state */
     PCLINK_MSG_PATCH,      /* agent changes settings (full access only) */
-    PCLINK_MSG_PATCHED     /* the device's answer to a patch */
+    PCLINK_MSG_PATCHED,    /* the device's answer to a patch */
+    PCLINK_MSG_USAGE,      /* how much of the AI limits is used */
+    PCLINK_MSG_REFRESH     /* the device asks the agent to read the AI limits now */
 } pclink_msg_t;
 
 pclink_msg_t pclink_msg_type(const char *text, size_t len);
@@ -50,6 +53,12 @@ pclink_msg_t pclink_msg_type(const char *text, size_t len);
  * sample's counter or -1. False when the message is unusable as a whole (not a `sys` object, over
  * PCLINK_MAX_MSG); `out` is then untouched. */
 [[nodiscard]] bool pclink_parse_sys(const char *text, size_t len, telemetry_t *out, int64_t *seq);
+
+/* Reads a `usage` message into `out`, replacing all of it: `linked` is set, and `answers` is 1 for a service whose
+ * refresh the message answers. A window or service that is incomplete or out of range is
+ * left out (protocol/README.md, "AI usage"). False when the message is unusable as a whole (not a `usage` object, no
+ * usable `now`); `out` is then untouched. */
+[[nodiscard]] bool pclink_parse_usage(const char *text, size_t len, usage_rec_t *out);
 
 /* ---- handshake ---- */
 
@@ -87,6 +96,8 @@ size_t pclink_build_paired(char *buf, size_t cap, const char *token, const char 
  * settings (may be nullptr). */
 size_t pclink_build_patched(char *buf, size_t cap, int64_t id, bool ok, const char *error, const char *keys);
 size_t pclink_build_error(char *buf, size_t cap, const char *code, const char *msg);   /* "auth", "pair", "proto", "busy" */
+/* `services` has bit n set for service n (usage_id_t); with every bit the message names none, which means all. */
+size_t pclink_build_refresh(char *buf, size_t cap, unsigned services);
 size_t pclink_build_ping(char *buf, size_t cap);
 size_t pclink_build_pong(char *buf, size_t cap);
 
@@ -122,9 +133,11 @@ typedef struct {
     bool         settings_due; /* the settings changed (or the agent just linked): send the state at the next run */
     char         tx[SETTINGS_API_STATE_MAX];   /* the settings message being built */
     bool         was_connected;
+    uint32_t     session;      /* of the connection being served (hal_pclink_t.session) */
     bool         welcome_due;
     uint32_t     last_rx_ms, last_tx_ms;
     int64_t      last_seq;
+    uint8_t      answers[USAGE_SERVICES];   /* refreshes answered, as in usage_rec_t */
     char         pc_name[32];
     char         rx[PCLINK_MAX_MSG + 1];   /* the message being handled */
     uint32_t     samples, bad_messages, lost_samples;   /* counters for the log */
@@ -134,6 +147,10 @@ void pclink_init(pclink_t *l, const pclink_cfg_t *cfg);
 
 /* True while a paired agent is linked: the gate for anything beyond telemetry (reading and changing settings). */
 bool pclink_full_access(const pclink_t *l);
+
+/* Asks the linked agent to read the AI limits now: bit n of `services` for service n (usage_id_t). It needs no
+ * pairing. Nothing happens without a link, and an older agent does not react. */
+void pclink_request_usage(pclink_t *l, unsigned services);
 
 /* Tells the agent how often to send (0 pauses). Sent with the next run when linked, and on every new link. */
 void pclink_set_interval(pclink_t *l, uint32_t interval_ms);

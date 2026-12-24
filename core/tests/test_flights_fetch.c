@@ -9,7 +9,7 @@
 static struct {
     hal_http_result_t result;      /* what every call answers when `err` is set */
     bool              fail_all;    /* every request fails with `result` */
-    bool              fail_db;     /* adsbdb requests fail, adsb.lol answers */
+    bool              fail_db;     /* adsbdb requests fail, adsb.fi answers */
     int               calls;
     char              urls[64][128];
     bool              honest_agent;
@@ -52,7 +52,7 @@ static const char AC_BAW[] =
 
 static const char *reply_for(const char *url)
 {
-    if (strstr(url, "adsb.lol")) return POSITIONS;
+    if (strstr(url, "adsb.fi")) return POSITIONS;
     if (strstr(url, "/callsign/ACA854")) return ROUTE_ACA;
     if (strstr(url, "/callsign/BAW5CA")) return ROUTE_BAW;
     if (strstr(url, "/callsign/")) return UNKNOWN;
@@ -99,7 +99,13 @@ static uint32_t clk_now(void *ctx)
     return fake_now;
 }
 
-static const hal_clock_t clock_ = {.now_ms = clk_now};
+static void clk_sleep(void *ctx, uint32_t ms)
+{
+    (void)ctx;
+    fake_now += ms;
+}
+
+static const hal_clock_t clock_ = {.now_ms = clk_now, .sleep_ms = clk_sleep};
 static const hal_http_t http_ = {.get = fake_get};
 
 static store_t store;
@@ -139,7 +145,7 @@ int main(void)
     flights_fetch_set_place(&f, 43.7001, -79.4163);
     assert(net_succeeded(flights_fetch_run(&f)));
     assert(net.calls == 1);
-    assert(strcmp(net.urls[0], "https://api.adsb.lol/v2/point/43.7001/-79.4163/50") == 0);
+    assert(strcmp(net.urls[0], "https://opendata.adsb.fi/api/v3/lat/43.7001/lon/-79.4163/dist/50") == 0);
     assert(net.honest_agent);
     flights_rec_t r = published();
     assert(r.count == 3 && r.radius_nm == 50);
@@ -185,7 +191,7 @@ int main(void)
 
     /* ---- the positions come again after the period; the cache keeps the details, so only one request ---- */
     step(FLIGHTS_POSITION_PERIOD_MS);
-    assert(net_succeeded(flights_fetch_run(&f)) && net.calls == calls + 1 && strstr(net.urls[calls], "adsb.lol"));
+    assert(net_succeeded(flights_fetch_run(&f)) && net.calls == calls + 1 && strstr(net.urls[calls], "adsb.fi"));
     r = published();
     assert(strcmp(r.f[0].airline, "Air Canada") == 0 && strcmp(r.f[0].type, "Boeing 777-300ER") == 0);
     for (int i = 0; i < 5; i++) {   /* and no lookups repeat */
@@ -207,7 +213,7 @@ int main(void)
     assert(!net_succeeded(flights_fetch_run(&f)) && net.calls == after_fail + 1);   /* another plane is tried, not the same one (and fails too) */
     assert(strstr(net.urls[after_fail], "/callsign/CGLVK"));
     step(FLIGHTS_POSITION_PERIOD_MS);
-    assert(net_succeeded(flights_fetch_run(&f)) && strstr(net.urls[net.calls - 1], "adsb.lol"));   /* the positions still refresh */
+    assert(net_succeeded(flights_fetch_run(&f)) && strstr(net.urls[net.calls - 1], "adsb.fi"));   /* the positions still refresh */
     net.fail_db = false;
     step(FLIGHTS_LOOKUP_RETRY_MS);                          /* after the wait the first plane is asked again */
     int before = net.calls;
@@ -240,22 +246,33 @@ int main(void)
     step(1'000);
     flights_fetch_set_place(&f, 51.5, -0.12);
     assert(net_succeeded(flights_fetch_run(&f)) && net.calls == c + 1);
-    assert(strstr(net.urls[c], "51.5000/-0.1200"));
+    assert(strstr(net.urls[c], "lat/51.5000/lon/-0.1200"));
     flights_fetch_set_place(&f, 51.5, -0.12);               /* the same point again changes nothing */
     step(1'000);
     assert(net_succeeded(flights_fetch_run(&f)));
-    assert(!strstr(net.urls[net.calls - 1], "adsb.lol"));
+    assert(!strstr(net.urls[net.calls - 1], "adsb.fi"));
+
+    /* ---- but never twice within a second, or the service refuses ---- */
+    reset();
+    flights_fetch_set_place(&f, 43.7001, -79.4163);
+    assert(flights_positions_run(&f).status == NET_OK);
+    uint32_t first = fake_now;
+    flights_fetch_set_place(&f, 51.5, -0.12);
+    assert(flights_positions_run(&f).status == NET_OK && fake_now - first == FLIGHTS_POSITION_GAP_MS);
+    first = fake_now;
+    step(FLIGHTS_POSITION_PERIOD_MS);
+    assert(flights_positions_run(&f).status == NET_OK && fake_now - first == FLIGHTS_POSITION_PERIOD_MS);
 
     /* ---- a new radius asks for the positions at once, with the radius in the query ---- */
     reset();
     flights_fetch_set_place(&f, 43.7001, -79.4163);
     flights_fetch_set_radius(&f, 25);
     assert(net_succeeded(flights_fetch_run(&f)));
-    assert(strstr(net.urls[0], "/-79.4163/25"));
+    assert(strstr(net.urls[0], "/lon/-79.4163/dist/25"));
     assert(published().radius_nm == 25);
     step(1'000);
     flights_fetch_set_radius(&f, 108);
-    assert(net_succeeded(flights_fetch_run(&f)) && strstr(net.urls[net.calls - 1], "/-79.4163/108"));
+    assert(net_succeeded(flights_fetch_run(&f)) && strstr(net.urls[net.calls - 1], "/lon/-79.4163/dist/108"));
     assert(published().radius_nm == 108);
     c = net.calls;
     flights_fetch_set_radius(&f, 108);                      /* the same radius changes nothing */
@@ -263,7 +280,7 @@ int main(void)
     flights_fetch_set_radius(&f, 400);
     step(1'000);
     assert(net_succeeded(flights_fetch_run(&f)));
-    assert(!strstr(net.urls[net.calls - 1], "adsb.lol") || net.calls == c);
+    assert(!strstr(net.urls[net.calls - 1], "adsb.fi") || net.calls == c);
 
     /* ---- the cache drops the least recently seen plane, not a shown one ---- */
     reset();
@@ -298,11 +315,11 @@ int main(void)
     assert(pr.status == NET_OK && pr.http_code == 200 && net.calls == 1);
     step(10);
     pr = flights_positions_run(&f);                         /* not gated by the period: the scheduler owns the timing */
-    assert(pr.status == NET_OK && net.calls == 2 && strstr(net.urls[1], "adsb.lol"));
+    assert(pr.status == NET_OK && net.calls == 2 && strstr(net.urls[1], "adsb.fi"));
     for (int i = 0; i < 6; i++) {
         net_result_t dr = flights_details_run(&f);
         assert(dr.status == NET_OK || dr.status == NET_NOT_FOUND);
-        assert(!strstr(net.urls[net.calls - 1], "adsb.lol") || i == 6);
+        assert(!strstr(net.urls[net.calls - 1], "adsb.fi") || i == 6);
     }
     assert(strstr(net.urls[net.calls - 1], "/aircraft/400FBB"));   /* all three routes and types done in six runs */
     assert(flights_details_run(&f).status == NET_OK && net.calls == 8);   /* nothing left: no request */
@@ -345,7 +362,7 @@ int main(void)
     flights_rec_t same = published();
     assert(same.count == shown.count && same.radius_nm == shown.radius_nm);   /* nothing published for the old point */
     assert(flights_positions_run(&f).status == NET_OK);     /* the next run asks around the new point */
-    assert(strstr(net.urls[net.calls - 1], "51.5000/-0.1200"));
+    assert(strstr(net.urls[net.calls - 1], "lat/51.5000/lon/-0.1200"));
 
     /* the same for the radius */
     reset();

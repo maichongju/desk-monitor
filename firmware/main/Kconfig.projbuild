@@ -1,0 +1,15 @@
+config DASH_BENCH
+    bool "Measuring build: take commands on the serial port"
+    default n
+    help
+        Adds bench.c: made-up touches, timings, pictures of the screen and memory figures, driven over the serial port.
+        Not for normal use.
+
+config DASH_SAMPLE
+    bool "Measuring build: made-up data and radio" if DASH_BENCH
+    default y if DASH_BENCH
+    default n
+    help
+        The simulator's canned records and mock PC agent over a made-up Wi-Fi radio, for measurements that must not
+        depend on a network. With it off the measuring build is live, and its commands that write test data into the
+        saved settings are left out.

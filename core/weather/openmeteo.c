@@ -107,18 +107,22 @@ static json_t col(json_t section, const char *name, int index)
 
 static void parse_hours(json_t hourly, const char *hour_prefix, weather_rec_t *out)
 {
-    int first = find_prefix(json_get(hourly, "time"), hour_prefix);
+    /* Each column is looked up once: json_get reads past every column before the one asked for. */
+    json_t time = json_get(hourly, "time");
+    int first = find_prefix(time, hour_prefix);
     if (first < 0) {
         return;
     }
+    json_t code = json_get(hourly, "weather_code"), is_day = json_get(hourly, "is_day");
+    json_t temp = json_get(hourly, "temperature_2m"), rain = json_get(hourly, "precipitation_probability");
     for (int k = 0; k < WEATHER_HOURS; k++) {
-        int i = first + k;
+        size_t i = (size_t)(first + k);
         weather_hour_t *h = &out->hours[k];
-        read_minute(col(hourly, "time", i), &h->minute);
-        read_int(col(hourly, "weather_code", i), &h->code);
-        read_int(col(hourly, "is_day", i), &h->is_day);
-        read_tenths(col(hourly, "temperature_2m", i), &h->temp);
-        read_int(col(hourly, "precipitation_probability", i), &h->rain);
+        read_minute(json_at(time, i), &h->minute);
+        read_int(json_at(code, i), &h->code);
+        read_int(json_at(is_day, i), &h->is_day);
+        read_tenths(json_at(temp, i), &h->temp);
+        read_int(json_at(rain, i), &h->rain);
     }
     out->rain = out->hours[0].rain;
     read_int(col(hourly, "uv_index", first), &out->uv);
@@ -184,6 +188,9 @@ openmeteo_status_t openmeteo_parse(const char *text, size_t len, weather_rec_t *
     json_t current = json_get(root, "current");
     if (current.p == nullptr) {
         return OPENMETEO_NO_DATA;
+    }
+    if (!json_str(json_get(root, "timezone"), out->zone, sizeof out->zone)) {
+        out->zone[0] = '\0';
     }
     read_tenths(json_get(current, "temperature_2m"), &out->temp);
     read_tenths(json_get(current, "apparent_temperature"), &out->feels);

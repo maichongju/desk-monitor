@@ -1,0 +1,6 @@
+{ "t": "usage", "now": 1800000000,
+  "claude": { "read_at": 1799999940,
+    "session": { "used_pct": 140, "resets_at": 1800012000 },
+    "week": { "used_pct": 50, "resets_at": 5 } },
+  "codex": { "read_at": "yesterday",
+    "session": { "used_pct": 7, "resets_at": 1800006000 } } }

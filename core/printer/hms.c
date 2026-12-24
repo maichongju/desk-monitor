@@ -186,9 +186,29 @@ static void part_name(uint32_t top, uint32_t unit, char *out)
     case 0x0C:
         snprintf(out, HMS_PART_MAX, "Camera");
         break;
+    case 0x08:
+        snprintf(out, HMS_PART_MAX, "Toolhead");
+        break;
     default:
         snprintf(out, HMS_PART_MAX, "Printer");
         break;
+    }
+}
+
+/* Module 03 drives the motors and the heaters; the second half of a health message says which part it is about. */
+static const char *heater_part(uint32_t attr)
+{
+    switch ((attr >> 8) & 0xFF) {
+    case 0x02:   /* nozzle heater */
+    case 0x03:   /* hotend fan */
+    case 0x12:   /* front cover */
+    case 0x17:   /* hotend fan */
+    case 0x1A:   /* nozzle */
+        return "Toolhead";
+    case 0x01:
+        return "Heatbed";
+    default:
+        return nullptr;
     }
 }
 
@@ -199,6 +219,10 @@ printer_alert_t hms_describe(uint32_t attr, uint32_t code)
     a.attr = attr;
     a.num = code;
     part_name(attr >> 24, (attr >> 16) & 0xFF, a.part);
+    const char *heater = attr >> 24 == 0x03 ? heater_part(attr) : nullptr;
+    if (heater != nullptr) {
+        snprintf(a.part, sizeof a.part, "%s", heater);
+    }
     snprintf(a.code, sizeof a.code, "%04X-%04X-%04X-%04X", (unsigned)(attr >> 16), (unsigned)(attr & 0xFFFF),
              (unsigned)(code >> 16), (unsigned)(code & 0xFFFF));
     uint32_t want = normal_attr(attr);
@@ -264,13 +288,20 @@ size_t hms_title(const printer_alert_t *a, char *buf, size_t cap)
     } else if (a->is_error) {
         n = snprintf(buf, cap, "Print error");
     } else {
-        char sev[12];
-        snprintf(sev, sizeof sev, "%s", hms_sev_name(a->sev));
-        for (char *c = sev; *c != '\0'; c++) {
-            *c = (char)(*c >= 'A' && *c <= 'Z' ? *c + 32 : *c);
-        }
-        n = snprintf(buf, cap, "%s %s", a->part, sev);
+        n = snprintf(buf, cap, "%s %s", a->part, a->sev == HMS_COMMON ? "notice" : a->sev == HMS_INFO ? "info" : "warning");
     }
+    return n < 0 ? 0 : (size_t)n < cap ? (size_t)n : cap - 1;
+}
+
+size_t hms_where(const printer_alert_t *a, char *buf, size_t cap)
+{
+    if (cap == 0) {
+        return 0;
+    }
+    char sev[16];
+    snprintf(sev, sizeof sev, "%s", a->is_error ? "Print error" : hms_sev_name(a->sev));
+    sev[0] = (char)(sev[0] + ('a' - 'A'));   /* they all start with a capital */
+    int n = snprintf(buf, cap, "%s, %s", a->part, sev);
     return n < 0 ? 0 : (size_t)n < cap ? (size_t)n : cap - 1;
 }
 
@@ -327,6 +358,16 @@ size_t printer_alerts(const printer_rec_t *r, printer_alert_t *out, size_t cap)
         out[j] = v;
     }
     return n;
+}
+
+bool printer_alerts_worst(const printer_rec_t *r, printer_alert_t *out)
+{
+    printer_alert_t all[PRINTER_HMS_MAX + 1];
+    if (printer_alerts(r, all, PRINTER_HMS_MAX + 1) == 0) {
+        return false;
+    }
+    *out = all[0];
+    return true;
 }
 
 int printer_warning_count(const printer_rec_t *r)

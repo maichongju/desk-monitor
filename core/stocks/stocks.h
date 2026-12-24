@@ -1,5 +1,5 @@
 /* Stock data as the Stocks page shows it: the record kept in the store, number formatting by the
- * rules of design.md ("Detail layout"), the market a symbol belongs to, and the session table that
+ * rules of design.md ("Number rules"), the market a symbol belongs to, and the session table that
  * the chart axis is worked out from. Pure C, no LVGL, no platform headers.
  *
  * Prices are whole cents and percents are hundredths of a percent, in the stock's own currency.
@@ -53,10 +53,33 @@ typedef struct {
     int32_t         series[STOCK_SLOTS];       /* cents by 5-minute slot of the exchange day, 0 = no point */
 } stock_t;
 
+/* ---- daily closes, for the charts longer than a day ---- */
+
+constexpr int STOCK_HISTORY_MAX = 270;   /* a year has about 252 trading days */
+
+/* Oldest first, ending on the day of the last regular trade known when it was fetched. A day without a close
+ * (a holiday, a gap in the reply) has no entry, so `day` says where each close belongs. */
+typedef struct {
+    char     symbol[STOCK_SYMBOL_MAX];   /* whose closes; empty = none yet */
+    uint16_t count;                      /* 0 = none */
+    uint16_t day[STOCK_HISTORY_MAX];     /* exchange-local day, days since 1970 */
+    int32_t  close[STOCK_HISTORY_MAX];   /* cents */
+} stock_history_t;
+
+typedef enum : uint8_t { STOCK_PERIOD_5D, STOCK_PERIOD_3M, STOCK_PERIOD_6M, STOCK_PERIOD_52W } stock_period_t;
+
+/* The part of the history a chart of `period` draws: close[*first] .. close[*first + *count - 1], ending at the
+ * newest. 5D is six closes (five changes); 3M and 6M start at the last close on or before that date; 52W holds the
+ * closes of the last 364 days. `full` is false when the history starts too late for the period (a new listing),
+ * and the window then holds all there is. False, with nothing written, when there is no history. */
+[[nodiscard]] bool stocks_history_window(const stock_history_t *h, stock_period_t period, size_t *first,
+                                         size_t *count, bool *full);
+
 /* STORE_STOCKS. Entries follow the watchlist order; an entry without `have` is still loading or failed. */
 typedef struct {
     uint8_t count;
     stock_t s[STOCKS_MAX];
+    stock_history_t history;   /* of the selected stock (the first while none is): check `history.symbol` */
 } stocks_rec_t;
 
 typedef enum : uint8_t { MARKET_US, MARKET_TORONTO } stock_market_t;
@@ -82,10 +105,7 @@ size_t stocks_fmt_change(char *buf, size_t cap, int32_t cents);
 /* Signed percent: two decimals below 100, one below 1000, none above: "+1.23%", "-108.2%", "+1234%". */
 size_t stocks_fmt_pct(char *buf, size_t cap, int32_t hundredths);
 
-/* The same percent without its sign, for rows where an arrow shows the direction: "1.23%". */
-size_t stocks_fmt_pct_abs(char *buf, size_t cap, int32_t hundredths);
-
-/* A return (5D, 3M, YTD) without its sign: one decimal below 1000, none above: "1.2%", "108.2%". */
+/* The change over a longer period, signed: one decimal below 1000, none above: "+1.2%", "-108.2%". */
 size_t stocks_fmt_return(char *buf, size_t cap, int32_t hundredths);
 
 /* Change from `base` to `value` in hundredths of a percent, rounded half away from zero; invalid for a

@@ -99,19 +99,25 @@ bool pairing_open(pairing_t *p)
     return true;
 }
 
-void pairing_close(pairing_t *p)
+static void end(pairing_t *p, pairing_ended_t why)
 {
     if (p->open) {
         p->open = false;
+        p->ended = why;
         p->code[0] = '\0';
         p->revision++;
     }
 }
 
+void pairing_close(pairing_t *p)
+{
+    end(p, PAIRING_ENDED_CLOSED);
+}
+
 bool pairing_is_open(pairing_t *p)
 {
     if (p->open && now_ms(p) - p->opened_ms >= PAIRING_WINDOW_MS) {
-        pairing_close(p);
+        end(p, PAIRING_ENDED_TIME);
     }
     return p->open;
 }
@@ -139,7 +145,7 @@ pairing_result_t pairing_redeem(void *self, const char *code, const char *pc, ch
     if (strlen(code) != PAIRING_CODE_LEN || !same(code, p->code, PAIRING_CODE_LEN)) {
         if (--p->tries_left <= 0) {
             LOG_W("wrong pairing code; no tries left, window closed");
-            pairing_close(p);
+            end(p, PAIRING_ENDED_TRIES);
         } else {
             LOG_W("wrong pairing code, %d tries left", p->tries_left);
         }
@@ -163,9 +169,9 @@ pairing_result_t pairing_redeem(void *self, const char *code, const char *pc, ch
         }
     }
     save(p);
-    pairing_close(p);
+    end(p, PAIRING_ENDED_PAIRED);
     p->revision++;
-    LOG_I("paired with %s", p->pc);
+    LOG_I("paired with a PC");   /* its name stays out of the log */
     return PAIRING_OK;
 }
 

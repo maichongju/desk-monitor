@@ -21,7 +21,7 @@ typedef struct {
     int16_t v;
 } opt_i16_t;
 
-constexpr int WEATHER_HOURS = 6;
+constexpr int WEATHER_HOURS = 120;   /* from the current hour: the rest of today, four whole days and a little more */
 constexpr int WEATHER_DAYS = 4;
 constexpr int WEATHER_CITY_MAX = 48;
 
@@ -44,6 +44,7 @@ typedef struct {
 /* STORE_WEATHER */
 typedef struct {
     char           city[WEATHER_CITY_MAX];
+    char           zone[TZ_NAME_MAX];  /* the place's time zone (IANA) as the service names it, "" when it did not */
     opt_i16_t      temp, feels;        /* tenths of a degree C */
     opt_i16_t      code, is_day;
     opt_i16_t      high, low;          /* today, tenths of a degree C */
@@ -84,7 +85,7 @@ opt_i16_t weather_code_with_precip(opt_i16_t code, opt_i16_t precip_tenths, opt_
 /* An unknown `is_day` is treated as day. */
 weather_glyph_t weather_glyph(opt_i16_t code, opt_i16_t is_day);
 
-/* The condition word, at most 151 px wide at 24 px (design.md); "--" for an unknown code. */
+/* The condition word, "Freezing drizzle" at the longest; "--" for an unknown code. */
 const char *weather_condition(opt_i16_t code, opt_i16_t is_day);
 
 /* Compass point for a wind direction, 16 points ("N", "NNE", ...). */
@@ -99,6 +100,23 @@ typedef enum { WEATHER_AQI_GOOD, WEATHER_AQI_MODERATE, WEATHER_AQI_POOR } weathe
 
 /* US AQI bands: green 0..50, amber 51..100, coral 101 and up (unhealthy for sensitive groups and worse). */
 weather_aqi_band_t weather_aqi_band(int aqi);
+
+/* True for a code under which something falls: drizzle, rain, sleet, snow or a storm. */
+[[nodiscard]] bool weather_is_wet(opt_i16_t code);
+
+/* Whether the sun is down at `now_minute` (minutes after midnight): by today's sunrise and sunset when they are known, so
+ * it also holds for a record that is some hours old, else by the record's own `is_day`. Unknown is day. */
+[[nodiscard]] bool weather_is_dark(const weather_rec_t *w, opt_i16_t now_minute);
+
+/* The hours of one day, `day` days after the day of hours[0] (0 = today, from the current hour on):
+ * hours[*first] .. hours[*first + *count - 1]. A day starts where the local time goes back past midnight. False when
+ * the record holds no hour of that day. */
+[[nodiscard]] bool weather_day_hours(const weather_rec_t *w, int day, int *first, int *count);
+
+/* When the rain or snow now falling stops: the start of the first dry hour (minutes after local midnight), looking
+ * less than a day ahead. Rain turning into snow has not stopped. Missing when nothing falls now, when it goes on
+ * longer, when an hour on the way is unknown, or when `now_minute` (local; may be missing) is already past the stop. */
+opt_i16_t weather_precip_stops(const weather_rec_t *w, opt_i16_t now_minute);
 
 /* Unit choice from the settings. Auto follows the country of the location, which is Canada (Celsius,
  * km/h) until the location provider exists. */

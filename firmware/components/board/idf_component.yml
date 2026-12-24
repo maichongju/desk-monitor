@@ -1,0 +1,5 @@
+# The radio is an ESP32-C5 running ESP-Hosted beside the chip: the host side must match its firmware.
+dependencies:
+  espressif/esp_hosted: "2.12.9"
+  espressif/esp_wifi_remote: "1.6.1"
+  espressif/mdns: "^1.9.0"   # dashboard.local; dependencies.lock pins the exact one

@@ -135,6 +135,7 @@ size_t printer_link_devices_from_bind(const char *json, size_t len, printer_devi
 static void set_state(printer_link_t *l, printer_link_state_t st, uint32_t now)
 {
     l->state = st;
+    l->said = true;
     l->pub.state = st;
     (void)store_publish(l->cfg.store, STORE_PRINTER_LINK, &l->pub, sizeof l->pub, SRC_LIVE, now);
 }
@@ -282,7 +283,7 @@ static bool start(printer_link_t *l, uint32_t now)
     printer_creds_t c;
     printer_creds_load(l->cfg.kv, &c);
     if (!c.set) {
-        if (l->state != PRINTER_LINK_OFF) {
+        if (l->state != PRINTER_LINK_OFF || !l->said) {   /* also at the start, or the page waits for a printer */
             LOG_I("printer link: no printer set up");
             l->pub.count = 0;
             set_state(l, PRINTER_LINK_OFF, now);

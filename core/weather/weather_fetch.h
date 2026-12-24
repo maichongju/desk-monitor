@@ -32,6 +32,7 @@ typedef struct {
     char               reply[OPENMETEO_REPLY_MAX];
     size_t             len;
     bool               overflow;
+    weather_rec_t      rec;       /* the record being built; here and not on the worker's small stack */
     opt_i16_t          aqi;       /* last air quality read, reused when a later air request fails */
     uint32_t           aqi_ms;    /* when it was read */
     place_t            aqi_place; /* where it was read: another place never inherits it */

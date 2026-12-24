@@ -30,6 +30,14 @@ typedef enum : uint8_t {
     PAIRING_CLOSED    /* no window is open (never opened, timed out, or used up its tries) */
 } pairing_result_t;
 
+/* Why the last window closed, for the screen that showed it. */
+typedef enum : uint8_t {
+    PAIRING_ENDED_CLOSED,   /* never opened, or closed by the owner */
+    PAIRING_ENDED_TIME,     /* its two minutes are over */
+    PAIRING_ENDED_TRIES,    /* too many wrong codes */
+    PAIRING_ENDED_PAIRED
+} pairing_ended_t;
+
 typedef struct {
     hal_kv_t           *kv;       /* where the token hash and the PC name live */
     const hal_clock_t  *clock;
@@ -42,6 +50,7 @@ typedef struct {
     char          code[PAIRING_CODE_LEN + 1];
     uint32_t      opened_ms;
     int           tries_left;
+    pairing_ended_t ended;                       /* meaningful while no window is open */
     char          hash[PAIRING_TOKEN_LEN + 1];   /* hex of the first 16 bytes of SHA-256(token); empty = not paired */
     char          pc[PAIRING_PC_MAX];            /* name of the paired PC, for the screen */
     uint32_t      revision;                      /* changes whenever what the screen shows changes */

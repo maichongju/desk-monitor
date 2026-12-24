@@ -1,195 +1,158 @@
-#include "stock_add_screen.h"
+/* "Add stock": twelve popular stocks; after a tap on the field the keyboard, with up to four matches beside the field. A
+ * pause in typing asks the symbol search, which runs off the UI task; the check key asks about exactly what is typed. */
+#include "stocks_blocks.h"
 
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "keyboard.h"
-#include "stocks_style.h"
-#include "theme.h"
-#include "layout.h"
+#include "text.h"
 
-/* Every number below is measured from docs/mockups/stocks.html (G3 and G4, 1280 x 452 with the 40 px bar), in the
- * screen's own coordinates. */
-#define FIELD_Y    48
-#define FIELD_H    64
-#define MSG_Y      114
-#define MSG_H      40
-#define KB_Y       158
-#define KB_W       KEYBOARD_WIDTH
-#define POP_Y      128
-#define POP_W      293
-#define POP_H      82
-#define POP_STEP_X 305
-#define POP_STEP_Y 94
-#define CHIP_SUB_MAX 160
-#define SEARCH_DELAY_MS 350   /* typing pauses this long before the search runs */
+constexpr int FIELD_H = 72;
+constexpr int FIELD_W = 300;             /* beside the matches */
+constexpr int FIELD_WIDE_W = 420;        /* beside a message */
+constexpr int FIELD_PAD = 25;
+constexpr int HINT_Y = 44;               /* all from the top of the field */
+constexpr int TEXT_Y = 46;
+constexpr int CARET_Y = 19;
+constexpr int CARET_W = 3;
+constexpr int CARET_H = 34;
+constexpr int CARET_GAP = 6;
+constexpr int MESSAGE_GAP = 24;
+constexpr int KEYBOARD_GAP = 9;
 
+constexpr int POPULAR_COUNT = 12;
+constexpr int POPULAR_COLUMNS = 4;
+constexpr int TILE_PAD = 19;
+constexpr int TILE_SYMBOL_Y = 40;
+constexpr int TILE_NAME_Y = 67;
+constexpr int MATCH_SYMBOL_Y = 31;
+constexpr int MATCH_NAME_Y = 58;
 
-typedef struct {
-    const char *symbol, *name;
-} popular_t;
+constexpr uint32_t SEARCH_DELAY_MS = 350;   /* typing pauses this long before the search runs */
+constexpr uint32_t POLL_MS = 100;
 
-static const popular_t POPULAR[12] = {
-    {"AAPL", "Apple"},      {"MSFT", "Microsoft"}, {"NVDA", "Nvidia"},    {"AMZN", "Amazon"},
-    {"GOOG", "Alphabet"},  {"META", "Meta"},      {"TSLA", "Tesla"},     {"BRK-B", "Berkshire"},
-    {"JPM", "JPMorgan"},    {"V", "Visa"},         {"WMT", "Walmart"},    {"XOM", "Exxon Mobil"},
+static const stock_match_t POPULAR[POPULAR_COUNT] = {
+    {"AAPL", "Apple"},    {"MSFT", "Microsoft"}, {"NVDA", "Nvidia"}, {"AMZN", "Amazon"},
+    {"GOOG", "Alphabet"}, {"META", "Meta"},      {"TSLA", "Tesla"},  {"BRK-B", "Berkshire"},
+    {"JPM", "JPMorgan"},  {"V", "Visa"},         {"WMT", "Walmart"}, {"XOM", "Exxon Mobil"},
 };
 
 static struct {
-    settings_t               *settings;
-    stock_search_t           *search;
-    stock_add_done_fn_t       done;
-    stock_add_visibility_fn_t visibility;
-    lv_obj_t                 *root, *field, *field_text, *field_hint, *caret, *count, *msg, *chips, *kb, *pop;
-    lv_obj_t                 *chip[STOCK_SEARCH_MAX], *chip_sym[STOCK_SEARCH_MAX], *chip_name[STOCK_SEARCH_MAX];
-    lv_obj_t                 *tile[12];
-    lv_timer_t               *poll;
-    keyboard_t                board;
-    char                      text[STOCK_SEARCH_QUERY_MAX + 1];
-    char                      searched[STOCK_SEARCH_QUERY_MAX + 1];   /* the text the running or last search was for */
-    size_t                    len;
-    bool                      open, typing, dirty;
-    uint32_t                  typed_at;
-    stock_match_t             results[STOCK_SEARCH_MAX];
-    size_t                    count_results;
+    stocks_canvas_t *c;                 /* nullptr while closed */
+    stock_search_t  *search;
+    stock_add_fn_t   added;
+    lv_timer_t      *poll;
+    keyboard_t       board;
+    bool             typing, dirty;     /* dirty: the text has not been searched for */
+    uint32_t         typed_at;
+    char             text[STOCK_SEARCH_QUERY_MAX + 1];
+    char             searched[STOCK_SEARCH_QUERY_MAX + 1];   /* what the running or last search was for */
+    size_t           len;
+    stock_match_t    match[STOCK_SEARCH_MAX];
+    size_t           matches;
+    const char      *message;           /* shown in place of matches */
+    bool             warn;
+    lv_obj_t        *words, *caret, *beside;   /* the typed text, its cursor, and the matches or the message */
 } as;
 
-/* ---- builders ---- */
+/* ---- places ---- */
 
-static lv_obj_t *box(lv_obj_t *parent, int x, int y, int w, int h)
+static layout_rect_t place_field(void)
 {
-    lv_obj_t *o = lv_obj_create(parent);
-    lv_obj_remove_style_all(o);
-    lv_obj_set_scrollable(o, false);
-    lv_obj_set_clickable(o, false);
-    lv_obj_set_pos(o, x, y);
-    lv_obj_set_size(o, w, h);
-    return o;
+    int w = !as.typing ? GRID_W : as.matches > 0 ? FIELD_W : FIELD_WIDE_W;
+    return (layout_rect_t){GRID_MARGIN, GRID_TOP, (int16_t)w, FIELD_H};
 }
 
-static lv_obj_t *text(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, const char *s)
+static layout_rect_t place_match(int i)
 {
-    lv_obj_t *l = lv_label_create(parent);
-    lv_obj_set_style_text_font(l, font, 0);
-    lv_obj_set_style_text_color(l, color, 0);
-    lv_label_set_text(l, s);
-    return l;
+    constexpr int X = GRID_MARGIN + FIELD_W + GRID_TILE_GAP;
+    return stocks_cell((layout_rect_t){X, GRID_TOP, GRID_RIGHT - X, FIELD_H}, i, (int)as.matches, false);
 }
 
-/* A label whose line box is centred on the mockup's text box (top `y`, height `h`). */
-static lv_obj_t *text_at(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, int x, int y, int h, const char *s)
+static layout_rect_t place_popular(int i)
 {
-    lv_obj_t *l = text(parent, font, color, s);
-    lv_obj_set_pos(l, x, y + (h - (int)lv_font_get_line_height(font)) / 2);
-    return l;
+    constexpr int Y = GRID_TOP + FIELD_H + GRID_GAP;
+    layout_rect_t row = stocks_cell((layout_rect_t){GRID_MARGIN, Y, GRID_W, GRID_BOTTOM - Y}, i / POPULAR_COLUMNS,
+                                    POPULAR_COUNT / POPULAR_COLUMNS, true);
+    return stocks_cell(row, i % POPULAR_COLUMNS, POPULAR_COLUMNS, false);
 }
 
-static lv_obj_t *icon(lv_obj_t *parent, icon_t id, int px, lv_color_t color)
-{
-    lv_obj_t *img = lv_image_create(parent);
-    lv_image_set_src(img, px == 24 ? icons_24[id] : icons_20[id]);
-    lv_obj_set_style_image_recolor(img, color, 0);
-    lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
-    return img;
-}
+/* ---- drawing ---- */
 
-/* ---- what is on the list ---- */
-
-static bool on_list(const char *symbol)
+/* A stock to choose. One that is on the list steps back and has a tick. */
+static void add_tile(lv_obj_t *parent, layout_rect_t at, const stock_match_t *m, int symbol_y, int name_y)
 {
-    for (int i = 0; i < settings_watch_count(as.settings); i++) {
-        if (strcmp(settings_watch_symbol(as.settings, i), symbol) == 0) {
-            return true;
-        }
+    bool have = stocks_on_list(as.c->settings, m->symbol);
+    int room = at.w - 2 * TILE_PAD - (have ? STYLE_ICON_24 + GRID_TILE_GAP : 0);
+    stocks_block(as.c, at, have ? BLOCK_FLAT : BLOCK_NORMAL, GRID_TILE_RADIUS, false);
+    text_place(text_create(parent, STYLE_BODY, have ? STYLE_QUIET : STYLE_TEXT, m->symbol), at.x + TILE_PAD, at.y + symbol_y,
+               LV_TEXT_ALIGN_LEFT);
+    lv_obj_t *name = text_create(parent, STYLE_LABEL, STYLE_QUIET, m->name);
+    text_place(name, at.x + TILE_PAD, at.y + name_y, LV_TEXT_ALIGN_LEFT);
+    text_limit(name, room);
+    if (have) {
+        lv_obj_set_pos(icon_create(parent, ICON_CHECK, STYLE_ICON_24, STYLE_QUIET), at.x + at.w - TILE_PAD - STYLE_ICON_24,
+                       at.y + (at.h - STYLE_ICON_24) / 2);
     }
-    return false;
-}
-
-static void add_symbol(const char *symbol)
-{
-    int n = settings_watch_count(as.settings);
-    if (n >= STOCKS_MAX || on_list(symbol)) {
-        return;
-    }
-    const char *list[STOCKS_MAX];
-    for (int i = 0; i < n; i++) {
-        list[i] = settings_watch_symbol(as.settings, i);
-    }
-    list[n] = symbol;
-    char added[STOCK_SYMBOL_MAX];
-    snprintf(added, sizeof added, "%s", symbol);
-    settings_set_watchlist(as.settings, list, (size_t)n + 1, lv_tick_get());
-    stock_add_screen_close();
-    if (as.done != nullptr) {
-        as.done(added);
-    }
-}
-
-/* ---- state shown on screen ---- */
-
-static void show_message(const char *s, lv_color_t color)
-{
-    lv_obj_set_hidden(as.chips, true);
-    lv_label_set_text(as.msg, s);
-    lv_obj_set_style_text_color(as.msg, color, 0);
-    lv_obj_set_hidden(as.msg, false);
-}
-
-static void show_results(void)
-{
-    lv_obj_set_hidden(as.msg, true);
-    for (size_t i = 0; i < STOCK_SEARCH_MAX; i++) {
-        bool on = i < as.count_results;
-        lv_obj_set_hidden(as.chip[i], !on);
-        if (!on) {
-            continue;
-        }
-        lv_label_set_text(as.chip_sym[i], as.results[i].symbol);
-        lv_label_set_text(as.chip_name[i], as.results[i].name);
-        lv_obj_set_width(as.chip_name[i], LV_SIZE_CONTENT);   /* its own width, up to CHIP_SUB_MAX, then dots */
-        lv_obj_update_layout(as.chip_name[i]);
-        if (lv_obj_get_width(as.chip_name[i]) > CHIP_SUB_MAX) {
-            lv_obj_set_width(as.chip_name[i], CHIP_SUB_MAX);
-        }
-        lv_obj_set_hidden(as.chip_name[i], as.results[i].name[0] == '\0');
-        lv_obj_set_style_border_color(as.chip[i], i == 0 ? COL_COOL : MIST, 0);
-        lv_obj_set_style_border_opa(as.chip[i], i == 0 ? LV_OPA_COVER : 31, 0);   /* the first match is outlined */
-        lv_obj_set_style_opa(as.chip[i], on_list(as.results[i].symbol) ? LV_OPA_40 : LV_OPA_COVER, 0);
-    }
-    lv_obj_set_hidden(as.chips, false);
-}
-
-static void show_hint(void)
-{
-    as.count_results = 0;
-    show_message(as.len == 0 ? "Type a symbol or a company name." : "", DIM);
 }
 
 static void show_text(void)
 {
-    lv_label_set_text(as.field_text, as.text);
-    lv_obj_set_hidden(as.field_hint, as.len > 0);
-    lv_label_set_text_fmt(as.count, "%d of %d", settings_watch_count(as.settings), STOCKS_MAX);
+    const char *shown = as.text;
+    while (text_width(STYLE_TITLE, shown) > FIELD_W - 2 * FIELD_PAD - CARET_GAP - CARET_W) {
+        shown++;   /* the end of a long text is what is being typed */
+    }
+    text_set(as.words, shown);
+    lv_obj_set_x(as.caret, GRID_MARGIN + FIELD_PAD + text_width(STYLE_TITLE, shown) + (shown[0] != '\0' ? CARET_GAP : 0));
 }
 
-static void show_mode(void)
+/* The field and what stands beside it. */
+static void show_row(void)
 {
-    lv_obj_set_hidden(as.pop, as.typing);
-    lv_obj_set_hidden(as.kb, !as.typing);
-    lv_obj_set_hidden(as.caret, !as.typing);
-    lv_obj_set_hidden(as.msg, !as.typing);
-    lv_obj_set_hidden(as.chips, true);
-    lv_obj_set_style_border_color(as.field, as.typing ? COL_COOL : MIST, 0);
-    lv_obj_set_style_border_opa(as.field, as.typing ? LV_OPA_COVER : 31, 0);
-    if (as.typing) {
-        show_hint();
+    as.c->count = 0;
+    stocks_block(as.c, place_field(), BLOCK_NORMAL, GRID_BLOCK_RADIUS, false);
+    lv_obj_clean(as.beside);
+    for (size_t i = 0; i < as.matches; i++) {
+        add_tile(as.beside, place_match((int)i), &as.match[i], MATCH_SYMBOL_Y, MATCH_NAME_Y);
     }
-    for (int i = 0; i < 12; i++) {
-        bool have = on_list(POPULAR[i].symbol);
-        lv_obj_set_style_opa(as.tile[i], have ? LV_OPA_40 : LV_OPA_COVER, 0);
-        lv_obj_set_hidden(lv_obj_get_child(as.tile[i], 2), !have);
+    if (as.matches == 0) {
+        layout_rect_t field = place_field();
+        text_place(text_create(as.beside, STYLE_BODY, as.warn ? STYLE_WARNING : STYLE_QUIET, as.message),
+                   field.x + field.w + MESSAGE_GAP, field.y + HINT_Y, LV_TEXT_ALIGN_LEFT);
     }
+    stocks_show_blocks(as.c);
+}
+
+static void show_message(const char *message, bool warn)
+{
+    if (as.matches == 0 && as.message == message && as.warn == warn) {
+        return;
+    }
+    as.matches = 0;
+    as.message = message;
+    as.warn = warn;
+    show_row();
+}
+
+static const char *hint(void)
+{
+    static const char HINT[] = "Type a symbol or a company name.", NOTHING[] = "";
+    return as.len == 0 ? HINT : NOTHING;
+}
+
+static void show_popular(void)
+{
+    stocks_clear(as.c);
+    layout_rect_t field = place_field();
+    stocks_block(as.c, field, BLOCK_NORMAL, GRID_BLOCK_RADIUS, false);
+    text_place(text_create(as.c->page, STYLE_BODY, STYLE_QUIET, "Symbol or company name"), field.x + FIELD_PAD, field.y + HINT_Y,
+               LV_TEXT_ALIGN_LEFT);
+    for (int i = 0; i < POPULAR_COUNT; i++) {
+        add_tile(as.c->page, place_popular(i), &POPULAR[i], TILE_SYMBOL_Y, TILE_NAME_Y);
+    }
+    stocks_show_blocks(as.c);
 }
 
 /* ---- typing and searching ---- */
@@ -199,22 +162,24 @@ static void type_char(char c)
     if (as.len >= STOCK_SEARCH_QUERY_MAX || (c == ' ' && (as.len == 0 || as.text[as.len - 1] == ' '))) {
         return;
     }
-    if (isalpha((unsigned char)c) && !keyboard_shift(&as.board)) {   /* shift is "lower case" here */
-        c = (char)toupper((unsigned char)c);
-    }
-    as.text[as.len++] = c;
+    as.text[as.len++] = (char)toupper((unsigned char)c);
     as.text[as.len] = '\0';
+}
+
+static void discard_search(void)
+{
+    if (as.search != nullptr) {
+        stock_search_discard(as.search);
+    }
 }
 
 static void edited(void)
 {
     show_text();
-    show_hint();
+    show_message(hint(), false);
     as.dirty = as.len > 0;
     as.typed_at = lv_tick_get();
-    if (as.search != nullptr) {
-        stock_search_discard(as.search);   /* an answer to older text is not wanted */
-    }
+    discard_search();   /* an answer to older text is not wanted */
 }
 
 static void start_search(void)
@@ -224,25 +189,7 @@ static void start_search(void)
     }
     snprintf(as.searched, sizeof as.searched, "%s", as.text);
     as.dirty = false;
-    show_message("Searching...", DIM);
-}
-
-/* The check key: the typed text is a whole ticker, which one quote call confirms. */
-static void check_ticker(void)
-{
-    if (as.len == 0 || as.search == nullptr) {
-        return;
-    }
-    stock_search_discard(as.search);
-    if (!stock_search_start(as.search, as.text, true)) {
-        if (stock_search_state(as.search) == STOCK_SEARCH_IDLE) {
-            show_message("That is not a symbol. Pick a match.", DOWN);
-        }
-        return;
-    }
-    snprintf(as.searched, sizeof as.searched, "%s", as.text);
-    as.dirty = false;
-    show_message("Checking...", DIM);
+    show_message("Searching...", false);
 }
 
 static void on_char(char c, void *user)
@@ -252,7 +199,7 @@ static void on_char(char c, void *user)
     edited();
 }
 
-static void on_back(void *user)
+static void on_backspace(void *user)
 {
     (void)user;
     if (as.len > 0) {
@@ -261,244 +208,172 @@ static void on_back(void *user)
     }
 }
 
-static void on_go(void *user)
+/* The check key: the typed text is a whole symbol, which one quote call confirms. */
+static void on_check(void *user)
 {
     (void)user;
-    check_ticker();
+    if (as.len == 0 || as.search == nullptr) {
+        return;
+    }
+    stock_search_discard(as.search);
+    if (!stock_search_start(as.search, as.text, true)) {
+        if (stock_search_state(as.search) == STOCK_SEARCH_IDLE) {
+            show_message("That is not a symbol. Pick a match.", false);
+        }
+        return;
+    }
+    snprintf(as.searched, sizeof as.searched, "%s", as.text);
+    as.dirty = false;
+    show_message("Checking...", false);
 }
 
-static void build_keyboard(lv_obj_t *parent)
+static void show_keyboard(void)
 {
-    keyboard_cfg_t cfg = {.key_font = FONT_TEXT, .small_font = FONT_LABEL, .text = MIST, .dim = DIM,
-                          .before_space = '.', .after_space = '-', .shift_labels = false,
-                          .on_char = on_char, .on_back = on_back, .on_go = on_go};
-    as.kb = keyboard_build(&as.board, parent, LAYOUT_MARGIN, KB_Y, &cfg);
+    stocks_clear(as.c);
+    as.typing = true;
+    layout_rect_t field = place_field();
+    as.words = text_at(as.c->page, field.x + FIELD_PAD, field.y + TEXT_Y, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT);
+    as.caret = lv_obj_create(as.c->page);
+    lv_obj_remove_style_all(as.caret);
+    lv_obj_set_clickable(as.caret, false);
+    lv_obj_set_size(as.caret, CARET_W, CARET_H);
+    lv_obj_set_y(as.caret, field.y + CARET_Y);
+    lv_obj_set_style_bg_color(as.caret, STYLE_MAIN, 0);
+    lv_obj_set_style_bg_opa(as.caret, LV_OPA_COVER, 0);
+    as.beside = lv_obj_create(as.c->page);
+    lv_obj_remove_style_all(as.beside);
+    lv_obj_set_clickable(as.beside, false);
+    lv_obj_set_scrollable(as.beside, false);
+    lv_obj_set_size(as.beside, LAYOUT_SCREEN_W, field.y + field.h);
+    keyboard_build(&as.board, as.c->page, GRID_MARGIN, field.y + field.h + KEYBOARD_GAP,
+                   &(keyboard_cfg_t){.symbols = true, .on_char = on_char, .on_back = on_backspace, .on_go = on_check});
+    show_text();
+    as.matches = 0;
+    as.message = hint();
+    as.warn = false;
+    show_row();
 }
 
-/* ---- results, popular tickers and the poll ---- */
+/* ---- the answers ---- */
 
-static void chip_clicked(lv_event_t *e)
+static void choose(const stock_match_t *m)
 {
-    size_t i = (size_t)(uintptr_t)lv_event_get_user_data(e);
-    if (i < as.count_results) {
-        add_symbol(as.results[i].symbol);
+    if (!stocks_on_list(as.c->settings, m->symbol) && settings_watch_count(as.c->settings) < STOCKS_MAX) {
+        stock_match_t chosen = *m;   /* the screen closes and forgets its matches */
+        as.added(chosen.symbol, chosen.name);
     }
 }
 
-static void tile_clicked(lv_event_t *e)
+static void take_answer(void)
 {
-    add_symbol(POPULAR[(size_t)(uintptr_t)lv_event_get_user_data(e)].symbol);
+    static const char NO_CONNECTION[] = "No connection. Try again.";
+    stock_match_t found[STOCK_SEARCH_MAX];
+    size_t n;
+    stock_search_status_t status;
+    bool check;
+    if (!stock_search_take(as.search, found, STOCK_SEARCH_MAX, &n, &status, &check)) {
+        return;
+    }
+    if (strcmp(as.searched, as.text) != 0) {
+        as.dirty = as.len > 0;   /* typed on meanwhile: this answer is for older text */
+    } else if (status == STOCK_SEARCH_NETWORK) {
+        show_message(NO_CONNECTION, true);
+    } else if (check && status == STOCK_SEARCH_OK && n > 0) {
+        if (stocks_on_list(as.c->settings, found[0].symbol)) {
+            memcpy(as.match, found, sizeof found[0]);   /* with its tick */
+            as.matches = 1;
+            show_row();
+        } else {
+            choose(&found[0]);
+        }
+    } else if (check) {
+        show_message("No such stock.", false);
+    } else if (status == STOCK_SEARCH_OK) {
+        memcpy(as.match, found, n * sizeof found[0]);
+        as.matches = n;
+        show_row();
+    } else if (status == STOCK_SEARCH_NO_MATCH || status == STOCK_SEARCH_BAD_QUERY) {
+        show_message("No stock found. Check the spelling.", false);
+    } else {
+        show_message("The search did not work. Try again.", true);
+    }
 }
 
 static void poll_cb(lv_timer_t *t)
 {
     (void)t;
-    if (!as.open || as.search == nullptr) {
+    if (as.c == nullptr || !as.typing || as.search == nullptr) {
         return;
     }
-    stock_match_t found[STOCK_SEARCH_MAX];
-    size_t n;
-    stock_search_status_t st;
-    bool was_check;
-    if (stock_search_take(as.search, found, STOCK_SEARCH_MAX, &n, &st, &was_check)) {
-        if (strcmp(as.searched, as.text) != 0) {
-            as.dirty = as.len > 0;   /* typed on meanwhile: this answer is for older text */
-        } else if (was_check) {
-            if (st == STOCK_SEARCH_OK && n > 0) {
-                add_symbol(found[0].symbol);
-                return;
-            }
-            show_message(st == STOCK_SEARCH_NETWORK ? "No connection. Try again." : "No such stock.",
-                         st == STOCK_SEARCH_NETWORK ? DOWN : DIM);
-        } else {
-            memcpy(as.results, found, n * sizeof found[0]);
-            as.count_results = n;
-            if (st == STOCK_SEARCH_OK) {
-                show_results();
-            } else if (st == STOCK_SEARCH_NO_MATCH || st == STOCK_SEARCH_BAD_QUERY) {
-                show_message("No stock found. Check the spelling.", DIM);
-            } else {
-                show_message(st == STOCK_SEARCH_NETWORK ? "No connection. Try again." : "The search did not work. Try again.",
-                             DOWN);
-            }
-        }
-    }
-    if (as.dirty && as.typing && lv_tick_elaps(as.typed_at) >= SEARCH_DELAY_MS) {
+    take_answer();
+    if (as.c != nullptr && as.dirty && lv_tick_elaps(as.typed_at) >= SEARCH_DELAY_MS) {
         start_search();
     }
 }
 
-static void field_clicked(lv_event_t *e)
-{
-    (void)e;
-    if (!as.typing) {
-        as.typing = true;
-        show_mode();
-    }
-}
-
-/* ---- screen ---- */
-
-static lv_obj_t *build_chip(lv_obj_t *parent, size_t i)
-{
-    lv_obj_t *c = box(parent, 0, 0, LV_SIZE_CONTENT, MSG_H);
-    lv_obj_set_style_pad_hor(c, 16, 0);
-    lv_obj_set_style_radius(c, 10, 0);
-    lv_obj_set_style_border_width(c, 1, 0);
-    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(c, 10, 0);
-    lv_obj_set_clickable(c, true);
-    lv_obj_add_event_cb(c, chip_clicked, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
-    as.chip_sym[i] = text(c, FONT_TEXT, MIST, "");
-    as.chip_name[i] = text(c, FONT_LABEL, DIM, "");
-    lv_label_set_long_mode(as.chip_name[i], LV_LABEL_LONG_DOT);
-    lv_obj_set_height(as.chip_name[i], (int)lv_font_get_line_height(FONT_LABEL));   /* one line, then dots */
-    return c;
-}
-
-static void build_popular(lv_obj_t *parent)
-{
-    as.pop = box(parent, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
-    for (int i = 0; i < 12; i++) {
-        int x = LAYOUT_MARGIN + (i % 4) * POP_STEP_X, y = POP_Y + (i / 4) * POP_STEP_Y;
-        lv_obj_t *t = box(as.pop, x, y, POP_W, POP_H);
-        as.tile[i] = t;
-        lv_obj_set_style_radius(t, 12, 0);
-        lv_obj_set_style_bg_color(t, MIST, 0);
-        lv_obj_set_style_bg_opa(t, 15, 0);   /* 6 percent */
-        lv_obj_set_style_bg_opa(t, 40, LV_STATE_PRESSED);
-        lv_obj_set_clickable(t, true);
-        lv_obj_add_event_cb(t, tile_clicked, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
-        text_at(t, FONT_TEXT, MIST, 18, 17, 26, POPULAR[i].symbol);
-        text_at(t, FONT_LABEL, DIM, 18, 43, 22, POPULAR[i].name);
-        lv_obj_t *check = icon(t, ICON_CHECK, 24, UP);
-        lv_obj_set_pos(check, POP_W - 16 - 24, (POP_H - 24) / 2);
-    }
-}
+/* ---- the screen ---- */
 
 void stock_add_screen_set_search(stock_search_t *search)
 {
     as.search = search;
 }
 
-lv_obj_t *stock_add_screen_build(lv_obj_t *parent, settings_t *settings, stock_add_done_fn_t done,
-                                 stock_add_visibility_fn_t visibility)
+static void forget_text(void)
 {
-    as.settings = settings;
-    as.done = done;
-    as.visibility = visibility;
-    as.root = box(parent, 0, 0, LAYOUT_SCREEN_W, LAYOUT_SCREEN_H);
-    lv_obj_set_clickable(as.root, true);   /* swallows taps so nothing behind it reacts */
-
-    /* The field: typed text (or its hint) and a caret, the count at the right, a line under it. */
-    as.field = box(as.root, LAYOUT_MARGIN, FIELD_Y, KB_W, FIELD_H);
-    lv_obj_set_style_border_side(as.field, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_width(as.field, 2, 0);
-    lv_obj_set_style_border_color(as.field, MIST, 0);
-    lv_obj_set_style_border_opa(as.field, 31, 0);
-    lv_obj_set_clickable(as.field, true);
-    lv_obj_add_event_cb(as.field, field_clicked, LV_EVENT_CLICKED, nullptr);
-    lv_obj_t *tx = box(as.field, 0, 16, 1100, 30);
-    lv_obj_set_flex_flow(tx, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(tx, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    as.field_text = text(tx, FONT_TEXT, MIST, "");
-    as.caret = box(tx, 0, 0, 2, 30);
-    lv_obj_set_style_bg_color(as.caret, COL_COOL, 0);
-    lv_obj_set_style_bg_opa(as.caret, LV_OPA_COVER, 0);
-    lv_obj_set_style_margin_left(as.caret, 2, 0);
-    as.field_hint = text(as.field, FONT_TEXT, COL_FAINT, "Symbol or company name");
-    lv_obj_set_pos(as.field_hint, 0, 16);
-    as.count = text(as.field, FONT_LABEL, DIM, "");
-    lv_obj_align(as.count, LV_ALIGN_TOP_RIGHT, 0, 20);
-
-    /* The matches, or a short message in their place. */
-    as.msg = text_at(as.root, FONT_LABEL, DIM, LAYOUT_MARGIN, MSG_Y, MSG_H, "");
-    as.chips = box(as.root, LAYOUT_MARGIN, MSG_Y, KB_W, MSG_H);
-    lv_obj_set_flex_flow(as.chips, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(as.chips, 12, 0);
-    for (size_t i = 0; i < STOCK_SEARCH_MAX; i++) {
-        as.chip[i] = build_chip(as.chips, i);
-    }
-
-    build_popular(as.root);
-    build_keyboard(as.root);
-    as.poll = lv_timer_create(poll_cb, 100, nullptr);
-    lv_timer_pause(as.poll);
-    lv_obj_set_hidden(as.root, true);
-    return as.root;
-}
-
-static void reset(void)
-{
-    as.text[0] = '\0';
-    as.searched[0] = '\0';
+    discard_search();
+    as.text[0] = as.searched[0] = '\0';
     as.len = 0;
-    keyboard_reset(&as.board);
-    keyboard_set_shift(&as.board, false);
-    as.dirty = false;
-    as.typing = false;
-    as.count_results = 0;
-    show_text();
-    show_mode();
+    as.typing = as.dirty = false;
+    as.matches = 0;
 }
 
-void stock_add_screen_open(void)
+void stock_add_screen_open(stocks_canvas_t *c, const char *typed, stock_add_fn_t added)
 {
-    if (as.search != nullptr) {
-        stock_search_discard(as.search);   /* a result left over from an earlier visit is not this one's */
+    as.c = c;
+    as.added = added;
+    forget_text();
+    if (as.poll == nullptr) {
+        as.poll = lv_timer_create(poll_cb, POLL_MS, nullptr);
     }
-    reset();
-    as.open = true;
     lv_timer_resume(as.poll);
-    lv_obj_set_hidden(as.root, false);
-    if (as.visibility != nullptr) {
-        as.visibility(true);
+    if (typed == nullptr) {
+        show_popular();
+        return;
     }
-}
-
-void stock_add_screen_open_with(const char *typed)
-{
-    stock_add_screen_open();
-    as.typing = true;
-    for (const char *p = typed; p != nullptr && *p != '\0'; p++) {
+    for (const char *p = typed; *p != '\0'; p++) {
         type_char(*p);
     }
-    show_mode();
-    show_text();
-    show_hint();
+    show_keyboard();
     start_search();
-}
-
-void stock_add_screen_back(void)
-{
-    if (as.open && as.typing) {
-        reset();
-        if (as.search != nullptr) {
-            stock_search_discard(as.search);
-        }
-    } else {
-        stock_add_screen_close();
-    }
 }
 
 void stock_add_screen_close(void)
 {
-    if (!as.open) {
-        return;
-    }
-    as.open = false;
-    if (as.search != nullptr) {
-        stock_search_discard(as.search);
-    }
+    forget_text();
+    as.c = nullptr;
     lv_timer_pause(as.poll);
-    lv_obj_set_hidden(as.root, true);
-    if (as.visibility != nullptr) {
-        as.visibility(false);
-    }
 }
 
-bool stock_add_screen_is_open(void)
+bool stock_add_screen_back(void)
 {
-    return as.open;
+    if (!as.typing) {
+        return false;
+    }
+    forget_text();
+    show_popular();
+    return true;
+}
+
+void stock_add_screen_clicked(lv_point_t p)
+{
+    if (!as.typing && stocks_hit(place_field(), p)) {
+        show_keyboard();
+        return;
+    }
+    for (int i = 0; i < (as.typing ? (int)as.matches : POPULAR_COUNT); i++) {
+        if (stocks_hit(as.typing ? place_match(i) : place_popular(i), p)) {
+            choose(as.typing ? &as.match[i] : &POPULAR[i]);
+            return;
+        }
+    }
 }

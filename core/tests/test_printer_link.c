@@ -249,6 +249,8 @@ static void test_no_printer(void)
     assert(net_succeeded(printer_link_run(&link_)));
     assert(printer_link_state(&link_) == PRINTER_LINK_OFF);
     assert(net.opens == 0 && net.http_calls == 0);
+    printer_link_rec_t r;
+    assert(read_link(&r) && r.state == PRINTER_LINK_OFF && r.count == 0);   /* said, so the page offers the setup */
 }
 
 static void test_connect_flow(void)

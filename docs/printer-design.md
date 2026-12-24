@@ -1,6 +1,6 @@
-# Printer page (draft 1)
+# Printer page
 
-Status: draft for review, written 2026-11-14. Milestones 1 and 3 (section 8) are built in the simulator: the record, the report parser, the Printer page and canned states (`--printer-mock 0..7`), and the token-paste setup (setup window with a QR code and a 6-digit code, a separate setup page, the credentials stored on the device). The MQTT link (milestone 2) is built in the simulator too and was run against a real P2S on 2026-11-15 (section 2.3). The email-code sign-in and the board's TLS are not built. It adds a Bambu Lab 3D printer status page that gets its data from Bambu Cloud. It follows [design.md](design.md) for look and rules and [architecture.md](architecture.md) for structure. Items under "Open questions" need an answer before the milestone that depends on them.
+How the Printer page gets its data from Bambu Cloud. Built, and running on the board with a real P2S: the record and report parser, the MQTT link, the plate picture, and the setup with a pasted access token. **Not built:** signing in with an emailed code (3.1) and two-factor sign-in. It follows [v2-guide.md](v2-guide.md) for the look and [architecture.md](architecture.md) for structure. Parts that describe an earlier plan say so.
 
 ## 1. Goal and scope
 
@@ -9,10 +9,10 @@ A new swipeable **Printer** page shows live status of the owner's Bambu Lab prin
 - **Read-only.** The device never starts, pauses or stops a print and never moves the printer. The only message it sends is the request for a full status snapshot.
 - **Cloud only.** The owner will not enable the printer's LAN mode, because that turns off its cloud features. LAN support is out of scope.
 - **One printer** in v1.
-- **Page, plus the Home slot.** The printer has its page; the Home with Columns = 3 also shows the running print in a swipeable slot (see design.md, Home).
+- **Page, plus Home.** The printer has its page, and Home shows a running print (v2-guide.md, section 7).
 - Inspired by the open-source BambuHelper project (github.com/Keralots/BambuHelper, MIT). Nothing is copied; the protocol facts below were read from its source and from the printer's cloud behaviour.
 
-Not in scope: camera, print history, plate preview image, smart-plug energy, notifications, multiple printers, chamber-light control.
+Not in scope: camera, print history, smart-plug energy, notifications, multiple printers, chamber-light control.
 
 ## 2. How the data arrives
 
@@ -82,7 +82,7 @@ Values the printer sends as strings (some temperatures, `remain`) are parsed wit
 
 The aim is the easiest path with no password stored.
 
-### 3.1 Flow (email code, phone as the keyboard)
+### 3.1 Email code, with the phone as the keyboard (not built)
 
 1. In Settings the owner taps **Set up printer**. The device opens a time-limited setup window (10 minutes) and shows a **QR code** and a **6-digit code**.
 2. The phone scans the QR code. It opens the device's own page `http://<device-ip>/printer-setup`. The page asks for the 6-digit code (the same pairing idea as the PC agent, so a stranger on the Wi-Fi cannot use the window).
@@ -93,17 +93,17 @@ The aim is the easiest path with no password stored.
 
 Accounts with an authenticator app (two-factor) get a `loginType: "tfa"` reply with a `tfaKey`. That needs one extra call to the website host with a CSRF cookie (`GET bambulab.com/api/csrf`, then `POST bambulab.com/api/sign-in/tfa` with the CSRF value echoed in a header). It is a **second step**, added after the email-code path works.
 
-### 3.2 Fallback: paste a token
+### 3.2 Paste a token (built, the only way today)
 
-If sign-in is blocked or the account cannot use it, the same setup page has **Paste an access token**. The owner copies the `token` cookie from bambulab.com (browser developer tools, Cookies). The serial number is not typed: the device asks Bambu for the printers on the account (section 2.3). The `token` cookie is one opaque string of about 150 characters starting `AQC` (not the `eyJ` JWT earlier notes assumed; seen 2026-11-15). The cookie list also holds `refreshToken` and `expiresIn` (7776000 s, 90 days). A truncated token connects and then fails, so the page checks the length and the characters before saving. The cookie is HttpOnly: copy it from the developer tools, not from a script.
+The setup page asks for an access token. The owner copies the `token` cookie from bambulab.com (browser developer tools, Cookies). The serial number is not typed: the device asks Bambu for the printers on the account (section 2.3). The `token` cookie is one opaque string of about 150 characters starting `AQC` (not the `eyJ` JWT earlier notes assumed; seen 2026-11-15). The cookie list also holds `refreshToken` and `expiresIn` (7776000 s, 90 days). A truncated token connects and then fails, so the page checks the length and the characters before saving. The cookie is HttpOnly: copy it from the developer tools, not from a script.
 
 ### 3.2.1 As built (milestone 3)
 
-- The setup page is its own page, `web/printer-setup.html`, served at `/printer-setup`. The watchlist page and its API are unchanged. The simulator's server serves it from `websrv_add_page`; the board's server will need the same route.
+- The setup page is its own page, `web/printer-setup.html`, served at `/printer-setup`. The watchlist page and its API are unchanged. The simulator and the board both serve it.
 - The API is `GET /api/printer/status` and `POST /api/printer/setup` (`core/printer/printer_setup_api.c`). The status never carries the token, the user id or the code. A wrong code costs a try; a bad token or serial does not. After the third wrong code the window closes.
-- The window lasts 10 minutes (`PRINTER_SETUP_WINDOW_MS`). The QR code and the address are shown on Settings, Printer (`ui/printer_setup_page.c`); the address text is made by the host, because only it knows the device's address.
+- The window lasts 10 minutes (`PRINTER_SETUP_WINDOW_MS`). The QR code and the address are shown on the setup screen of the Printer page and of Settings (`ui/printer_setup_screen.c`); the address text is made by the host, because only it knows the device's address.
 - The token is stored in chunks of 63 characters under `pr.t0`, `pr.t1`, ... (a stored text value is limited to 63). Removing the printer overwrites every chunk. A token is 60 to 1200 characters of letters, digits, `-`, `_` (and dots for a JWT, which must then have three parts), or the device refuses it as `bad_token`. The account number is not needed at setup: `user` stays empty and the printer link fetches it the first time it connects (section 2.3).
-- The QR widget needs `LV_USE_QRCODE` in the LVGL configuration (the simulator's `lv_conf.h` has it; the board's configuration will need it too).
+- The QR widget needs `LV_USE_QRCODE` in the LVGL configuration (set for the simulator and the board).
 
 ### 3.3 Rules
 
@@ -124,16 +124,16 @@ Names follow the project naming rule: named for the job, one name for file, symb
 | Folder | `core/printer/` | may include `base/` and `settings` |
 | Record, merge, freshness | `printer` | `printer.c/.h`, `printer_*`, `PRINTER_*` |
 | Report parser (JSON deltas into the record) | `bambu_report` | provider-named, like `yahoo` |
-| Sign-in state machine | `bambu_login` | email code, token paste, printer list |
+| Email sign-in (not built) | `bambu_login` | email code, two-factor |
 | Stream session (connect, subscribe, pushall, stale, back-off) | `printer_link` | polled by the scheduler, never blocks |
-| MQTT packets | `mqtt` | `core/printer/mqtt.c/.h`: builds CONNECT, SUBSCRIBE, PUBLISH, PINGREQ and cuts the byte stream into packets (QoS 0 only) |
-| TLS connection | `hal_tls` | open, recv, send, close; `hal_sim_tls` uses libcurl's connect-only mode, the board will use esp-tls |
+| MQTT packets | `mqtt` | `core/printer/mqtt.c`: builds CONNECT, SUBSCRIBE, PUBLISH, PINGREQ and cuts the byte stream into packets (QoS 0 only) |
+| TLS connection | `hal_tls` | open, recv, send, close; the simulator uses libcurl's connect-only mode, the board esp-tls (`platform/esp/tls.c`) |
 | HTTP POST | extend `hal_http` | add `method`, `body`, `body_len` to `hal_http_req_t`; GET stays as is. Needed for the login calls; a response header reader is needed for the CSRF cookie in the two-factor step |
-| Page | `ui/printer_page.c/.h` | view-model read, no network code |
-| Setup screen with QR | `ui/printer_setup_screen.c/.h` | uses LVGL's QR widget |
-| Web API | `core/webapi` additions | `/api/printer/login/*`, `/api/printer/status` (no secrets) |
+| Page | `ui/printer_page.c` | view-model read, no network code |
+| Setup screen with QR | `ui/printer_setup_screen.c` | uses LVGL's QR widget |
+| Web API | `core/printer/printer_setup_api.c` | `/api/printer/status`, `/api/printer/setup` (no secrets in any reply) |
 
-`printer` joins the store as a record with the usual header (`updated_ms`, `max_age_ms`, `src`, `version`). `max_age_ms` starts at 90 s, so a dead stream turns stale quickly. The last record is cached to flash with the other caches so a restart shows stale-but-real data.
+`printer` joins the store as a record with the usual header (`updated_ms`, `max_age_ms`, `src`, `version`). `max_age_ms` starts at 90 s, so a dead stream turns stale quickly.
 
 ### 4.1 Threading
 
@@ -141,11 +141,13 @@ The MQTT client runs on the net task. It writes into a private copy of the recor
 
 ### 4.2 Simulator
 
-The simulator needs the same code path testable without a printer or an account. `hal_sim_mqtt` replays recorded report files from `core/tests/data/` (a `pushall` snapshot, then deltas: print start, progress, a pause, a failure, an HMS error). The sign-in calls are tested with canned HTTP replies, including the Cloudflare-style block page.
+`--printer-mock` replays canned reports through the real parser and `--printer-link-mock` shows each state of the link. Without them the simulator runs the real link.
 
 ## 5. Page layout (1280x452)
 
-The Printer page is built from `docs/mockups/printer.html` (built 2026-11-14). It follows the 20 px floor and "icon over word", flat and calm, in the style of the Weather and Stocks pages.
+**Replaced by version 2: see [v2-guide.md](v2-guide.md), section 7. What follows is version 1, and its page is gone; the pane in Settings is still there.**
+
+The Printer page is built from the printer mockup (built 2026-11-14). It follows the 20 px floor and "icon over word", flat and calm, in the style of the Weather and Stocks pages.
 
 - **Left:** the space for a picture of the plate being printed (230 x 230), and under it three quiet facts: speed, nozzle size, part fan. The picture is the plate of the current job (see below); when it is not there the space stays empty.
 - **Right, title row:** the file name, and on its right the stage ("Changing filament"), or the error code and "Door open" when there are any.
@@ -155,9 +157,9 @@ The Printer page is built from `docs/mockups/printer.html` (built 2026-11-14). I
 
 Record additions for this page, read the way BambuHelper reads them (checked against its source): `stage` (`stg_cur`, Bambu Studio's stage ids); `speed` (`spd_lvl`); `fan` (the part fan is the lowest byte of `fan_gear`, a PWM 0 to 255; the older `cooling_fan_speed`, 0 to 15, only when `fan_gear` has never been seen); `nozzle_mm100`; the tray feeding the printer (`device.extruder.info[].snow`: unit id in the high byte, slot in the low bits, 254 the back spool, 255 none; it follows the feeder on multi-colour prints, so it wins over `ams.tray_now`, which is only the fallback; BambuHelper warns `tray_now` is unreliable on dual-nozzle printers); per-unit `humidity_raw` (a percent, 0 meaning not measured; the older `humidity` is a level 1 to 5, not shown); the AMS HT trays (unit ids 128 to 131); the back spool (`vt_tray`); per tray the name (`tray_sub_brands`, else the type) and `bambu` (`tray_uuid` not all zeros).
 
-**Plate picture (built in the simulator: `core/printer/plate_pic.c`).** BambuHelper's way: the printer's reports carry `task_id` and `plate_idx` (or `plate_N` in `gcode_file`); one call `GET /v1/iot-service/api/user/task/<task_id>` with the token answers with `context.plates[]`, and the entry whose `index` is the plate being printed has `thumbnail.url`, an https link to the PNG. That is downloaded without the token (capped at 256 KB) and kept until the job changes. A print from the SD card (`task_id` empty or "0") has no picture. Any failed step leaves the space empty and backs the job off. LVGL decodes the PNG (LodePNG, with a 4 MB image cache in the simulator) and scales it into the 230 px square; it is dimmed while nothing is printing. Tested with a fake network in `test_plate_pic`. **Never run against the real cloud.** The board's LVGL configuration still has to enable LodePNG and a cache of this size, and it is not checked that Cloudflare lets the board's task call through (BambuHelper uses the same host).
+**Plate picture (`core/printer/plate_pic.c`).** BambuHelper's way: the printer's reports carry `task_id` and `plate_idx` (or `plate_N` in `gcode_file`); one call `GET /v1/iot-service/api/user/task/<task_id>` with the token answers with `context.plates[]`, and the entry whose `index` is the plate being printed has `thumbnail.url`, an https link to the PNG. That is downloaded without the token (capped at 256 KB) and kept until the job changes. A print from the SD card (`task_id` empty or "0") has no picture. Any failed step leaves the space empty and backs the job off. LVGL decodes the PNG (LodePNG, with a 4 MB image cache) and scales it into the 230 px square; it is dimmed while nothing is printing. Tested with a fake network in `test_plate_pic`.
 
-**Still not checked on a real P2S:** that a P2S sends `snow` at all, and the exact `tray_now` and `snow` value for an AMS HT (a 128 + n unit id is assumed).
+**Still not checked on a real P2S:** the exact `tray_now` and `snow` value for an AMS HT (a 128 + n unit id is assumed).
 
 States the page must show (design.md section 5):
 
@@ -181,27 +183,15 @@ Settings gets one **Printer** row: shows the printer name and connection state, 
 
 - `test_printer`: delta merge, missing versus zero, freshness.
 - `test_bambu_report`: parsing real captured messages, including the H2 chamber path, string versus number fields and an AMS with an empty slot.
-- `test_bambu_login`: each reply shape (code mailed, token returned, two-factor demanded, wrong code, Cloudflare block), and the token-paste checks.
+- `test_printer_creds`, `test_printer_setup`, `test_printer_setup_api`: the token checks, the setup window and its page.
+- `test_plate_pic`: the picture, with a fake network.
 - `test_printer_link`: connect, `pushall` on connect and on stale, back-off, refused login stops retrying.
 - Web API tests for the setup window (timeout, wrong 6-digit code, no secret in any reply).
 
 Recorded messages must not contain the owner's serial, user id or file names; sample files are anonymised before they go in the repo.
 
-## 8. Milestones
+## 8. Open questions
 
-1. **Record and parser** with recorded samples, plus the Printer page in the simulator (replayed data). No network.
-2. **TLS HAL and `printer_link`.** Built in the simulator and run against a real P2S (section 2.3). The board's `hal_tls` (esp-tls) is still to do.
-3. **Token paste** setup path and storage, because it needs no Bambu login.
-4. **Email-code sign-in** and the QR setup screen.
-5. **Two-factor** sign-in.
-
-Milestones 1, 2, 3 and 4 can be finished in the simulator; the board's TLS, memory and block checks wait for the board.
-
-## 9. Open questions
-
-1. ~~Which printer model?~~ Answered 2026-11-14: a **Bambu Lab P2S** (serial starts with `22E`). BambuHelper's guide calls the P2S cloud-only, which matches the owner's choice. Still to confirm from a real report dump: whether the P2S sends a chamber temperature at all (the chamber row stays hidden if it does not) and its exact AMS fields. The parser is built against the P2S first and keeps the H2 paths as a fallback.
-2. Does Bambu's firewall accept the board's requests the way it accepted the PC probe? Checked on the board only.
-3. A small printer card on Home while a print runs, or only the page? The owner first chose the page only, then added Home with Columns = 3 with a Print or Focus slot (design.md, Home).
-4. Is the setup window's 6-digit code enough protection for sending an email and a code over plain HTTP, or does this wait for HTTPS?
-5. Memory: a TLS session plus a 16 KB report buffer on top of the existing HTTPS fetches. Check against the PSRAM budget on the board.
-6. Does this change what the PC agent's pairing may show or edit (printer connection state, never the token)?
+1. Is a 6-digit code enough protection for a token sent over plain HTTP, or does this wait for HTTPS?
+2. The exact `snow` value while an AMS HT feeds the printer (128 + n is assumed).
+3. Whether to build the emailed code at all, now that a pasted token works and lasts about 90 days.

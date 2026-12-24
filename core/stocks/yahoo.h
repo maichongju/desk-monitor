@@ -37,7 +37,8 @@ const session_row_t *yahoo_sessions(stock_market_t market, size_t *count);
  * for pre-market, regular and after hours, but not for overnight, which gives only a price. */
 uint8_t yahoo_trend_sessions(stock_market_t market);
 
-/* Header lines for every request: a browser-style User-Agent (without one Yahoo answers 429). */
+/* Header lines for every request: the program's own name as User-Agent. A request with no name at all is answered 429;
+ * the honest one is accepted (checked 2026-12-23 from the board: prices, year history and search). */
 const char *const *yahoo_headers(void);
 
 /* The URL of the day call or the year call. Returns the length, or 0 if the symbol is not valid or
@@ -58,9 +59,9 @@ typedef enum {
  * invalid. `out->symbol` is kept; the rest is rewritten. On a failure `out` is untouched. */
 yahoo_status_t yahoo_parse_day(const char *text, size_t len, int64_t now_unix, bool extended, stock_t *out);
 
-/* Adds the returns, and the close block's change when it needs the history, from a year reply. Needs
- * the day parsed first (`close_day`). On a failure `s` is untouched. */
-yahoo_status_t yahoo_parse_year(const char *text, size_t len, stock_t *s);
+/* Adds the returns, and the close block's change when it needs the history, from a year reply, and keeps its daily
+ * closes in `history` (may be nullptr). Needs the day parsed first (`close_day`). On a failure both are untouched. */
+yahoo_status_t yahoo_parse_year(const char *text, size_t len, stock_t *s, stock_history_t *history);
 
 /* Calendar helpers, public for tests: days since 1970-01-01 of a civil date, and back. */
 int32_t yahoo_days_from_civil(int y, int m, int d);

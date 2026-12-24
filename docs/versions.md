@@ -1,46 +1,25 @@
-# Versions (baseline notes, 2026-11-01)
+# Versions
 
-## Vendor repo
-- URL: https://gitee.com/Ergou-/esp32-p4xc5-aibox
-- Cloned at: main @ 8c6bc38 (default panel switched to ST7701 2.1")
-- No LICENSE file.
+What the board and the simulator were built and run with.
 
-## From main/idf_component.yml
-- espressif/esp_hosted 2.12.9
-- espressif/esp_wifi_remote 1.6.1
+## Firmware (on the board since 2026-12-22)
 
-## Verified in source (not on hardware)
-- partitions.csv: nvs 0x6000, phy_init 0x1000, factory 6M, assets FAT 0x7F0000 (offsets auto)
-- Panel Kconfig choice APP_PANEL_MODEL; AXS15260_6_2IN is the default choice in Kconfig.projbuild,
-  described as 452x1280 native, Windows 1280x452, needs 90 deg rotation
-- sd_scanner.c: SDMMC slot 0, 4-bit mode
+- ESP-IDF v6.1, target `esp32p4`, Python 3.11.9. Chip ESP32-P4 rev v3.2, which needs esptool 5.3.0 or newer.
+- LVGL 9.6.0, `espressif/esp_hosted` 2.12.9, `espressif/esp_wifi_remote` 1.6.1 and `espressif/mdns`, from the ESP component registry. The wanted versions are in the `idf_component.yml` files under `firmware/components/`, the exact ones in `firmware/dependencies.lock`.
+- ESP32-C5: ESP-Hosted 2.12.9, the same version as on the P4 side. The two must match.
+- Panel at 61.25 MHz (60 Hz), RGB888.
 
-## To verify
-- chip revision, IDF exact version, LVGL version, dependencies.lock contents
+## Simulator (Windows 11 only)
 
-## Read from vendor README/sdkconfig (2026-11-01, still not tested on our hardware)
-- Chip: ESP32-P4 v3.x ("P4X"); this batch is v3.2 (ECO7). Needs esptool >= 5.3.0 / 4.12.0 (ROM flash-after-reset bug).
-- sdkconfig.defaults: REV_MIN_300=y, CPU 400 MHz, flash 16MB, PSRAM 200 MHz (PSRAM size not stated)
-- IDF: README says built/verified with 6.1 (2026-10-07); main/idf_component.yml comment still says 5.5.5 (stale)
-- No dependencies.lock committed in the vendor repo -> capture ours after the first successful build
-- C5 link: SDMMC slot 1, runtime 40 MHz 1-bit (D1=IO15 is the interrupt line); first-flash is 1-bit 10 MHz
-  - 4-bit broken on this batch: suspect P4 IO16/IO17 <-> C5 GPIO14/GPIO13 (D2/D3) wiring
-- SD: SDMMC slot 0, IO39-44, powered by on-chip LDO4, 4-bit
-- AXS15260D 6.2": 452x1280 native, RGB888, PPA 90 deg rotate to 1280x452; touch I2C1 addr 0x3B, INT GPIO27
-- I2C1 (IO28/29) shared by AXP2101 (0x34, IRQ IO6) and touch; I2C0 (IO7/8) SC7A20 + ES8389
-- Init order is fixed: C5 first-flash -> esp_hosted_init -> wifi -> SD mount (never call global sdmmc_host_deinit)
-- AGENTS.md in the vendor repo is their own agent rules (mentions an unrelated GX610 panel); not applied here
+- LVGL 9.6.0, pinned in `simulator/CMakeLists.txt`; keep it the same as the firmware's.
+- MSYS2 UCRT64: gcc 16.2.0, cmake 4.4.5, ninja 1.13.2, SDL2 2.32.10.
 
-## Hardware docs (downloaded 2026-11-01)
-- ESP32P4-DevBoard_Schematic_2026-07-14.pdf (10 pages, "Esp32p4-Aibox" V1.0)
-- Screen_HL062CTIPS-M.pdf (19 pages, REV 01) - see hardware-checklist.md
+## PC agent
 
-## Toolchain used (2026-11-01)
-- ESP-IDF v6.1 (git tag v6.1, shallow clone with submodules), target esp32p4
-- `idf.py --version` -> ESP-IDF v6.1
-- Python 3.11.9 (vendor README used 3.13), git 2.56
+- Go 1.27.3 or newer (`pc-agent/go.mod`).
 
-## PC simulator toolchain (2026-11-01)
-- LVGL v9.6.0 (pinned by exact tag via CMake FetchContent in simulator/CMakeLists.txt; the firmware should use the same tag)
-- MSYS2 UCRT64: gcc 16.2.0, cmake 4.4.5, ninja 1.13.2, SDL2 2.32.10
-- Built and run on Windows 11 only; the simulator has not been tried on other platforms
+## The board maker's repository
+
+- https://gitee.com/Ergou-/esp32-p4xc5-aibox, seen at 8c6bc38 (2026-11-01) and 40198c9 (2026-12-22). Its root `LICENSE` is the LGPL-3 text, added 2026-12-01; the source files carry their own SPDX lines.
+- Copied from it: only `components/esp_lcd_axs15260` (`.c` and `.h`, marked Apache-2.0), unchanged from 40198c9, now `platform/esp/axs15260/`. Everything else in `platform/esp/` is our own.
+- Its notes on this board: the C5 link works with one data line only (four are broken on this batch), and the start-up order is C5, then ESP-Hosted, then Wi-Fi, then the SD card, whose controller is shared and must never be shut down.

@@ -36,6 +36,24 @@ int main(void)
     clockfmt_time(buf, sizeof buf, NULL, 0, 15, 4, false);
     assert(!strcmp(buf, "3:04"));
 
+    static const struct {
+        uint32_t    ms;
+        const char *want;
+    } AGES[] = {{0, ""}, {59'999, ""}, {60'000, "1 min"}, {35 * 60'000, "35 min"}, {3'599'999, "59 min"}, {3'600'000, "1 h"},
+                {86'399'999, "23 h"}, {86'400'000, "1 day"}, {3 * 86'400'000u, "3 days"}};
+    for (size_t i = 0; i < sizeof AGES / sizeof AGES[0]; i++) {
+        clockfmt_age(buf, sizeof buf, AGES[i].ms);
+        assert(!strcmp(buf, AGES[i].want));
+    }
+
+    char note[40];
+    clockfmt_old_note(note, sizeof note, 35 * 60'000, false);
+    assert(!strcmp(note, "Updated 35 min ago"));
+    clockfmt_old_note(note, sizeof note, 35 * 60'000, true);
+    assert(!strcmp(note, "No Wi-Fi, 35 min"));
+    clockfmt_old_note(note, sizeof note, 0, true);
+    assert(!strcmp(note, "No Wi-Fi"));
+
     assert(!strcmp(clockfmt_weekday(0), "Sunday") && !strcmp(clockfmt_weekday(6), "Saturday"));
     assert(!strcmp(clockfmt_weekday(7), "") && !strcmp(clockfmt_weekday(-1), ""));
     assert(!strcmp(clockfmt_month(1), "January") && !strcmp(clockfmt_month(11), "November"));
