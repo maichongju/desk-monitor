@@ -213,7 +213,7 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 
 - A PC that is off is left out, never shown as offline. Its AI usage is not: the last numbers stay.
 - The bottom row holds two blocks, in this order: print, running Focus timer, AI usage, closest plane. What does not fit is left out. An alert still takes the whole row.
-- **AI usage** has a row for Claude and one for ChatGPT: name, when the limit resets, percent and a bar. Only a service with numbers has a row; with none, or with "AI usage" off in Settings, there is no block. A row shows the 5-hour limit, and the weekly one while that is at 80% or more and higher, with the weekday as its reset. From 80% the row is orange. After 15 minutes without new numbers the block is dimmed, without the orange clock. Beside a long name a 12-hour time does not fit with "Resets", so both rows then show the time alone. A tap opens the page.
+- **AI usage** has a row for Claude and one for ChatGPT: name, when the limit resets, percent and a bar. Only a service with numbers has a row; with none, or with "AI usage" off in Settings, there is no block. A row shows the 5-hour limit, and the weekly one while that is at 80% or more and higher, with the weekday as its reset. From 80% the row is orange. After 15 minutes without new numbers the block is dimmed, without the orange clock. Beside a long name a 12-hour time does not fit with "Resets", so both rows then show the time alone. A tap opens the page. While a service has a problem or is down, an 8 px dot (orange or red) stands after its name; it moves nothing else.
 - When two things want the bottom row, the order is: focus time is up, print failed, print paused, print nearly done **(proposed)**. Nearly done means five minutes or less **(proposed)**.
 - **The heat warning does not flicker.** It comes on at the limit and goes off only when the PC is 3 degrees below it.
 - **A failed print can be tapped away**, like "Time is up". It lights up again only when another print fails. A restart forgets this.
@@ -288,6 +288,8 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 - A limit whose reset time has passed reads `--` and "Has reset" until a new number comes.
 - "At this rate the week is used up on Friday" appears only when the average use since the week began (seven days before its reset) would reach 100% before the reset, and only after one day of the week. The weekly bar is orange with it.
 - Numbers older than 15 minutes stay, with "Updated 2h 45m ago" in the title bar.
+- **Status dot** (14 px), 18 px after the service's name: green when the parts used work, orange when one does not (maintenance too), red for a major outage. No words: the colour is enough. No dot while the status is not known, the PC is gone, or nothing was heard for 20 minutes.
+- **Refresh**, top right of each block: how old the numbers are ("just now", "3 min ago") and a 24 px reload icon; the touch area is 96 x 72 in the block's corner. While the PC reads, the words are "Updating" and the icon is dim and takes no touch, until newer numbers or the PC's answer, at most 30 seconds. With no PC the icon is dim. The word "Codex" is in the two labels ("Codex 5-hour limit", "Codex weekly limit").
 - With no numbers at all: "No usage yet" and what is needed.
 - The numbers come from the PC app ([protocol](../protocol/README.md), "AI usage"); they are not kept over a restart. The rules and the wording are in `core/system/usage.c`.
 
@@ -319,7 +321,7 @@ A tile for every page, so that no page is more than two touches away.
 - Up to eight tiles fill the screen. With more they are lower, so the next row shows at the bottom edge, and the grid scrolls.
 - A tap opens the page and the screen slides away; Settings takes the screen at once. A swipe down while the grid is at its top closes it and returns to where one was. It also closes when the menu, Settings, the bedside clock or "Screen off" takes over.
 - It slides up like the menu (0.24 s) and down again (0.18 s).
-- An amber dot (14 px, 22 px from the right and 20 from the top of the tile) says that a page needs a look. Only two pages have one: Printer while a print is paused or has failed (not one that was tapped away on Home, and not from a printer that is offline), and AI usage while a shown limit is at 80% or more (not one that has reset, and not the estimate). The other pages have none, because their data is not fetched while they are not shown.
+- An amber dot (14 px, 22 px from the right and 20 from the top of the tile) says that a page needs a look. Only two pages have one: Printer while a print is paused or has failed (not one that was tapped away on Home, and not from a printer that is offline), and AI usage while a shown limit is at 80% or more (not one that has reset, and not the estimate) or a service shown there has a problem or is down (the same staleness as its dot; the title bar does not come back for it). The other pages have none, because their data is not fetched while they are not shown.
 - Which tiles, where they lie and the two dots are in `core/all_pages.c`.
 
 ### Moving around **(proposed where the mockup shows no gesture)**

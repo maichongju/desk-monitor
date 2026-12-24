@@ -36,6 +36,16 @@ int64_t usage_age_s(const usage_rec_t *u, uint32_t age_ms)
     return now - oldest;
 }
 
+usage_status_t usage_status(const usage_rec_t *u, usage_id_t id, uint32_t age_ms)
+{
+    return u->linked && age_ms / 1000 <= USAGE_STATUS_OLD_AFTER_S ? u->status[id] : USAGE_STATUS_UNKNOWN;
+}
+
+bool usage_status_bad(usage_status_t s)
+{
+    return s == USAGE_STATUS_PROBLEM || s == USAGE_STATUS_DOWN;
+}
+
 bool usage_passed(const usage_window_t *w, int64_t now)
 {
     return w->have && w->resets_at > 0 && now >= w->resets_at;
@@ -195,6 +205,22 @@ void usage_estimate_text(char *buf, size_t n, const usage_service_t *s, int64_t 
         break;
     }
     snprintf(buf, n, "%s", "");
+}
+
+void usage_age_words(char *buf, size_t n, const usage_service_t *s, int64_t now)
+{
+    int64_t age = now - s->read_at;
+    char    ago[24];
+    if (age < 60) {
+        snprintf(buf, n, "just now");
+        return;
+    }
+    if (age < 60 * 60) {
+        snprintf(ago, sizeof ago, "%lld min", (long long)(age / 60));
+    } else {
+        span(ago, sizeof ago, age - age % 60);
+    }
+    snprintf(buf, n, "%s ago", ago);
 }
 
 void usage_old_note(char *buf, size_t n, int64_t age_s)

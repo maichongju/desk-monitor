@@ -66,7 +66,7 @@ void all_pages_place(const all_pages_grid_t *g, int i, int *x, int *y);
  * `memory` may be nullptr. */
 [[nodiscard]] bool all_pages_printer_dot(const printer_rec_t *p, rec_freshness_t age, const home_memory_t *memory);
 
-/* A limit of either service is at USAGE_WARN_PCT or more. A limit that has reset does not count, nor does the estimate that
+/* A service with numbers has a problem or is down, or a limit of it is at USAGE_WARN_PCT or more. A limit that has reset does not count, nor does the estimate that
  * a week runs out. */
 [[nodiscard]] bool all_pages_usage_dot(const usage_rec_t *u, uint32_t age_ms);
 

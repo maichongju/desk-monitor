@@ -33,7 +33,8 @@ pclink_msg_t pclink_msg_type(const char *text, size_t len)
                  {"sys", PCLINK_MSG_SYS},     {"ping", PCLINK_MSG_PING},       {"pong", PCLINK_MSG_PONG},
                  {"pair", PCLINK_MSG_PAIR},   {"paired", PCLINK_MSG_PAIRED},
                  {"get", PCLINK_MSG_GET},     {"settings", PCLINK_MSG_SETTINGS},
-                 {"patch", PCLINK_MSG_PATCH}, {"patched", PCLINK_MSG_PATCHED}, {"usage", PCLINK_MSG_USAGE}};
+                 {"patch", PCLINK_MSG_PATCH}, {"patched", PCLINK_MSG_PATCHED}, {"usage", PCLINK_MSG_USAGE},
+                 {"refresh", PCLINK_MSG_REFRESH}};
     json_t r = root_of(text, len);
     char   t[16];
     if (!json_present(r) || !json_str(json_get(r, "t"), t, sizeof t)) {
@@ -164,6 +165,25 @@ bool pclink_parse_usage(const char *msg, size_t len, usage_rec_t *out)
         return false;
     }
     static const char *const KEYS[USAGE_SERVICES] = {[USAGE_CLAUDE] = "claude", [USAGE_CODEX] = "codex"};
+    static const char *const STATUS[] = {[USAGE_STATUS_UNKNOWN] = "", [USAGE_STATUS_OK] = "ok",
+                                         [USAGE_STATUS_PROBLEM] = "problem", [USAGE_STATUS_DOWN] = "down"};
+    u.linked = true;
+    json_t status = json_get(r, "status"), answers = json_get(r, "answers");
+    char   word[16];
+    for (int i = 0; i < USAGE_SERVICES; i++) {
+        if (json_str(json_get(status, KEYS[i]), word, sizeof word)) {
+            for (size_t s = USAGE_STATUS_OK; s <= USAGE_STATUS_DOWN; s++) {
+                if (strcmp(word, STATUS[s]) == 0) {
+                    u.status[i] = (usage_status_t)s;
+                }
+            }
+        }
+        for (size_t a = 0; a < json_len(answers) && a < 8; a++) {
+            if (json_str(json_at(answers, a), word, sizeof word) && strcmp(word, KEYS[i]) == 0) {
+                u.answers[i] = 1;
+            }
+        }
+    }
     for (int i = 0; i < USAGE_SERVICES; i++) {
         json_t          from = json_get(r, KEYS[i]);
         usage_service_t s = {.read_at = unix_time(from, "read_at"),
@@ -307,6 +327,15 @@ size_t pclink_build_error(char *buf, size_t cap, const char *code, const char *m
     escaped(c, sizeof c, code);
     escaped(m, sizeof m, msg);
     return finish(snprintf(buf, cap, "{\"t\":\"error\",\"code\":\"%s\",\"msg\":\"%s\"}", c, m), cap);
+}
+
+size_t pclink_build_refresh(char *buf, size_t cap, unsigned services)
+{
+    services &= (1u << USAGE_SERVICES) - 1;
+    const char *which = services == 1u << USAGE_CLAUDE ? ",\"service\":\"claude\""
+                        : services == 1u << USAGE_CODEX ? ",\"service\":\"codex\""
+                                                       : "";
+    return services == 0 ? 0 : finish(snprintf(buf, cap, "{\"t\":\"refresh\"%s}", which), cap);
 }
 
 size_t pclink_build_ping(char *buf, size_t cap)
@@ -514,12 +543,48 @@ static void on_usage(pclink_t *l, const char *msg, size_t n, uint32_t now)
         l->bad_messages++;
         return;
     }
+    for (int i = 0; i < USAGE_SERVICES; i++) {
+        if (u.answers[i] != 0) {
+            LOG_I("refresh of %s answered", usage_name((usage_id_t)i));
+        }
+        l->answers[i] = (uint8_t)(l->answers[i] + u.answers[i]);
+        u.answers[i] = l->answers[i];
+    }
     (void)store_publish(l->cfg.store, STORE_USAGE, &u, sizeof u, SRC_LIVE, now);
 }
 
+/* The usage record outlives the link, so it says whether the PC is still there. Its age stays. */
+static void mark_usage_link(pclink_t *l, uint32_t now)
+{
+    usage_rec_t u;
+    if (store_read(l->cfg.store, STORE_USAGE, &u, sizeof u, now, nullptr) && u.linked != l->linked) {
+        u.linked = l->linked;
+        (void)store_amend(l->cfg.store, STORE_USAGE, &u, sizeof u);
+    }
+}
+
+void pclink_request_usage(pclink_t *l, unsigned services)
+{
+    char     buf[48];
+    uint32_t now = l->cfg.clock->now_ms(l->cfg.clock->ctx);
+    if (l->linked) {
+        LOG_I("refresh of AI usage asked (services %u)", services);
+        send_msg(l, pclink_build_refresh(buf, sizeof buf, services), buf, now);
+    }
+}
+
+static void serve(pclink_t *l);
+
 bool pclink_run(void *self)
 {
-    pclink_t           *l = self;
+    pclink_t *l = self;
+    serve(l);
+    mark_usage_link(l, l->cfg.clock->now_ms(l->cfg.clock->ctx));
+    return true;
+}
+
+static void serve(pclink_t *l)
+{
     const hal_pclink_t *io = l->cfg.io;
     uint32_t            now = l->cfg.clock->now_ms(l->cfg.clock->ctx);
 
@@ -527,7 +592,7 @@ bool pclink_run(void *self)
         l->linked = false;
         l->full = false;
         l->was_connected = false;
-        return true;
+        return;
     }
     uint32_t session = io->session != nullptr ? io->session(io->ctx) : 0;
     if (!l->was_connected || session != l->session) {
@@ -548,7 +613,7 @@ bool pclink_run(void *self)
         if (n > PCLINK_MAX_MSG) {   /* too long: the platform cut it */
             l->bad_messages++;
             refuse(l, "proto", "message too long", now);
-            return true;
+            return;
         }
         buf[n] = '\0';
         switch (pclink_msg_type(buf, n)) {
@@ -582,7 +647,7 @@ bool pclink_run(void *self)
             break;
         }
         if (!io->connected(io->ctx)) {   /* refused and closed above */
-            return true;
+            return;
         }
     }
 
@@ -601,5 +666,5 @@ bool pclink_run(void *self)
         char ping[24];
         send_msg(l, pclink_build_ping(ping, sizeof ping), ping, now);
     }
-    return true;
+    return;
 }

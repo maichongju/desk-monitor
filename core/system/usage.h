@@ -19,6 +19,10 @@ constexpr int     USAGE_WARN_PCT = 80;                      /* amber from here *
 constexpr int64_t USAGE_WEEK_S = 7 * 24 * 60 * 60;          /* a week began this long before its reset */
 constexpr int64_t USAGE_ESTIMATE_AFTER_S = 24 * 60 * 60;    /* no estimate before so much of the week has passed */
 constexpr int64_t USAGE_OLD_AFTER_S = 15 * 60;              /* three readings missed */
+constexpr int64_t USAGE_STATUS_OLD_AFTER_S = 20 * 60;       /* a status not heard again for so long says nothing */
+
+/* What the service's status page says about the parts that are used. */
+typedef enum : uint8_t { USAGE_STATUS_UNKNOWN, USAGE_STATUS_OK, USAGE_STATUS_PROBLEM, USAGE_STATUS_DOWN } usage_status_t;
 
 typedef struct {
     bool    have;
@@ -38,6 +42,9 @@ typedef struct {
 typedef struct {
     int64_t         sent_at;
     usage_service_t service[USAGE_SERVICES];
+    usage_status_t  status[USAGE_SERVICES];    /* as last sent; read it with usage_status() */
+    bool            linked;                    /* the PC agent is linked, so a refresh can be asked for */
+    uint8_t         answers[USAGE_SERVICES];   /* counts the messages that answered a refresh of the service */
 } usage_rec_t;
 
 /* "Claude", "ChatGPT". */
@@ -51,6 +58,15 @@ const char *usage_name(usage_id_t id);
 
 /* Seconds since the oldest shown reading. */
 [[nodiscard]] int64_t usage_age_s(const usage_rec_t *u, uint32_t age_ms);
+
+/* The status of a service `age_ms` after the message came: unknown with the PC gone or once it is old. */
+[[nodiscard]] usage_status_t usage_status(const usage_rec_t *u, usage_id_t id, uint32_t age_ms);
+
+/* The service is known to have a problem or to be down. */
+[[nodiscard]] bool usage_status_bad(usage_status_t s);
+
+/* "just now", "3 min ago", "2h 45m ago": how long ago a service's numbers were read. */
+void usage_age_words(char *buf, size_t n, const usage_service_t *s, int64_t now);
 
 /* The window's reset time has come, so nobody knows its number. */
 [[nodiscard]] bool usage_passed(const usage_window_t *w, int64_t now);

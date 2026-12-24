@@ -54,6 +54,8 @@ func (c *Config) defaults() {
 type UsageSource interface {
 	Latest(now time.Time) (usage.Message, bool) // false while there is nothing to say
 	Changed() <-chan struct{}                   // receives when there is news
+	// Refresh reads the named services again, without waiting; news follows.
+	Refresh(ctx context.Context, claude, codex bool)
 }
 
 // Messages. Unknown fields are ignored on both sides.
@@ -80,6 +82,7 @@ type incoming struct {
 	Token      string `json:"token"`
 	Code       string `json:"code"`
 	Msg        string `json:"msg"`
+	Service    string `json:"service"` // of "refresh": "claude", "codex", or absent for both
 }
 
 // DeviceError is an error message from the device (protocol/README.md): Code is "auth", "pair", "proto" or "busy".
@@ -224,6 +227,11 @@ func session(ctx context.Context, cfg *Config) (welcomed bool, err error) {
 				if err := writeJSON(readerCtx, c, map[string]string{"t": "pong"}); err != nil {
 					failed <- err
 					return
+				}
+			case "refresh": // the owner tapped the refresh icon; the readings go on if this link drops
+				if cfg.Usage != nil {
+					all := m.Service == ""
+					cfg.Usage.Refresh(ctx, all || m.Service == "claude", all || m.Service == "codex")
 				}
 			case "welcome": // a new interval at any time
 				select {

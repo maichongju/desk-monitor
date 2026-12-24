@@ -1,0 +1,6 @@
+{ "t": "usage", "now": 1800000000,
+  "claude": { "read_at": 1800000000,
+    "session": { "used_pct": 12, "resets_at": 1800012000 },
+    "week": { "used_pct": 50, "resets_at": 1800300000 } },
+  "status": { "claude": "problem", "codex": "down" },
+  "answers": ["claude"] }

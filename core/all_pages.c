@@ -58,6 +58,9 @@ bool all_pages_usage_dot(const usage_rec_t *u, uint32_t age_ms)
     int64_t now = usage_now(u, age_ms);
     for (int i = 0; i < USAGE_SERVICES; i++) {
         const usage_service_t *s = &u->service[i];
+        if (s->have && usage_status_bad(usage_status(u, (usage_id_t)i, age_ms))) {
+            return true;
+        }
         if (s->have && (usage_pct(&s->session, now) >= USAGE_WARN_PCT || usage_pct(&s->week, now) >= USAGE_WARN_PCT)) {
             return true;
         }

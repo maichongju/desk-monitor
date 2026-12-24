@@ -30,6 +30,7 @@
 #include "stocks/stocks_fetch.h"
 #include "stocks_page.h"
 #include "time_keeper.h"
+#include "usage_page.h"
 #include "system/pairing.h"
 #include "system/pclink.h"
 #include "system/telemetry.h"
@@ -188,6 +189,13 @@ static void on_refresh(void *user)
 {
     (void)user;
     feeds_refresh(&feeds);
+    pclink_request_usage(&pc_link, (1u << USAGE_SERVICES) - 1);
+}
+
+static void on_usage_refresh(unsigned services, void *user)
+{
+    (void)user;
+    pclink_request_usage(&pc_link, services);
 }
 
 static void on_stock_selected(const char *symbol, void *user)
@@ -356,6 +364,9 @@ static void start(void)
     settings_page_set_wifi(&wifi);
     shell_set_wifi(&wifi);
     shell_on_refresh(on_refresh, nullptr);
+#ifndef CONFIG_DASH_SAMPLE
+    usage_page_on_refresh(on_usage_refresh, nullptr);
+#endif
 #ifdef CONFIG_DASH_SAMPLE
     settings_page_set_pairing(&pairing, sample_data_pc_link());
 #else

@@ -4,7 +4,8 @@
 
 #include "system/usage.h"
 
-constexpr int USAGE_PRESET_COUNT = 6;
+constexpr int USAGE_PRESET_COUNT = 10;
+constexpr int USAGE_PRESET_UPDATING = 9;   /* "usual", and the simulator taps Claude's refresh */
 
 const char *usage_preset_name(int index);
 

@@ -420,6 +420,38 @@ static void test_usage(void)
     push(&f, file);
     assert(pclink_run(&l));
     assert(store_read(&st, STORE_USAGE, &got, sizeof got, 0, &info) && usage_count(&got) == 2);
+    assert(got.linked && got.status[USAGE_CLAUDE] == USAGE_STATUS_UNKNOWN && got.answers[USAGE_CLAUDE] == 0);
+
+    /* A refresh goes to the agent; each message that answers one is counted. */
+    f.out_n = 0;
+    pclink_request_usage(&l, 1u << USAGE_CODEX);
+    pclink_request_usage(&l, 3);
+    pclink_request_usage(&l, 0);
+    assert(f.out_n == 2 && strcmp(f.out[0], "{\"t\":\"refresh\",\"service\":\"codex\"}") == 0);
+    assert(strcmp(f.out[1], "{\"t\":\"refresh\"}") == 0 && pclink_msg_type(f.out[1], strlen(f.out[1])) == PCLINK_MSG_REFRESH);
+    load("usage-status.json");
+    for (int i = 1; i <= 2; i++) {
+        push(&f, file);
+        assert(pclink_run(&l));
+        assert(store_read(&st, STORE_USAGE, &got, sizeof got, 0, &info));
+        assert(got.answers[USAGE_CLAUDE] == i && got.answers[USAGE_CODEX] == 0 && usage_count(&got) == 1);
+        assert(got.status[USAGE_CLAUDE] == USAGE_STATUS_PROBLEM && got.status[USAGE_CODEX] == USAGE_STATUS_DOWN);
+    }
+    static const char ODD[] = "{\"t\":\"usage\",\"now\":1800000000,\"status\":{\"claude\":\"fine\",\"codex\":3},\"answers\":\"claude\"}";
+    assert(pclink_parse_usage(ODD, sizeof ODD - 1, &u));
+    assert(u.status[0] == USAGE_STATUS_UNKNOWN && u.status[1] == USAGE_STATUS_UNKNOWN && u.answers[0] == 0);
+
+    /* The PC goes: the numbers stay and keep their age, but nothing can be asked and no status holds. */
+    uint16_t version = info.version;
+    f.connected = false;
+    f.now = 5000;
+    assert(pclink_run(&l));
+    assert(store_read(&st, STORE_USAGE, &got, sizeof got, 5000, &info));
+    assert(!got.linked && info.version != version && info.age_ms == 5000 && usage_count(&got) == 1);
+    assert(usage_status(&got, USAGE_CLAUDE, info.age_ms) == USAGE_STATUS_UNKNOWN);
+    f.out_n = 0;
+    pclink_request_usage(&l, 1);
+    assert(f.out_n == 0);
 }
 
 static void test_session(void)

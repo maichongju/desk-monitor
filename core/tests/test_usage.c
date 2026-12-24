@@ -99,6 +99,28 @@ static void test_local_time(void)
     assert(usage_offset(&shown, WEEK_END) == 0);
 }
 
+static void test_status_and_age(void)
+{
+    usage_rec_t u = {.sent_at = 1000, .linked = true, .status = {USAGE_STATUS_DOWN, USAGE_STATUS_OK}};
+    assert(usage_status(&u, USAGE_CLAUDE, 0) == USAGE_STATUS_DOWN);
+    assert(usage_status(&u, USAGE_CODEX, USAGE_STATUS_OLD_AFTER_S * 1000) == USAGE_STATUS_OK);
+    assert(usage_status(&u, USAGE_CLAUDE, (USAGE_STATUS_OLD_AFTER_S + 1) * 1000) == USAGE_STATUS_UNKNOWN);
+    u.linked = false;
+    assert(usage_status(&u, USAGE_CLAUDE, 0) == USAGE_STATUS_UNKNOWN);
+    assert(usage_status_bad(USAGE_STATUS_PROBLEM) && usage_status_bad(USAGE_STATUS_DOWN));
+    assert(!usage_status_bad(USAGE_STATUS_OK) && !usage_status_bad(USAGE_STATUS_UNKNOWN));
+
+    char words[40];
+    usage_service_t s = service(1, 1, 100'000);
+    static const struct { int64_t age; const char *words; } AGES[] = {
+        {-5, "just now"}, {59, "just now"}, {60, "1 min ago"}, {3599, "59 min ago"},
+        {2 * 3600 + 45 * 60 + 30, "2h 45m ago"}, {2 * DAY + 5, "2 days ago"}};
+    for (size_t i = 0; i < sizeof AGES / sizeof AGES[0]; i++) {
+        usage_age_words(words, sizeof words, &s, s.read_at + AGES[i].age);
+        assert(strcmp(words, AGES[i].words) == 0);
+    }
+}
+
 static void test_words(void)
 {
     char words[64];
@@ -139,6 +161,7 @@ int main(void)
     test_estimate();
     test_local_time();
     test_words();
+    test_status_and_age();
     puts("ok");
     return 0;
 }

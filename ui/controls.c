@@ -338,3 +338,26 @@ void controls_list_row_set_chosen(lv_obj_t *row, bool chosen)
         icon_set_color(icon, chosen ? STYLE_TEXT : STYLE_QUIET);
     }
 }
+
+lv_obj_t *controls_dot(lv_obj_t *parent, int size)
+{
+    lv_obj_t *dot = lv_obj_create(parent);
+    lv_obj_remove_style_all(dot);
+    lv_obj_set_clickable(dot, false);
+    lv_obj_set_scrollable(dot, false);
+    lv_obj_set_size(dot, size, size);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    lv_obj_set_hidden(dot, true);
+    return dot;
+}
+
+void controls_dot_set(lv_obj_t *dot, bool shown, lv_color_t color)
+{
+    if (shown && !lv_color_eq(lv_obj_get_style_bg_color(dot, 0), color)) {
+        lv_obj_set_style_bg_color(dot, color, 0);
+    }
+    if (lv_obj_is_hidden(dot) == shown) {
+        lv_obj_set_hidden(dot, !shown);
+    }
+}

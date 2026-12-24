@@ -25,7 +25,8 @@ Current version: `proto` = 1. Status: the device side is implemented in `core/sy
 | agent to device | `patch` | `id` (optional whole number, echoed back), `settings` (an object of changes) (full access only) |
 | device to agent | `patched` | `id` (when one was sent), `ok`; on failure `error` and, for `bad_value`, `keys` |
 | agent to device | `sys` | one telemetry sample, below |
-| agent to device | `usage` | how much of the Claude and Codex limits is used, see AI usage below |
+| agent to device | `usage` | how much of the Claude and Codex limits is used, and whether the services work, see AI usage below |
+| device to agent | `refresh` | `service` (`"claude"` or `"codex"`; absent means both): read the limits and the statuses now, see AI usage below |
 | either | `ping`, `pong` | no fields; send `ping` after 10 s of silence and answer with `pong`; 15 s of silence closes the link |
 
 A connection starts with either `hello` or `pair`, never both. `hello` needs no login: without a `token` the device links with `access: "telemetry"` and takes samples. With a `token` that is right, `access` is `"full"` (anything beyond telemetry, such as settings, needs it); with one that is wrong, the device answers `error` `auth` and closes, so the agent knows it must pair again (see Pairing below). A new WebSocket replaces the current one, and the device starts the new one from nothing (it waits for `hello` or `pair` again). On the board the page's own host is the device's address or `dashboard.local`. The device accepts its own `proto` and one older.
@@ -76,7 +77,9 @@ The agent's answer to "how much of my limits is used". It is a message of its ow
     "session": { "used_pct": 12, "resets_at": 1800012000 },
     "week": { "used_pct": 50, "resets_at": 1800300000 } },
   "codex": { "read_at": 1799999970,
-    "week": { "used_pct": 33 } } }
+    "week": { "used_pct": 33 } },
+  "status": { "claude": "ok", "codex": "problem" },
+  "answers": ["codex"] }
 ```
 
 | Field | Meaning | Valid |
@@ -88,8 +91,14 @@ The agent's answer to "how much of my limits is used". It is a message of its ow
 | `week` | the weekly limit, which began seven days before its reset | |
 | `used_pct` | percent used | 0..100, required in a window |
 | `resets_at` | when the window starts again, Unix seconds | optional, 2020 to 2100 |
+| `status.claude`, `status.codex` | what the service's public status page says about the parts that are used: `ok`, `problem` (any of them not fully working, maintenance included) or `down` (a major outage of any) | optional; absent means not known |
+| `answers` | the services whose `refresh` this message answers | optional |
 
-The agent sends it after `welcome` and after each reading (about every five minutes), also while `interval_ms` is 0. Each message **replaces** the one before, so a service that is absent is gone; before its first successful reading the agent sends none. It needs no pairing. The device reads ages and passed resets against `now` plus the time since the message came, so its own clock does not matter. A field out of range is dropped by itself, a window without `used_pct` is dropped, a service without `read_at` or without a window is dropped, and a message without a usable `now` is dropped whole. Nothing about the accounts is ever sent.
+The agent sends it after `welcome`, after each reading of the limits (about every five minutes) and after each reading of a status page, also while `interval_ms` is 0. Each message **replaces** the one before, so a service that is absent is gone; before its first successful reading the agent sends none. It needs no pairing. The device reads ages and passed resets against `now` plus the time since the message came, so its own clock does not matter. A status needs no numbers to be sent along: it comes also for a service that is absent here, as long as the agent has something to say at all. A field out of range or a status word it does not know is dropped by itself, a window without `used_pct` is dropped, a service without `read_at` or without a window is dropped, and a message without a usable `now` is dropped whole. Nothing about the accounts is ever sent.
+
+**Status.** With every reading of the limits, and on a `refresh`, the agent reads `https://status.claude.com/api/v2/summary.json` and `https://status.openai.com/api/v2/summary.json` (no login; neither waits for the limits or fails with them). It counts only the components the owner uses, by name; a name that is missing is skipped, and with none found the status is not known. It also leaves a status out after three failed readings in a row, or when the last good one is older than 20 minutes. The device shows none with the PC gone, or when the last `usage` message is older than 20 minutes.
+
+**Refresh.** A tap on the refresh icon of a service sends the agent `{ "t": "refresh", "service": "claude" }`; the menu's Refresh tile sends it without `service`. It needs no pairing. An older agent ignores it, as every unknown message. The agent reads that service's limits and both statuses at once, and sends a `usage` message with the service in `answers` when the reading ends. The same service is read at most once in 30 seconds, never twice at a time, and not during the three hour wait after an answer that was not free; a tap that meets one of these limits is answered at once with the numbers already known. The device waits for the answer or newer numbers, at most 30 seconds.
 
 ## The `sys` sample
 
@@ -154,5 +163,6 @@ Notes:
 | `sys-minimal.json` | Windows counters only, no sensor driver: CPU load, RAM, network without ping, one drive |
 | `sys-no-gpu.json` | no `gpu` block: the GPU slot is left out of the page |
 | `usage.json`, `usage-one.json` | AI usage with both services, and with one whose 5-hour limit has no reset time |
+| `usage-status.json`, `refresh.json` | one service's numbers with both statuses and the answer to a refresh, and the device asking for one |
 | `usage-bad-values.json` | Expect: the Claude 5-hour window (140 percent) dropped, the week kept without a reset time; all of `codex` dropped |
 | `sys-bad-values.json` | `cpu.temp` 300, `gpu.load` 140, `ram.used_gb` above total, drive `D:` with `used_pct` -5. Expect: `cpu.temp`, `gpu.load` and all of `ram` missing; `cpu.load`, `gpu.temp` and the network kept; drive `D:` dropped, `C:` kept |

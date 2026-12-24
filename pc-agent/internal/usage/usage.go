@@ -1,5 +1,6 @@
 // Package usage reads how much of the Claude and ChatGPT (Codex) limits has been used, by asking the tools installed on
-// this PC. It only ever handles percentages and reset times: never a tool's login files, tokens, account or plan.
+// this PC, and whether the services work, from their public status pages. Of the accounts it only ever handles
+// percentages and reset times: never a tool's login files, tokens, account or plan.
 package usage
 
 import (
@@ -20,12 +21,20 @@ type Service struct {
 	Week    *Window `json:"week,omitempty"`
 }
 
+// Statuses is what the two status pages say (StatusOK and so on); a service that is not known is left out.
+type Statuses struct {
+	Claude string `json:"claude,omitempty"`
+	Codex  string `json:"codex,omitempty"`
+}
+
 // Message is the `usage` message of protocol/README.md. Now is this PC's clock when it is sent.
 type Message struct {
-	T      string   `json:"t"`
-	Now    int64    `json:"now"`
-	Claude *Service `json:"claude,omitempty"`
-	Codex  *Service `json:"codex,omitempty"`
+	T       string    `json:"t"`
+	Now     int64     `json:"now"`
+	Claude  *Service  `json:"claude,omitempty"`
+	Codex   *Service  `json:"codex,omitempty"`
+	Status  *Statuses `json:"status,omitempty"`
+	Answers []string  `json:"answers,omitempty"` // the services whose refresh this message answers
 }
 
 var (

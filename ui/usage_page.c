@@ -16,18 +16,27 @@
 constexpr int PAD = 24;
 constexpr int BAR_H = 14;
 constexpr int SIGN_GAP = 5;
+constexpr int DOT = 14;                       /* the status, beside the name */
+constexpr int DOT_GAP = 18;
+constexpr int DOT_UP = 18;                    /* its top above the name's baseline */
+constexpr int RELOAD_UP = 22;                 /* the same of the refresh icon */
+constexpr int AGE_UP = 3;                     /* the age words' baseline above the name's */
+constexpr int AGE_GAP = 14;                   /* between the age and the icon */
+constexpr int TOUCH_W = 96;                   /* the refresh icon's touch area, in the block's corner */
+constexpr int TOUCH_H = 72;
+constexpr uint32_t WAIT_MS = 30'000;          /* "Updating" at most this long */
 
 /* The heights in a block, which is higher without the title bar (layout.h). */
 typedef struct {
-    int16_t name, plan;
+    int16_t name;
     int16_t session, session_label, session_reset, session_bar;   /* `session`: the baseline of the large number */
     int16_t week, week_label, week_reset, week_bar;
     int16_t note;
 } heights_t;
 
 static const heights_t HEIGHTS[2] = {
-    [true] = {45, 41, 130, 92, 126, 150, 260, 226, 260, 282, 344},
-    [false] = {49, 45, 142, 104, 138, 162, 290, 256, 290, 312, 382},
+    [true] = {45, 130, 92, 126, 150, 260, 226, 260, 282, 344},
+    [false] = {49, 142, 104, 138, 162, 290, 256, 290, 312, 382},
 };
 
 typedef struct {
@@ -37,8 +46,17 @@ typedef struct {
 typedef struct {
     limit_t   session, week;
     lv_obj_t *note;
+    lv_obj_t *dot, *age, *reload, *touch;
     int       x;                       /* of the number */
 } half_t;
+
+/* A refresh that was asked for, and what was there then. It outlives a rebuild of the page. */
+typedef struct {
+    bool     on;
+    uint32_t since;                    /* lv_tick_get() */
+    uint8_t  answers;
+    int64_t  read_at;
+} wait_t;
 
 static struct {
     settings_t *settings;
@@ -51,6 +69,9 @@ static struct {
     time_rec_t  time;
     uint16_t    version;
     bool        have;
+    wait_t      wait[USAGE_SERVICES];
+    void      (*ask)(unsigned services, void *user);
+    void       *ask_user;
 } up;
 
 static lv_obj_t *words(int x, int baseline, lv_text_align_t align, style_text_t style, lv_color_t color, const char *text)
@@ -68,23 +89,38 @@ static lv_obj_t *bar_at(int x, int y, int w)
     return bar;
 }
 
+static void clicked(lv_event_t *e)
+{
+    usage_page_tap((usage_id_t)(uintptr_t)lv_event_get_user_data(e));
+}
+
 static void build_half(half_t *h, usage_id_t id, layout_rect_t at)
 {
     const heights_t *y = &HEIGHTS[up.bar];
     int left = at.x + PAD, right = at.x + at.w - PAD;
     h->x = left;
     words(left, at.y + y->name, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, usage_name(id));
-    if (id == USAGE_CODEX) {
-        words(right, at.y + y->plan, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "Codex");
-    }
+    h->dot = controls_dot(up.page, DOT);
+    lv_obj_set_pos(h->dot, left + text_width(STYLE_TITLE, usage_name(id)) + DOT_GAP, at.y + y->name - DOT_UP);
+    h->age = words(right - 24 - AGE_GAP, at.y + y->name - AGE_UP, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "");
+    h->reload = icon_create(up.page, ICON_RELOAD, STYLE_ICON_24, STYLE_TRACK);
+    lv_obj_set_pos(h->reload, right - 24, at.y + y->name - RELOAD_UP);
+    h->touch = lv_obj_create(up.page);
+    lv_obj_remove_style_all(h->touch);
+    lv_obj_set_scrollable(h->touch, false);
+    lv_obj_set_clickable(h->touch, false);
+    lv_obj_set_size(h->touch, TOUCH_W, TOUCH_H);
+    lv_obj_set_pos(h->touch, at.x + at.w - TOUCH_W, at.y);
+    lv_obj_add_event_cb(h->touch, clicked, LV_EVENT_CLICKED, (void *)(uintptr_t)id);
+    bool codex = id == USAGE_CODEX;
     h->session.number = words(left, at.y + y->session, LV_TEXT_ALIGN_LEFT, STYLE_VALUE, STYLE_TEXT, "");
     h->session.sign = words(left, at.y + y->session, LV_TEXT_ALIGN_LEFT, STYLE_TITLE, STYLE_TEXT, "%");
-    words(right, at.y + y->session_label, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "5-hour limit");
+    words(right, at.y + y->session_label, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, codex ? "Codex 5-hour limit" : "5-hour limit");
     h->session.reset = words(right, at.y + y->session_reset, LV_TEXT_ALIGN_RIGHT, STYLE_BODY, STYLE_TEXT, "");
     h->session.bar = bar_at(left, at.y + y->session_bar, at.w - 2 * PAD);
     h->week.number = words(left, at.y + y->week, LV_TEXT_ALIGN_LEFT, STYLE_LARGE, STYLE_TEXT, "");
     h->week.sign = nullptr;
-    words(right, at.y + y->week_label, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, "Weekly limit");
+    words(right, at.y + y->week_label, LV_TEXT_ALIGN_RIGHT, STYLE_LABEL, STYLE_QUIET, codex ? "Codex weekly limit" : "Weekly limit");
     h->week.reset = words(right, at.y + y->week_reset, LV_TEXT_ALIGN_RIGHT, STYLE_BODY, STYLE_TEXT, "");
     h->week.bar = bar_at(left, at.y + y->week_bar, at.w - 2 * PAD);
     h->note = words(left, at.y + y->note, LV_TEXT_ALIGN_LEFT, STYLE_BODY, STYLE_WARNING, "");
@@ -153,6 +189,47 @@ static void refresh_half(const half_t *h, const usage_service_t *s, int64_t now,
     text_set(h->note, note);
 }
 
+/* The top line of a block: the status dot, the age of the numbers and the refresh icon. */
+static void refresh_head(int i, int64_t now, uint32_t age_ms)
+{
+    const half_t          *h = &up.half[i];
+    const usage_service_t *s = &up.rec.service[i];
+    wait_t                *w = &up.wait[i];
+    w->on = w->on && up.rec.linked && up.rec.answers[i] == w->answers && s->read_at <= w->read_at &&
+            lv_tick_elaps(w->since) < WAIT_MS;
+
+    usage_status_t status = usage_status(&up.rec, (usage_id_t)i, age_ms);
+    controls_dot_set(h->dot, status != USAGE_STATUS_UNKNOWN,
+                     status == USAGE_STATUS_DOWN ? STYLE_FAILED : status == USAGE_STATUS_PROBLEM ? STYLE_WARNING : STYLE_UP);
+    char text[40] = "Updating";
+    if (!w->on) {
+        usage_age_words(text, sizeof text, s, now);
+    }
+    text_set(h->age, text);
+    bool ready = up.rec.linked && !w->on;
+    icon_set_color(h->reload, ready ? STYLE_TEXT : STYLE_TRACK);
+    lv_obj_set_clickable(h->touch, ready);
+}
+
+void usage_page_on_refresh(void (*ask)(unsigned services, void *user), void *user)
+{
+    up.ask = ask;
+    up.ask_user = user;
+}
+
+void usage_page_tap(usage_id_t id)
+{
+    if (!up.built || (up.shown & (1u << id)) == 0 || !up.rec.linked || up.wait[id].on || up.ask == nullptr) {
+        return;
+    }
+    up.wait[id] = (wait_t){.on = true, .since = lv_tick_get(), .answers = up.rec.answers[id],
+                           .read_at = up.rec.service[id].read_at};
+    up.ask(1u << id, up.ask_user);
+    icon_set_color(up.half[id].reload, STYLE_TRACK);
+    text_set(up.half[id].age, "Updating");
+    lv_obj_set_clickable(up.half[id].touch, false);
+}
+
 void usage_page_build(lv_obj_t *tile, settings_t *settings)
 {
     up.settings = settings;
@@ -202,6 +279,7 @@ void usage_page_refresh(const store_t *store, uint32_t now_ms)
         for (int i = 0; i < USAGE_SERVICES; i++) {
             if (shown & (1u << i)) {
                 refresh_half(&up.half[i], &up.rec.service[i], now, offset);
+                refresh_head(i, now, info.age_ms);
             }
         }
     }

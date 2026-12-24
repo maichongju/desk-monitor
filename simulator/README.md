@@ -80,7 +80,7 @@ Once a second the values move on, and on sheets 6 and 7 a block changes its look
 | Option | Meaning |
 | --- | --- |
 | `--page 0..6` | Start on that page (Home, System, Stocks, Weather, Flights, Printer, AI usage) |
-| `--usage-mock n` | Made-up AI usage: 0 usual, 1 nearly full, 2 one service, 3 a limit that has reset, 4 old (the PC is off), 5 none. Without it there is none, unless a real agent sends some (`--pc-link ws`) |
+| `--usage-mock n` | Made-up AI usage: 0 usual, 1 nearly full, 2 one service, 3 a limit that has reset, 4 old, 5 none, 6 one service has a problem, 7 a problem and down, 8 status not known, 9 usual with a refresh tapped. With `--pc-mock 6` the PC is gone. Without it there is none, unless a real agent sends some (`--pc-link ws`) |
 | `--parts 0..13` | The parts screen instead of the dashboard: every shared part of version 2 in every look (see below) |
 | `--all-pages` | Start with the all-pages screen open, over the page of `--page` |
 | `--all-pages-examples n` | Adds `n` tiles that lead nowhere to the all-pages screen; with more than eight it scrolls (`--pull` drags it) |

@@ -41,7 +41,7 @@ func usageSchema(t *testing.T) *jsonschema.Schema {
 
 func TestUsageSamples(t *testing.T) {
 	s := usageSchema(t)
-	for name, good := range map[string]bool{"usage.json": true, "usage-one.json": true, "usage-bad-values.json": false} {
+	for name, good := range map[string]bool{"usage.json": true, "usage-status.json": true, "usage-one.json": true, "usage-bad-values.json": false} {
 		raw, err := os.ReadFile(protocolDir + "samples/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -52,7 +52,10 @@ func TestUsageSamples(t *testing.T) {
 	}
 }
 
-type limits struct{ changed chan struct{} }
+type limits struct {
+	changed chan struct{}
+	asked   chan [2]bool
+}
 
 func (limits) Latest(now time.Time) (usage.Message, bool) {
 	return usage.Message{T: "usage", Now: now.Unix(), Claude: &usage.Service{ReadAt: now.Unix(),
@@ -60,6 +63,12 @@ func (limits) Latest(now time.Time) (usage.Message, bool) {
 }
 
 func (l limits) Changed() <-chan struct{} { return l.changed }
+
+func (l limits) Refresh(_ context.Context, claude, codex bool) {
+	if l.asked != nil {
+		l.asked <- [2]bool{claude, codex}
+	}
+}
 
 // The limits go out after welcome and again when there is news.
 func TestRunSendsUsage(t *testing.T) {
@@ -110,6 +119,50 @@ func TestRunSendsUsage(t *testing.T) {
 		}
 		if i == 0 {
 			source.changed <- struct{}{}
+		}
+	}
+}
+
+// The device's refresh message reaches the source; other services and unknown messages do nothing.
+func TestRunRefresh(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		ctx := r.Context()
+		if _, _, err := c.Read(ctx); err != nil {
+			return
+		}
+		for _, m := range []string{`{"t":"welcome","proto":1,"interval_ms":0}`, `{"t":"refresh","service":"codex"}`,
+			`{"t":"later"}`, `{"t":"refresh","service":"claude"}`, `{"t":"refresh"}`} {
+			if c.Write(ctx, websocket.MessageText, []byte(m)) != nil {
+				return
+			}
+		}
+		for {
+			if _, _, err := c.Read(ctx); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+
+	source := limits{changed: make(chan struct{}, 1), asked: make(chan [2]bool, 8)}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go func() {
+		_ = link.Run(ctx, link.Config{URL: "ws" + strings.TrimPrefix(srv.URL, "http"), Source: fixed{}, Usage: source})
+	}()
+	for _, want := range [][2]bool{{false, true}, {true, false}, {true, true}} {
+		select {
+		case got := <-source.asked:
+			if got != want {
+				t.Errorf("got %v, want %v", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatal("no refresh")
 		}
 	}
 }

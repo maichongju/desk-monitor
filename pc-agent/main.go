@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	version    = "0.3.0"
+	version    = "0.4.0"
 	defaultURL = "ws://localhost:8080/ws"
 )
 
@@ -79,7 +79,7 @@ func configPath(override string) (string, error) {
 
 func runAgent(args []string, errOut io.Writer) int {
 	fs, urlFlag, pathFlag := flags("run", errOut)
-	noUsage := fs.Bool("no-usage", false, "do not ask Claude Code and Codex for their limits")
+	noUsage := fs.Bool("no-usage", false, "do not ask Claude Code and Codex for their limits, nor their status pages")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -113,7 +113,9 @@ func runAgent(args []string, errOut io.Writer) int {
 		log.Printf("AI usage is not read: %v", cacheErr)
 	} else if !*noUsage {
 		dir := filepath.Join(cache, "desk-monitor-pc-agent", "run")
-		poller := usage.NewPoller(usage.Claude{Dir: dir}, usage.Codex{Dir: dir}, log.Printf)
+		agent := "pc-agent/" + version + " (desk dashboard)"
+		poller := usage.NewPoller(usage.Claude{Dir: dir}, usage.Codex{Dir: dir}, log.Printf).
+			WithStatus(usage.ClaudeStatus(agent), usage.CodexStatus(agent))
 		go poller.Run(ctx)
 		limits = poller
 	}

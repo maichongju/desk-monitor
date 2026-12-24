@@ -1,6 +1,6 @@
 # PC agent
 
-A small program that runs on your computer and sends its CPU, graphics card, memory, network and disk numbers to the desk dashboard, which shows them on the System page and the Home page. It also sends how much of your Claude and ChatGPT (Codex) limits is used.
+A small program that runs on your computer and sends its CPU, graphics card, memory, network and disk numbers to the desk dashboard, which shows them on the System page and the Home page. It also sends how much of your Claude and ChatGPT (Codex) limits is used, and whether the two services work.
 
 Written in Go. It builds for Windows, Linux and macOS from the same code; Windows is the one that has been run. It is a console program for now, with no tray icon.
 
@@ -23,9 +23,13 @@ About every five minutes the agent asks the tools installed on this computer how
 | Claude | `claude -p "/usage"` with JSON output, with no saved session, hooks, plugins or MCP servers. The question costs nothing: it is answered by Claude Code itself |
 | ChatGPT | `codex app-server`, asked for `account/rateLimits/read`, then ended |
 
-Both run in a folder of their own in your cache folder. The agent never reads the tools' login files or tokens, never calls the services' web addresses itself, and never logs or sends account, e-mail or plan details.
+Both run in a folder of their own in your cache folder. The agent never reads the tools' login files or tokens, never asks the services about your account over the web itself, and never logs or sends account, e-mail or plan details.
 
 A tool that is not installed or not signed in is left out. When a reading fails, the last good numbers are sent for two more tries. If an answer does not prove that asking was free (a cost, time spent at a model, or no usage report), Claude is not asked again for three hours. Claude Code marks this report as experimental, so a new version of it may need a new version of the agent. `--no-usage` turns all of this off.
+
+**Status.** With each reading the agent also gets the two public status pages (`status.claude.com` and `status.openai.com`, `/api/v2/summary.json`, over https, without a login, naming only this program) and sends `ok`, `problem` or `down` for the parts used: claude.ai, Claude Code and the Claude API; ChatGPT's conversations, login, responses and the Codex parts. The names are in one table in `internal/usage/status.go`.
+
+**Refresh.** A tap on the refresh icon on the device reads that service at once. A tool is asked at most once in 30 seconds, never twice at a time, and the three hour wait holds for taps too; a tap that meets a limit gets the numbers already known.
 
 Anything the agent cannot read is left out of the message, never sent as 0. Not sent yet: CPU temperature, clock and power, graphics cards of other makers, ping. The exact message format is in [../protocol/README.md](../protocol/README.md).
 
@@ -56,7 +60,7 @@ On Windows the file is `pc-agent.exe`. Stop it with Ctrl+C; it closes the link c
 | `--url` | the paired device, else `ws://localhost:8080/ws` | WebSocket address of the device |
 | `--config` | `desk-monitor/pc-agent.json` in your user configuration folder | where the pairing is kept |
 | `--code` | asked for | `pair` only: the 6-digit code from the device |
-| `--no-usage` | off | `run` only: do not ask Claude Code and Codex for their limits |
+| `--no-usage` | off | `run` only: do not ask Claude Code and Codex for their limits, nor the status pages |
 
 The sample interval is not an option: the device sets it in its `welcome` message, and can change it or pause the agent at any time.
 
@@ -136,7 +140,7 @@ Both compile; neither has been run. On Linux and macOS the drive list may need a
 | --- | --- |
 | `main.go`, `settings_cmd.go` | the commands (`run`, `pair`, `unpair`, `settings`, `set`, `autostart`), Ctrl+C, wiring |
 | `internal/metrics` | reads the machine into a `Sample` (`System`) |
-| `internal/usage` | asks Claude Code and Codex for their limits, every five minutes, on goroutines of its own |
+| `internal/usage` | asks Claude Code and Codex for their limits and the status pages for their word, every five minutes and on request, on goroutines of their own |
 | `internal/link` | the protocol: the reconnecting session, `Pair`, and `Control` (read and patch settings) |
 | `internal/config` | the saved device address and token |
 

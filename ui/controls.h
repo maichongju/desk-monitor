@@ -59,6 +59,10 @@ lv_obj_t *controls_bar(lv_obj_t *parent, int w, int percent, style_ramp_t color)
 void controls_bar_set(lv_obj_t *bar, int percent, style_ramp_t color);
 void controls_bar_set_height(lv_obj_t *bar, int h);   /* a bar that is not 12 px high */
 
+/* A round dot of one colour, `size` wide, not for touching. It starts hidden. */
+lv_obj_t *controls_dot(lv_obj_t *parent, int size);
+void controls_dot_set(lv_obj_t *dot, bool shown, lv_color_t color);
+
 /* A settings row: a name, a quiet line under it (or nullptr) and room for controls at the right, 66 px high. Put the
  * controls into controls_row_slot(). Tapping anywhere on a row with a switch turns the switch. */
 lv_obj_t *controls_row(lv_obj_t *parent, int w, const char *name, const char *note);

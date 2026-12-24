@@ -93,6 +93,16 @@ static void the_usage_dot(void)
     assert(all_pages_usage_dot(&u, 0));
     u.service[USAGE_CODEX].have = false;
     assert(!all_pages_usage_dot(&u, 0));
+    /* A service with numbers that has a problem or is down, while the PC is there and said so lately. */
+    u.service[USAGE_CODEX] = (usage_service_t){.have = true, .session = {true, 1, 0}};
+    u.linked = true;
+    u.status[USAGE_CODEX] = USAGE_STATUS_OK;
+    assert(!all_pages_usage_dot(&u, 0));
+    u.status[USAGE_CODEX] = USAGE_STATUS_PROBLEM;
+    assert(all_pages_usage_dot(&u, 0));
+    assert(!all_pages_usage_dot(&u, (USAGE_STATUS_OLD_AFTER_S + 1) * 1000));
+    u.linked = false;
+    assert(!all_pages_usage_dot(&u, 0));
 }
 
 static void each_row_has_a_picture_of_its_own(void)

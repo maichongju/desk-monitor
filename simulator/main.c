@@ -48,6 +48,7 @@
 #include "flights_presets.h"
 #include "printer_presets.h"
 #include "usage_presets.h"
+#include "usage_page.h"
 #include "printer/printer_setup.h"
 #include "printer/printer_setup_api.h"
 #include "flights_page.h"
@@ -529,9 +530,16 @@ typedef struct {
     const stocks_link_t *stocks;
 } refresh_link_t;
 
+static void on_usage_refresh(unsigned services, void *user)
+{
+    (void)user;
+    pclink_request_usage(&pc_link, services);
+}
+
 static void on_refresh(void *user)
 {
     refresh_link_t *link = user;
+    pclink_request_usage(&pc_link, (1u << USAGE_SERVICES) - 1);
     g_data_age_ms = 0;
     feeds_refresh(link->feeds);
     if (link->ctl->mock) {
@@ -913,7 +921,7 @@ int main(int argc, char **argv)
                    "          [--no-panel] [--weather-mock n] [--weather-place n] [--quiet]\n"
                    "          [--all-pages] [--all-pages-examples n] [--pc-mock 0..7] [--data-age min] [--focus run|paused|done] [--bedside]\n"
                    "          [--tap ms x y] [--longtap ms x y] [--drag ms x y dx] [--pull ms x y dy]\n"
-                   "          [--stocks-mock 0..7] [--stock-select n] [--flights-mock 0..8] [--printer-mock 0..25] [--printer-link-mock 0..6] [--usage-mock 0..5] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms] [--drawn]\n",
+                   "          [--stocks-mock 0..7] [--stock-select n] [--flights-mock 0..8] [--printer-mock 0..25] [--printer-link-mock 0..6] [--usage-mock 0..9] [--printer-pic file.png] [--flight-select callsign] [--stocks-edit] [--stocks-add [text]] [--web-port n (0 = off, default 8080)] [--pc-link mock|ws] [--pair-open] [--screenshot out.bmp [--shot-after ms]] [--exit-after ms] [--drawn]\n",
                    argv[0]);
             return strcmp(argv[i], "--help") ? 1 : 0;
         }
@@ -1185,6 +1193,7 @@ int main(int argc, char **argv)
     static refresh_link_t refresh_link;
     refresh_link = (refresh_link_t){.feeds = &feeds, .store = &store, .ctl = &ctl, .stocks = &stocks_link};
     shell_on_refresh(on_refresh, &refresh_link);
+    usage_page_on_refresh(on_usage_refresh, nullptr);
     if (focus_how != nullptr && !start_focus(shell_focus(), focus_how)) {
         fprintf(stderr, "--focus wants run, paused or done\n");
         return 2;
@@ -1338,6 +1347,11 @@ int main(int argc, char **argv)
         if ((int32_t)(now - next_wifi_poll) >= 0) {
             wifi_poll(&wifi);
             next_wifi_poll = now + 100;
+        }
+        static bool usage_tapped;
+        if (usage_mock == USAGE_PRESET_UPDATING && !usage_tapped && now >= 1'500) {
+            usage_tapped = true;
+            usage_page_tap(USAGE_CLAUDE);
         }
         tap_step(taps, tap_count, now);
         if (swipe_test) {

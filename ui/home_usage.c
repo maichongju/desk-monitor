@@ -17,10 +17,14 @@ constexpr int BAR_H = 10;
 constexpr int ROW_H = 74;
 constexpr int RESET_RIGHT = 99;    /* from the right edge: left of the percentage */
 constexpr int NAME_GAP = 10;
+constexpr int DOT = 8;             /* the status, only when something is wrong */
+constexpr int DOT_GAP = 7;         /* after the name, less where the reset words come near */
+constexpr int DOT_UP = 12;         /* its top above the name's baseline */
 
 static struct {
     struct {
-        lv_obj_t *reset, *percent, *bar;
+        lv_obj_t *reset, *percent, *bar, *dot;
+        int        name_end, words_end;   /* in the page */
         usage_id_t id;
         int        room;           /* for the reset words */
     } row[USAGE_SERVICES];
@@ -50,6 +54,10 @@ void home_usage_build(home_canvas_t *c, layout_rect_t at, home_data_t data, cons
         controls_bar_set_height(bar, BAR_H);
         lv_obj_set_pos(bar, at.x + PAD, y + BAR_Y);
         hu.row[hu.count].bar = bar;
+        hu.row[hu.count].name_end = at.x + PAD + text_width(STYLE_BODY, usage_name((usage_id_t)i));
+        hu.row[hu.count].words_end = at.x + at.w - RESET_RIGHT;
+        hu.row[hu.count].dot = controls_dot(c->page, DOT);
+        lv_obj_set_y(hu.row[hu.count].dot, y + NAME_Y - DOT_UP);
         hu.count++;
     }
 }
@@ -88,5 +96,19 @@ void home_usage_refresh(const usage_rec_t *usage, uint32_t age_ms, const time_re
         if (strncmp(words[i], "Resets ", 7) == 0) {
             text_set(hu.row[i].reset, words[i] + 7);
         }
+    }
+    /* The status dot moves nothing: it takes the room that is left between the name and the words. */
+    for (int i = 0; i < hu.count; i++) {
+        usage_status_t status = usage_status(usage, hu.row[i].id, age_ms);
+        if (usage_status_bad(status)) {
+            const char *shown = lv_label_get_text(hu.row[i].reset);
+            int x = hu.row[i].name_end + DOT_GAP;
+            int most = hu.row[i].words_end - text_width(STYLE_LABEL, shown) - 4 - DOT;
+            x = x < most ? x : most;
+            x = x > hu.row[i].name_end + 2 ? x : hu.row[i].name_end + 2;
+            lv_obj_set_x(hu.row[i].dot, x);
+        }
+        lv_color_t color = status == USAGE_STATUS_DOWN ? STYLE_FAILED : STYLE_WARNING;
+        controls_dot_set(hu.row[i].dot, usage_status_bad(status), hu.old ? style_dim(color, STYLE_BACKGROUND) : color);
     }
 }

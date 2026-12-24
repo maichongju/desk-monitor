@@ -9,9 +9,18 @@
     "t": { "const": "usage" },
     "now": { "$ref": "#/$defs/time" },
     "claude": { "$ref": "#/$defs/service" },
-    "codex": { "$ref": "#/$defs/service" }
+    "codex": { "$ref": "#/$defs/service" },
+    "status": {
+      "type": "object",
+      "properties": {
+        "claude": { "$ref": "#/$defs/status" },
+        "codex": { "$ref": "#/$defs/status" }
+      }
+    },
+    "answers": { "type": "array", "items": { "enum": ["claude", "codex"] } }
   },
   "$defs": {
+    "status": { "enum": ["ok", "problem", "down"] },
     "time": { "type": "integer", "minimum": 1577836800, "maximum": 4102444800 },
     "window": {
       "type": "object",
