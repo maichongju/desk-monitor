@@ -34,6 +34,7 @@ type Config struct {
 	Source metrics.Source // where samples come from
 	Usage  UsageSource    // the Claude and Codex limits; nil sends none
 	Logf   func(format string, args ...any)
+	Linked func(on bool) // the link came up or was lost; may be nil
 
 	MinBackoff, MaxBackoff time.Duration // wait between attempts: doubles from Min up to Max; defaults 1 s and 30 s
 }
@@ -41,6 +42,9 @@ type Config struct {
 func (c *Config) defaults() {
 	if c.Logf == nil {
 		c.Logf = func(string, ...any) {}
+	}
+	if c.Linked == nil {
+		c.Linked = func(bool) {}
 	}
 	if c.MinBackoff <= 0 {
 		c.MinBackoff = time.Second
@@ -204,6 +208,8 @@ func session(ctx context.Context, cfg *Config) (welcomed bool, err error) {
 		access = "full access"
 	}
 	cfg.Logf("linked to %s, sample interval %d ms, %s", cfg.URL, interval.Milliseconds(), access)
+	cfg.Linked(true)
+	defer cfg.Linked(false)
 
 	// From here a reader goroutine answers pings and watches for a new interval or an error; this function sends.
 	// The reader outlives ctx on purpose: when the agent stops, Close below must finish the closing handshake, and a

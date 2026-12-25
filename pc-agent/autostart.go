@@ -5,6 +5,14 @@ import (
 	"io"
 )
 
+// setAutostart is the switch in the menu of the icon.
+func setAutostart(on bool) error {
+	if on {
+		return autostartOn(io.Discard)
+	}
+	return autostartOff(io.Discard)
+}
+
 // runAutostart turns starting at login on or off for the current user, or shows it. "launch" is what the login entry
 // runs: it starts the agent with no window and ends at once.
 func runAutostart(args []string, out, errOut io.Writer) int {

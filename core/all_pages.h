@@ -45,8 +45,8 @@ typedef struct {
     uint8_t          index;
 } all_pages_tile_t;
 
-/* Home, the pages that are not hidden in the order of the settings, `examples` example tiles, and Settings last. Returns how
- * many, at most ALL_PAGES_MAX. */
+/* Home, every page in the order of the settings (also one that is hidden: hiding only takes it out of the swipes), `examples`
+ * example tiles, and Settings last. Returns how many, at most ALL_PAGES_MAX. */
 [[nodiscard]] int all_pages_tiles(const settings_t *s, int examples, all_pages_tile_t out[ALL_PAGES_MAX]);
 
 typedef struct {

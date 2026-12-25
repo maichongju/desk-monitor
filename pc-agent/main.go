@@ -1,7 +1,7 @@
 // Command pc-agent sends this computer's CPU, memory, network and disk numbers to the desk dashboard, and how much of the
 // Claude and ChatGPT (Codex) limits is used.
 //
-//	pc-agent [--url ws://host:8080/ws]          run the agent
+//	pc-agent [--url ws://host:8080/ws]          run the agent, with an icon beside the clock on Windows
 //	pc-agent pair [--url ...] [--code 123456]   pair with the device (code from Settings > PC on its screen)
 //	pc-agent unpair                             forget the saved pairing on this PC
 //	pc-agent settings                           show the device's settings (needs a pairing)
@@ -21,15 +21,17 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"pcagent/internal/config"
 	"pcagent/internal/link"
 	"pcagent/internal/metrics"
+	"pcagent/internal/tray"
 	"pcagent/internal/usage"
 )
 
 const (
-	version    = "0.4.0"
+	version    = "0.2.1" // the same as VERSION at the top of the repository; a test compares them
 	defaultURL = "ws://localhost:8080/ws"
 )
 
@@ -38,6 +40,9 @@ func main() {
 }
 
 func run(args []string, in io.Reader, out, errOut io.Writer) int {
+	if len(args) == 0 && doubleClicked() { // no terminal to write in: go on without the window
+		args = []string{"autostart", "launch"}
+	}
 	cmd := "run"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		cmd, args = args[0], args[1:]
@@ -99,8 +104,17 @@ func runAgent(args []string, errOut io.Writer) int {
 		token = saved.Token
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	free, only := onlyOne(url)
+	if !only {
+		fmt.Fprintln(errOut, "pc-agent is already running for this display; its icon is beside the clock")
+		return 1
+	}
+	defer free()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // SIGTERM: the terminal was closed
 	defer stop()
+	icon := tray.Start(tray.Actions{Autostart: startsAtLogin, SetAutostart: setAutostart, Quit: stop, Logf: log.Printf})
+	defer icon.Stop()
 	name, _ := os.Hostname()
 	log.Printf("pc-agent %s sending to %s", version, url)
 	if saved.Token != "" && token == "" {
@@ -127,6 +141,7 @@ func runAgent(args []string, errOut io.Writer) int {
 		Token:  token,
 		Source: metrics.NewSystem(),
 		Logf:   log.Printf,
+		Linked: icon.SetLinked,
 	})
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(errOut, err)

@@ -106,6 +106,64 @@ static void fresh_list(const char *const *symbols, size_t count)
     stocks_fetch_set_list(&f, symbols, count);
 }
 
+static char day_reply[1024];
+
+/* The next replies say that the last trade was at `traded`. */
+static void traded_at(long long traded)
+{
+    int n = snprintf(day_reply, sizeof day_reply, "%s", DAY);
+    char *at = strstr(day_reply, "1793640000");
+    assert(n < (int)sizeof day_reply && at != nullptr);
+    char digits[11];
+    snprintf(digits, sizeof digits, "%lld", traded);
+    memcpy(at, digits, 10);
+    net.body = day_reply;
+}
+
+/* A market that should be open but where nothing is traded has closed. */
+static void test_a_quiet_market_is_closed(void)
+{
+    const char *list[] = {"AAPL", "THIN", "RY.TO"};
+    fresh_list(list, 3);
+    stocks_fetch_set_extended(&f, false);
+    const long long noon = 1793640000;
+    traded_at(noon - 10);
+    assert(net_succeeded(stocks_fetch_run(&f)) && published().s[0].session == STOCK_REGULAR);
+    net.body = nullptr;
+    assert(net_succeeded(stocks_fetch_run(&f)));   /* the year of the first */
+
+    /* A stock that is traded rarely is not enough while another one there is traded; the other market does not count. */
+    traded_at(noon - 3600);
+    assert(net_succeeded(stocks_fetch_run(&f)) && published().s[1].session == STOCK_REGULAR);
+    assert(net_succeeded(stocks_fetch_run(&f)) && published().s[2].session == STOCK_CLOSED);
+
+    /* Half an hour without a trade anywhere; then trading goes on. */
+    traded_at(noon);
+    unix_now += STOCKS_QUIET_S;
+    fake_now += STOCKS_CLOSED_MAX_MS;
+    for (int i = 0; i < 3; i++) {
+        assert(net_succeeded(stocks_fetch_run(&f)));
+    }
+    assert(published().s[0].session == STOCK_REGULAR && published().s[2].session == STOCK_REGULAR);   /* exactly half an hour */
+    unix_now++;
+    fake_now += STOCKS_CLOSED_MAX_MS;
+    for (int i = 0; i < 3; i++) {
+        assert(net_succeeded(stocks_fetch_run(&f)));
+    }
+    for (int i = 0; i < 3; i++) {
+        assert(published().s[i].session == STOCK_CLOSED && published().s[i].price.valid);
+    }
+    traded_at((long long)unix_now - 60);
+    fake_now += STOCKS_CLOSED_MAX_MS;
+    assert(net_succeeded(stocks_fetch_run(&f)) && published().s[0].session == STOCK_REGULAR);
+
+    /* Just after the opening the last trade is of the day before. */
+    fresh_list(list, 1);
+    unix_now = 1793629800 + 60;
+    traded_at(1793629800 - 60'000);
+    assert(net_succeeded(stocks_fetch_run(&f)) && published().s[0].session == STOCK_REGULAR);
+}
+
 /* One symbol whose calls keep failing must not take every run. */
 static void test_one_bad_symbol_does_not_block_the_rest(void)
 {
@@ -266,6 +324,7 @@ int main(void)
     test_history_follows_the_selection();
     test_outage_still_backs_off();
     test_force();
+    test_a_quiet_market_is_closed();
     test_one_bad_symbol_does_not_block_the_rest();
     memset(&net, 0, sizeof net);
     fake_now = 0;

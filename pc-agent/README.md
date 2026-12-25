@@ -2,7 +2,7 @@
 
 A small program that runs on your computer and sends its CPU, graphics card, memory, network and disk numbers to the desk dashboard, which shows them on the System page and the Home page. It also sends how much of your Claude and ChatGPT (Codex) limits is used, and whether the two services work.
 
-Written in Go. It builds for Windows, Linux and macOS from the same code; Windows is the one that has been run. It is a console program for now, with no tray icon.
+Written in Go. It builds for Windows, Linux and macOS from the same code; Windows is the one that has been run. There it has an icon beside the clock.
 
 ## What it sends
 
@@ -44,7 +44,19 @@ go build -o pc-agent
 
 That address is the simulator's. For the board, pair once (see Pairing below); after that `pc-agent` alone finds it, because pairing saves the address. To run without pairing use `--url ws://dashboard.local/ws`.
 
-On Windows the file is `pc-agent.exe`. Stop it with Ctrl+C; it closes the link cleanly.
+On Windows the file is `pc-agent.exe`. In a terminal it writes its log there; Ctrl+C stops it and closes the link cleanly. Opened with a double click it runs without a window. Only one agent runs per display: a second one says so and ends.
+
+## The icon (Windows)
+
+The agent shows an icon beside the clock, perhaps behind the arrow there: blue while the display is connected, grey while it is looked for. A click opens the menu: the connection, **Start with Windows** (the same switch as `autostart` below) and **Quit**.
+
+The icon is drawn by `internal/icon` in the size Windows asks for. The picture of `pc-agent.exe` itself is in `rsrc_windows_amd64.syso`, which Go links by its name. After changing the drawing, make it again with `windres` from MSYS2:
+
+```bash
+go run ./internal/icon/mkico agent.ico
+echo '1 ICON "agent.ico"' > agent.rc
+windres -O coff agent.rc -o rsrc_windows_amd64.syso
+```
 
 | Command | What it does |
 | --- | --- |
@@ -74,7 +86,7 @@ If the device is not there or drops the link, the agent keeps trying, waiting 1 
 .\pc-agent.exe autostart off
 ```
 
-`on` adds the program, where it is now, to the Run key of the current user; no administrator is needed. At the next login it starts without a window and writes its log to `pc-agent.log` beside the pairing (`%AppData%\desk-monitor`). `on` does not start it at once, and `off` does not stop one that is running (end `pc-agent.exe` in Task Manager). Turn it off and on again after moving the file.
+`on` adds the program, where it is now, to the Run key of the current user; no administrator is needed. At the next login it starts without a window and writes its log to `pc-agent.log` beside the pairing (`%AppData%\desk-monitor`). `on` does not start it at once, and `off` does not stop one that is running (use Quit in its menu). Turn it off and on again after moving the file.
 
 ## Pairing
 
@@ -143,12 +155,13 @@ Both compile; neither has been run. On Linux and macOS the drive list may need a
 | `internal/usage` | asks Claude Code and Codex for their limits and the status pages for their word, every five minutes and on request, on goroutines of their own |
 | `internal/link` | the protocol: the reconnecting session, `Pair`, and `Control` (read and patch settings) |
 | `internal/config` | the saved device address and token |
+| `internal/icon`, `internal/tray` | the drawing of the icon; the icon beside the clock and its menu |
+| `instance_windows.go` | one agent per display; whether it was opened with a double click |
 
 ## Not done yet
 
 - A settings screen: a local page the running agent serves and opens in your browser, so telemetry and settings share the one device link. Until then, `pc-agent settings` and `pc-agent set` on the command line.
 - The token in the system's credential store (DPAPI, Keychain, Secret Service) instead of a file.
 - Installing the agent (copy to a fixed folder), and autostart outside Windows (a launchd agent, a systemd user unit).
-- A tray icon.
 - CPU temperature and power (needs a kernel driver and administrator rights on Windows).
 - Finding the device without typing its address.

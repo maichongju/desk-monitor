@@ -1,6 +1,6 @@
 /* Stock data as the Stocks page shows it: the record kept in the store, number formatting by the
- * rules of design.md ("Number rules"), the market a symbol belongs to, and the session table that
- * the chart axis is worked out from. Pure C, no LVGL, no platform headers.
+ * rules of design.md ("Number rules"), the market a symbol belongs to, and the hours of a day.
+ * Pure C, no LVGL, no platform headers.
  *
  * Prices are whole cents and percents are hundredths of a percent, in the stock's own currency.
  * A missing value is invalid, never 0. */
@@ -34,6 +34,14 @@ typedef enum : uint8_t {
     STOCK_OVERNIGHT
 } stock_session_t;
 
+/* The hours of one day in minutes after midnight, in the exchange's own time: pre-market from `pre`, regular from `open` to
+ * `close`, after hours until `after`. A market without extended hours has `pre` = `open` and `after` = `close`. All 0 for a day
+ * without trading, or unknown. */
+typedef struct {
+    uint16_t pre, open, close, after;
+    bool     early;   /* it closes before its usual time */
+} market_hours_t;
+
 typedef struct {
     char            symbol[STOCK_SYMBOL_MAX];
     char            name[STOCK_NAME_MAX];
@@ -49,6 +57,8 @@ typedef struct {
     opt_i32_t       wk_low, wk_high;
     opt_i32_t       ret_5d, ret_3m, ret_ytd;   /* hundredths of a percent */
     int32_t         close_day;          /* exchange-local day (days since 1970) of the last regular trade; 0 = unknown */
+    int64_t         traded_at;          /* when the last regular trade was, Unix time; 0 = unknown */
+    market_hours_t  hours;              /* of the day in `series` */
     int32_t         gmtoff;             /* the exchange's offset from UTC in seconds right now; 0 = unknown */
     int32_t         series[STOCK_SLOTS];       /* cents by 5-minute slot of the exchange day, 0 = no point */
 } stock_t;
@@ -112,37 +122,7 @@ size_t stocks_fmt_return(char *buf, size_t cap, int32_t hundredths);
  * base of 0 or less. */
 opt_i32_t stocks_pct_of(int32_t value, int32_t base);
 
-/* ---- sessions and the chart axis ---- */
-
-/* One row per stretch of the day. A session that crosses midnight is two rows (overnight is 20:00 to
- * 24:00 and 0:00 to 4:00). `days` has bit 0 for Sunday .. bit 6 for Saturday. */
-typedef struct {
-    stock_session_t session;
-    uint16_t        from_min, to_min;   /* minutes after local midnight in the exchange time zone */
-    uint8_t         days;
-    bool            series;             /* the provider gives points for it; otherwise the device samples */
-} session_row_t;
-
-constexpr uint8_t DAYS_MON_FRI = 0x3E;
-constexpr uint8_t DAYS_SUN_THU = 0x1F;
-
-typedef struct {
-    uint16_t from_min, to_min;   /* the span drawn, minutes after midnight; to_min > from_min */
-} stock_axis_t;
-
-/* Which session a local time belongs to, or STOCK_CLOSED. `weekday` is 0 Sunday .. 6 Saturday. */
-stock_session_t stocks_session_at(const session_row_t *rows, size_t n, int weekday, int minute);
-
-/* Which sessions a provider draws on the trend: a bit per stock_session_t. The session times above are
- * the market's own and the same for every provider; this is the provider's choice (Yahoo US: pre-market,
- * regular and after hours; Yahoo Toronto: regular). A session is added here when the provider can give its
- * history, for example overnight if a source for it turns up. */
-#define STOCK_SESSION_BIT(s) ((uint8_t)(1u << (s)))
-
-/* The span of the table's rows whose session is in `trend`. `extended` is the user's pre-market and
- * after-hours switch: with it off only the regular session counts. Falls back to 9:30 to 16:00 if no row
- * qualifies. */
-stock_axis_t stocks_axis(const session_row_t *rows, size_t n, uint8_t trend, bool extended);
+/* ---- sessions ---- */
 
 /* Plain word for the state: "Open", "Pre-market", "After hours", "Overnight", "Closed". */
 const char *stocks_session_word(stock_session_t s);

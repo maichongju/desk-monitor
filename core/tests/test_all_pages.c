@@ -26,15 +26,15 @@ static void the_tiles_follow_the_settings(void)
     assert(settings_set(&settings, "pg.hide", 1 << SETTINGS_PAGE_WEATHER, 0) == SET_OK);
     settings_page_list(&settings, order);
     n = all_pages_tiles(&settings, 0, t);
-    assert(n == SETTINGS_PAGE_COUNT + 1);
-    for (int i = 0, k = 1; i < SETTINGS_PAGE_COUNT; i++) {
-        if (order[i] != SETTINGS_PAGE_WEATHER) {
-            assert(t[k++].index == order[i]);
-        }
+    assert(n == SETTINGS_PAGE_COUNT + 2);   /* a hidden page keeps its tile and its place */
+    for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
+        assert(t[1 + i].kind == ALL_PAGES_PAGE && t[1 + i].index == order[i]);
     }
+    assert(settings_set(&settings, "pg.hide", (1 << SETTINGS_PAGE_COUNT) - 1, 0) == SET_OK);
+    assert(all_pages_tiles(&settings, 0, t) == SETTINGS_PAGE_COUNT + 2);
 
     n = all_pages_tiles(&settings, 3, t);
-    assert(n == SETTINGS_PAGE_COUNT + 4 && t[n - 2].kind == ALL_PAGES_EXAMPLE && t[n - 1].kind == ALL_PAGES_SETTINGS);
+    assert(n == SETTINGS_PAGE_COUNT + 5 && t[n - 2].kind == ALL_PAGES_EXAMPLE && t[n - 1].kind == ALL_PAGES_SETTINGS);
     n = all_pages_tiles(&settings, 1000, t);
     assert(n == ALL_PAGES_MAX && t[n - 1].kind == ALL_PAGES_SETTINGS);
 }

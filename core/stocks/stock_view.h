@@ -55,7 +55,14 @@ typedef struct {
 
 static_assert(STOCK_HISTORY_MAX + 1 <= STOCK_SLOTS);   /* and today */
 
-/* The day of `s` across the hours its provider draws; a missing price in between is bridged. `extended` is the setting
+/* A time of day, "16:00" or "4:00 PM". */
+void stock_clock_text(char *buf, size_t cap, int minute, bool use24);
+
+/* What the market of `s` does: "Open", "Pre-market", "After hours", "Overnight" or "Closed", and on a short day "Open, closes
+ * 13:00". The time is the exchange's own, as under the chart. */
+void stock_state_text(char *buf, size_t cap, const stock_t *s, bool use24);
+
+/* The day of `s` from its first session to its last, overnight left out (there is only a price for it); a missing price in between is bridged. `extended` is the setting
  * for the hours before and after. */
 void stock_chart_day(const stock_t *s, bool extended, stock_chart_t *out);
 

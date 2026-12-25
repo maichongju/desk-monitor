@@ -41,7 +41,7 @@ void pages_set_fetching(pages_feed_t feed, bool fetching, uint32_t now_ms);
 [[nodiscard]] bool pages_attention(uint32_t now_ms);
 
 /* Puts the tiles side by side in the owner's order (Home first) and gives each the swipes that lead from it. A hidden page
- * stands apart behind them, where no swipe leads; a block on Home can still open it. */
+ * stands apart behind them, where no swipe leads; the all-pages screen or a block on Home opens it. */
 void pages_arrange(lv_obj_t *const tiles[PAGE_COUNT], lv_dir_t swipes[PAGE_COUNT]);
 
 /* Fills `tile` with the page. `store` must outlive the UI. */

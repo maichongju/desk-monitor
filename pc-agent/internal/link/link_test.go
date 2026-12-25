@@ -125,6 +125,42 @@ func (p *peer) nextOfType(typ string, wait time.Duration) msg {
 	}
 }
 
+func TestSaysWhenTheLinkComesAndGoes(t *testing.T) {
+	url := startDevice(t, func(p *peer) {
+		p.next(2 * time.Second)
+		if p.n == 1 {
+			p.send(t, msg{"t": "error", "code": "busy", "msg": "not now"}) // refused: that is no link
+			return
+		}
+		p.send(t, welcome(1000))
+		if p.n > 2 {
+			p.nextOfType("never", 5*time.Second)
+		}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	said, done := make(chan bool, 16), make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = link.Run(ctx, link.Config{URL: url, Source: fixed{}, Logf: t.Logf, MinBackoff: time.Millisecond,
+			Linked: func(on bool) { said <- on }})
+	}()
+	for i, want := range []bool{true, false, true} {
+		select {
+		case got := <-said:
+			if got != want {
+				t.Errorf("word %d: linked %v", i, got)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("word %d did not come", i)
+		}
+	}
+	cancel()
+	<-done
+	if <-said {
+		t.Error("still linked after the agent stopped")
+	}
+}
+
 // startDevice runs a fake device; handle runs once per accepted connection. Returns its WebSocket address.
 func startDevice(t *testing.T, handle func(p *peer)) string {
 	t.Helper()

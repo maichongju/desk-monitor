@@ -57,7 +57,7 @@ idf.py -p <port> flash monitor
 1. Drag down from the top, tap the gear and choose your network under **Wi-Fi**.
 2. The place is found from your network address. To choose it yourself, use **Time and place**.
 3. Hold a stock on the Stocks page to edit the list, or open `http://dashboard.local` on a computer in the same network.
-4. For the System and AI usage pages, build and pair the [PC agent](pc-agent/README.md).
+4. For the System and AI usage pages, get the PC agent from the [releases](https://github.com/maichongju/desk-monitor/releases), or build it, and [pair it](pc-agent/README.md).
 5. For a Bambu Lab printer, use **Printer**, Set up printer. It asks for an access token; the [simulator's README](simulator/README.md#a-real-printer) says where to find it.
 
 ## Privacy and security

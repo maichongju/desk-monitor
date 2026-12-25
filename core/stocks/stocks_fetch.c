@@ -8,6 +8,7 @@
 #include "base/lockutil.h"
 #include "base/logger.h"
 #include "base/scheduler.h"
+#include "stocks/market_days.h"
 
 static uint32_t now_ms(const stocks_fetch_t *f)
 {
@@ -179,16 +180,6 @@ bool stocks_fetch_pending(stocks_fetch_t *f)
     return pending;
 }
 
-const session_row_t *stocks_sessions(stock_market_t market, size_t *count)
-{
-    return yahoo_sessions(market, count);
-}
-
-uint8_t stocks_trend_sessions(stock_market_t market)
-{
-    return yahoo_trend_sessions(market);
-}
-
 static bool collect(void *user, const void *data, size_t len)
 {
     stocks_fetch_t *f = user;
@@ -221,31 +212,50 @@ static net_result_t get(stocks_fetch_t *f, const char *url, const char *symbol)
     return r;
 }
 
-/* Milliseconds until the market of `s` next enters a session that counts (any session with the extended
- * switch on, the regular one without it), read from the session table in the exchange's own time. 0 when
- * the table says a session is on now (a holiday: the reply says closed) or when the time or the offset
- * is unknown, so the caller falls back to the user's interval. */
+/* Milliseconds until the market of `s` next enters a session that counts (any session with the extended switch on, the regular
+ * one without it), in the exchange's own time. 0 when the calendar says that one is on now (the reply says closed) or when the
+ * time or the offset is unknown, so the caller falls back to the user's interval; UINT32_MAX when none starts before
+ * STOCKS_CLOSED_MAX_MS, the longest anyone waits. */
 static uint32_t ms_until_open(const stocks_fetch_t *f, const stock_t *s)
 {
     int64_t unix_s = now_unix(f);
     if (unix_s <= 0 || s->gmtoff == 0) {
         return 0;
     }
-    size_t n;
-    const session_row_t *rows = yahoo_sessions(stocks_market(s->symbol), &n);
+    stock_market_t market = stocks_market(s->symbol);
     int64_t local = unix_s + s->gmtoff;
     int64_t slot_start = local - local % (STOCK_SLOT_MIN * 60);
-    for (int k = 0; k <= 8 * STOCK_SLOTS; k++) {   /* a week and a day covers any closure */
+    for (int k = 0; k <= (int)(STOCKS_CLOSED_MAX_MS / 60'000) / STOCK_SLOT_MIN; k++) {
         int64_t t = slot_start + (int64_t)k * STOCK_SLOT_MIN * 60;
-        int64_t day = t / 86400;
-        int weekday = (int)((day + 4) % 7);   /* 1970-01-01 was a Thursday */
-        int minute = (int)(t % 86400 / 60);
-        stock_session_t ses = stocks_session_at(rows, n, weekday, minute);
+        int32_t day = (int32_t)(t / 86400);
+        market_hours_t h = market_hours(market, day);
+        stock_session_t ses = market_session(market, &h, day, (int)(t % 86400 / 60));
         if (ses != STOCK_CLOSED && (f->extended || ses == STOCK_REGULAR)) {
             return k == 0 ? 0 : (uint32_t)((t - local) * 1000);
         }
     }
     return UINT32_MAX;
+}
+
+/* The market of `s` should be open, but none of the stocks on the list that trade there has traded for STOCKS_QUIET_S: it has
+ * closed, and neither the calendar nor the provider knew. One stock alone may just be traded rarely. */
+static bool gone_quiet(const stocks_fetch_t *f, const stock_t *s)
+{
+    int64_t now = now_unix(f);
+    if (s->session != STOCK_REGULAR || now <= 0 || s->traded_at == 0) {
+        return false;
+    }
+    int64_t local = now + s->gmtoff;
+    int64_t newest = now - (local % 86400 - s->hours.open * 60);   /* since the opening */
+    for (int i = 0; i < f->rec.count; i++) {
+        const stock_t *other = &f->rec.s[i];
+        bool there = other->have && stocks_market(other->symbol) == stocks_market(s->symbol) && other->gmtoff == s->gmtoff &&
+                     other->hours.open == s->hours.open;
+        if (there && other->traded_at > newest) {
+            newest = other->traded_at;
+        }
+    }
+    return now - newest > STOCKS_QUIET_S;
 }
 
 /* How long after a day call the next one is due. A market that is trading (any session, overnight
@@ -369,6 +379,9 @@ static net_result_t apply_day(stocks_fetch_t *f, int i, uint32_t now, net_result
         f->slot[i].year_done = false;
     }
     *s = fresh;
+    if (gone_quiet(f, s)) {
+        s->session = STOCK_CLOSED;
+    }
     f->slot[i].day_wait_ms = wait_after_day(f, i);
     publish(f);
     LOG_D("%s: %s %s", s->symbol, stocks_session_word(s->session), s->price.valid ? "ok" : "no price");

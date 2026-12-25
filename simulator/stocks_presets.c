@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "stocks/market_days.h"
 
 typedef struct {
     const char *symbol, *name;
@@ -28,10 +29,10 @@ static const demo_t DEMO[] = {
 constexpr int DEMO_COUNT = sizeof DEMO / sizeof DEMO[0];
 
 /* Presets after the five market states: the market is open in all of them. */
-enum { PRESET_LONG = 5, PRESET_MISSING, PRESET_NEW };
+enum { PRESET_LONG = 5, PRESET_MISSING, PRESET_NEW, PRESET_SHORT };
 
 static const char *const NAMES[STOCKS_PRESET_COUNT] = {"open", "pre-market", "after hours", "overnight", "closed",
-                                                         "long numbers", "missing values", "new on the market"};
+                                                         "long numbers", "missing values", "new on the market", "short day"};
 
 const char *stocks_preset_name(int index)
 {
@@ -121,7 +122,7 @@ bool stocks_preset_fill(int index, const char *const *symbols, int count, const 
     rec->count = (uint8_t)count;
     static const stock_session_t SESSION[STOCKS_PRESET_COUNT] = {STOCK_REGULAR, STOCK_PRE, STOCK_AFTER,
                                                                   STOCK_OVERNIGHT, STOCK_CLOSED, STOCK_REGULAR, STOCK_REGULAR,
-                                                                  STOCK_REGULAR};
+                                                                  STOCK_REGULAR, STOCK_REGULAR};
     for (int i = 0; i < count; i++) {
         const demo_t demo = demo_of(symbols[i], index), *d = &demo;
         stock_t *s = &rec->s[i];
@@ -135,6 +136,7 @@ bool stocks_preset_fill(int index, const char *const *symbols, int count, const 
         snprintf(s->currency, sizeof s->currency, "%s", toronto ? "CAD" : "USD");
         s->have = true;
         s->session = ses;
+        s->hours = market_hours_until(stocks_market(d->symbol), index == PRESET_SHORT ? MARKET_CLOSES_EARLY : MARKET_CLOSES);
         int32_t close = pct_of(d->prev, d->day_pct);
         int32_t prev_pct = (i * 37) % 180 - 60;   /* yesterday's own change, for the close block */
 
@@ -144,7 +146,7 @@ bool stocks_preset_fill(int index, const char *const *symbols, int count, const 
             s->price = (opt_i32_t){true, close};
             s->base = (opt_i32_t){true, d->prev};
             walk(s, 48, 114, d->prev, pct_of(d->prev, -20), i);
-            walk(s, 114, 156, pct_of(d->prev, -20), close, i);
+            walk(s, 114, index == PRESET_SHORT ? 144 : 156, pct_of(d->prev, -20), close, i);
         } else if (ses == STOCK_PRE) {
             int32_t live = pct_of(d->prev, d->ext_pct * 3);
             s->price = (opt_i32_t){true, live};

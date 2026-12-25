@@ -54,7 +54,7 @@ typedef struct {
     int32_t home_usage_on;   /* 0/1: the AI usage block on Home */
     int32_t pc_hot;       /* the PC heat warning, step 0..2: 80, 85 or 90 degrees C, settings_pc_hot_degrees() */
     int32_t page_order;   /* one hex digit per position, the first page in the lowest: a settings_page_t, each once */
-    int32_t page_hidden;  /* bit n set: page n (settings_page_t) is left out */
+    int32_t page_hidden;  /* bit n set: page n (settings_page_t) is left out of the swipes */
     int32_t top_bar;      /* 0/1: the title bar over every page but Home (top_bar.h) */
     int32_t log_save;     /* 0/1: the log is saved to the memory card (logsave.h) */
     int32_t log_mb;       /* what the saved log may take in all: 1, 5, 20 or 100 MB */

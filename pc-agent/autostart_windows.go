@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -15,9 +16,10 @@ import (
 	"pcagent/internal/config"
 )
 
-// The programs that Windows starts when this user logs in. Writing here needs no administrator.
+// The programs that Windows starts when this user logs in. Writing here needs no administrator. A test uses another key.
+var runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+
 const (
-	runKey   = `Software\Microsoft\Windows\CurrentVersion\Run`
 	runValue = "desk-monitor-pc-agent"
 	logLimit = 1 << 20 // a log larger than this is started afresh at the next launch
 )
@@ -32,7 +34,7 @@ func autostartOn(out io.Writer) error {
 		return err
 	}
 	defer k.Close()
-	if err := k.SetStringValue(runValue, `"`+exe+`" autostart launch`); err != nil {
+	if err := k.SetStringValue(runValue, launchCommand(exe)); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "The agent now starts when you log in: %s\nKeep that file where it is. It was not started now.\n", exe)
@@ -50,6 +52,24 @@ func autostartOff(out io.Writer) error {
 	}
 	fmt.Fprintln(out, "The agent no longer starts when you log in. One that is running now keeps running.")
 	return nil
+}
+
+func launchCommand(exe string) string { return `"` + exe + `" autostart launch` }
+
+// startsAtLogin says whether this very file starts at login. An entry for a file that was moved does not count, so turning
+// the switch on puts it right.
+func startsAtLogin() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	command, _, err := k.GetStringValue(runValue)
+	return err == nil && strings.EqualFold(command, launchCommand(exe))
 }
 
 func autostartStatus(out io.Writer) error {

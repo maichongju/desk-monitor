@@ -56,6 +56,6 @@ It shows made-up data over a made-up radio. For a measuring build on the real ne
 
 ## Version
 
-The version is one line, `MAJOR.MINOR.PATCH`, in the `VERSION` file. The simulator and the firmware both take it from there: change it and rebuild. It shows on Settings, About, in the log at start and in the PC link. A test build can add text with `-DDASH_VERSION_SUFFIX=-dev` at configure time, which gives `0.2.0-dev`.
+The version is one line, `MAJOR.MINOR.PATCH`, in the `VERSION` file. The simulator and the firmware both take it from there: change it and rebuild. The PC agent has the same number, as `version` in `pc-agent/main.go`; its tests fail when the two differ. It shows on Settings, About, in the log at start and in the PC link. A test build can add text with `-DDASH_VERSION_SUFFIX=-dev` at configure time, which gives `0.2.1-dev`.
 
-The PC agent has a version of its own, in `pc-agent/main.go`. The name the device gives to web services (`SmartDashboard/0.1`) does not follow the version.
+The name the device gives to web services (`SmartDashboard/0.1`) does not follow the version.

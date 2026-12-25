@@ -66,6 +66,7 @@ static void build_pages(lv_obj_t *pane)
     lv_obj_t *bar = settings_row(pane, "Top bar", "Name and time above each page");
     pg.top_bar = controls_switch(controls_row_slot(bar), settings_shown()->v.top_bar != 0);
     lv_obj_add_event_cb(pg.top_bar, top_bar_switched, LV_EVENT_VALUE_CHANGED, nullptr);
+    (void)settings_row(pane, "Swipe left and right", "A page that is off still opens with a swipe up");
     for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
         lv_obj_t *row = settings_row(pane, NAMES[pg.order[i]], nullptr);
         add_arrow(row, i, ICON_UPL, up_clicked, i > 0);

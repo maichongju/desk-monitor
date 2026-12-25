@@ -150,30 +150,3 @@ const char *stocks_session_word(stock_session_t s)
     default:              return "Closed";
     }
 }
-
-stock_session_t stocks_session_at(const session_row_t *rows, size_t n, int weekday, int minute)
-{
-    for (size_t i = 0; i < n; i++) {
-        if ((rows[i].days >> weekday & 1) && minute >= rows[i].from_min && minute < rows[i].to_min) {
-            return rows[i].session;
-        }
-    }
-    return STOCK_CLOSED;
-}
-
-stock_axis_t stocks_axis(const session_row_t *rows, size_t n, uint8_t trend, bool extended)
-{
-    uint16_t lo = 24 * 60, hi = 0;
-    for (size_t i = 0; i < n; i++) {
-        bool regular = rows[i].session == STOCK_REGULAR;
-        if (!(trend & STOCK_SESSION_BIT(rows[i].session)) || (!regular && !extended)) {
-            continue;
-        }
-        lo = rows[i].from_min < lo ? rows[i].from_min : lo;
-        hi = rows[i].to_min > hi ? rows[i].to_min : hi;
-    }
-    if (hi <= lo) {
-        return (stock_axis_t){.from_min = 9 * 60 + 30, .to_min = 16 * 60};
-    }
-    return (stock_axis_t){.from_min = lo, .to_min = hi};
-}
