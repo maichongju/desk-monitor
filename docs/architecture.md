@@ -143,7 +143,7 @@ One **settings struct** is the source of truth, kept in NVS (small values). Ther
 | `display` | brightness, sleep after, auto turn-off window, bedside window and mode | |
 | `home` | PC, stocks, printer and closest plane on or off, heat limit, auto bedside | |
 | `stocks` | watchlist[8], extended hours, refresh | |
-| `pages` | order, hidden pages | |
+| `pages` | order, pages left out of the swipes | |
 | `pair` | hash of the paired PC agent's token, and that PC's name | not a `settings_set` group: kept in its own two keys (`pair.hash`, `pair.pc`) by `core/system/pairing.c`, written at once, never sent out |
 
 Mechanics: every change goes through `settings_set(group, patch)`, which validates (clamps and rejects unknown values), applies, notifies interested modules by group, and schedules a debounced NVS write (2 s). Touch, web page and PC agent all call this one function, so the three editors cannot disagree. A restart made by the program writes what is still waiting (`board_on_restart()`). On the board the store is NVS, namespace `dash` (`platform/esp/kv.c`): an unchanged value is not written again, a power cut leaves each key old or new, and the partition is erased only when ESP-IDF says it must (no free page, or a newer format). The largest possible set takes 140 of the 756 entries of the 24 KB partition. Secrets are write-only through the API: the device answers "key set: yes/no", never the key. NVS is not encrypted (section 11).
@@ -275,7 +275,7 @@ The owner opens Settings > PC > Pair a PC on the device, which shows a 6-digit c
 
 Go, in `pc-agent/`, one program for Windows, Linux and macOS (Windows is the first target). The same code reads CPU, memory, network and disks on all three through gopsutil, and one small binary needs no runtime installed. Packages: `internal/metrics` (a `Source` that returns one `Sample`, the real one is `System`), `internal/usage` (the limits of Claude Code and Codex, and the two status pages) and `internal/link` (section 4.3 and `protocol/README.md`: hello, welcome, samples at the device's interval, ping/pong, reconnect with backoff from 1 s to 30 s). Commands: `pc-agent` runs it, `pc-agent pair` pairs with the device (section 4.5), `pc-agent unpair` forgets the pairing on this PC, `pc-agent settings` lists the device's settings and `pc-agent set key=value ...` changes them (all or nothing). The last two connect in place of a running agent, because the device keeps one PC link; the richer settings screen (a local page the agent serves, so that one link does both jobs) is still to build. Options: `--url` (default: the paired device, else `ws://localhost:8080/ws`) and `--config` (where the pairing is kept; default `desk-monitor/pc-agent.json` in the user's configuration folder, readable by that user only). The device sets the sample interval. A token is only sent to the address it was issued for, and if the device no longer accepts it the agent carries on with telemetry only and says to pair again.
 
-Built (console): CPU load, an NVIDIA graphics card (Windows), RAM, the main network adapter (most traffic since boot, so a VPN adapter does not take over when idle), fixed drives, the AI limits, and autostart on Windows; every sample is tested against `protocol/sys.schema.json`. Not built: CPU temperature, clock and power, other graphics cards, and ping (CPU temperature and power need a kernel driver and administrator rights on Windows; the best library for them, LibreHardwareMonitor, is .NET, so they would come from a small helper), autostart outside Windows (a launchd agent, a systemd user unit), a tray icon (GNOME shows none by default), finding the device without typing its address.
+Built: CPU load, an NVIDIA graphics card (Windows), RAM, the main network adapter (most traffic since boot, so a VPN adapter does not take over when idle), fixed drives, the AI limits, and on Windows autostart and an icon beside the clock with a small menu; every sample is tested against `protocol/sys.schema.json`. Not built: CPU temperature, clock and power, other graphics cards, and ping (CPU temperature and power need a kernel driver and administrator rights on Windows; the best library for them, LibreHardwareMonitor, is .NET, so they would come from a small helper), autostart outside Windows (a launchd agent, a systemd user unit), an icon outside Windows (GNOME shows none by default), finding the device without typing its address.
 
 Build and run: `go build -o pc-agent` in `pc-agent/` (`pc-agent.exe` on Windows), then `pc-agent pair --url ws://dashboard.local/ws` once and `pc-agent` from then on; `go test ./...` runs the tests. Cross-compile with `GOOS=linux` or `GOOS=darwin`; those two compile, but have not been run.
 
@@ -294,7 +294,7 @@ The partitions are NVS (24 KB), the radio's data (4 KB) and the program (8 MB); 
 
 ## 9. What is not built
 
-SD card packs and the Assets screens, caches in flash, updates over Wi-Fi, HTTPS on the device, a larger web page, the PC agent's own settings screen and its tray icon, and Bambu's email sign-in.
+SD card packs and the Assets screens, caches in flash, updates over Wi-Fi, HTTPS on the device, a larger web page, the PC agent's own settings screen, and Bambu's email sign-in.
 
 ## 10. Risks
 

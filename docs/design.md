@@ -272,7 +272,7 @@ Every block has its live, loading, old, offline and missing-value look: [v2-guid
 | --- | --- | --- | --- |
 | Wi-Fi network and password | on-screen keyboard | no | no (secrets are never reachable) |
 | Brightness, sleep timer | yes | no | yes |
-| Page order, hidden pages, what Home shows | yes | no | yes |
+| Page order, pages left out of the swipes, what Home shows | yes | no | yes |
 | Units (temperature, wind) | yes | no | yes |
 | Location, time format (Auto or Manual) | yes | no | yes |
 | Stock symbols | yes, on the Stocks page | yes (the only setting) | yes |
@@ -327,4 +327,4 @@ Flash will fill over time as widgets are added, because code has no SD-card over
 ## 9. Open questions
 
 1. Weather: Open-Meteo is the source (no key); keep the weather module provider-agnostic so another source (for example Taiwan CWA) can be added later.
-2. PC agent form: tray icon only, or a window with settings?
+2. PC agent form: it has an icon with a small menu; a window with settings later?

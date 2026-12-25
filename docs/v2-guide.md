@@ -41,7 +41,7 @@ Every column on a page starts at the same top edge and ends at the same bottom e
 
 - While a page has something the bar would show as a warning (old data, no Wi-Fi with old data, a printer warning or notice), the bar comes back on that page and the page takes its usual layout. So that it does not flip, a warning must last 5 seconds to bring it, and it stays 15 seconds after the warning is over. A page out of sight keeps the bar while the warning lasts and drops it with it.
 - The layout never changes during a slide or while a finger is on the screen.
-- Without the bar there is no back arrow. Swiping, the all-pages screen and the menu remain; a hidden page opened from Home is left through the all-pages screen.
+- Without the bar there is no back arrow. Swiping, the all-pages screen and the menu remain; a page that is out of the swipe order is left through the all-pages screen.
 - The menu is pulled down from the top 80 px, as on Home.
 - The sizes of both are in `ui/layout.h` (`layout_grid()`) and in a small table at the top of each page's file; when the bar shows is in `core/top_bar.c`.
 
@@ -310,7 +310,7 @@ The categories are a list that scrolls, at the left; the rows of the chosen one 
 
 - **A row is never removed without asking.** Forget a network, remove the PC and remove the printer turn their row into a question with Cancel and the answer in red.
 - **Wi-Fi** scans when its category is opened. A tap joins a saved or open network and asks for the password of another, or of a saved one that was refused. The typed password stays on the screen while the network answers, so a wrong one can be corrected; it is wiped when the screen closes and never logged. The keys do nothing while joining.
-- **Pages:** first "Top bar", "Name and time above each page" (section 2). Then the pages: the arrows move a page, the switch takes it out of the swipe order; both act at once. Home is not in the list. A hidden page can still be opened from its block on Home; it cannot be swiped, so the back arrow or, without the bar, the all-pages screen leads away.
+- **Pages:** first "Top bar", "Name and time above each page" (section 2). Then "Swipe left and right", "A page that is off still opens with a swipe up", and the pages: the arrows move a page, the switch takes it out of the swipe order; both act at once. Home is not in the list. A page that is off keeps its tile on the all-pages screen and opens from its block on Home; it cannot be swiped, so the back arrow or the all-pages screen leads away.
 - **Units** say what Auto means now. A distance keeps its step when the flight units change. The heat limit reads in the temperature unit; the stored step is the same.
 - **The two times** of the night and the bedside clock are saved as they turn; the title bar says how long they are, also across midnight. The same time twice is "Never off" or "Never on", as the clock does it. Minutes step by five; other minutes set from outside stay until the minute drum is turned.
 - **Set time** changes nothing before "Set". A day past the end of a month becomes its last.
@@ -328,7 +328,7 @@ The categories are a list that scrolls, at the left; the rows of the chosen one 
 A tile for every page, so that no page is more than two touches away.
 
 - A swipe up that starts in the bottom 40 px opens it, on Home and on every page, also over a list. It does not open over Settings, a sub-page such as "Add stock", the menu or a cover. A swipe that starts higher stays with what is under the finger, and a sideways one still changes page.
-- The tiles hold an icon of 72 px and the name (30 px), no values: Home, the pages in the order of Settings, Pages, without the hidden ones, and Settings last. A change there shows at once. The tile of the page one came from is lighter (`#30333F`, edge `#4D5264`).
+- The tiles hold an icon of 72 px and the name (30 px), no values: Home, every page in the order of Settings, Pages, also those switched off there, and Settings last. A change there shows at once. The tile of the page one came from is lighter (`#30333F`, edge `#4D5264`).
 - Up to eight tiles fill the screen. With more they are lower, so the next row shows at the bottom edge, and the grid scrolls.
 - A tap opens the page and the screen slides away; Settings takes the screen at once. A swipe down while the grid is at its top closes it and returns to where one was. It also closes when the menu, Settings, the bedside clock or "Screen off" takes over.
 - It slides up like the menu (0.24 s) and down again (0.18 s).

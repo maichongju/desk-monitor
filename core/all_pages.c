@@ -10,9 +10,7 @@ int all_pages_tiles(const settings_t *s, int examples, all_pages_tile_t out[ALL_
     settings_page_t order[SETTINGS_PAGE_COUNT];
     settings_page_list(s, order);
     for (int i = 0; i < SETTINGS_PAGE_COUNT; i++) {
-        if (!settings_page_hidden(s, order[i])) {
-            out[n++] = (all_pages_tile_t){.kind = ALL_PAGES_PAGE, .index = (uint8_t)order[i]};
-        }
+        out[n++] = (all_pages_tile_t){.kind = ALL_PAGES_PAGE, .index = (uint8_t)order[i]};
     }
     for (int i = 0; i < examples && n < ALL_PAGES_MAX - 1; i++) {
         out[n++] = (all_pages_tile_t){.kind = ALL_PAGES_EXAMPLE, .index = (uint8_t)i};

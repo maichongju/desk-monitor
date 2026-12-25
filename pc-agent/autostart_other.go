@@ -13,3 +13,4 @@ func autostartOn(io.Writer) error     { return errNoAutostart }
 func autostartOff(io.Writer) error    { return errNoAutostart }
 func autostartStatus(io.Writer) error { return errNoAutostart }
 func autostartLaunch() error          { return errNoAutostart }
+func startsAtLogin() bool             { return false }
