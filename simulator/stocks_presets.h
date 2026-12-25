@@ -1,5 +1,5 @@
 /* Sample data (simulator and the board build): canned stock records for the five market states (open, pre-market, after hours, overnight, closed) and for
- * long numbers, missing values and a stock with a short history. Lets every state of the Stocks page be checked at any hour;
+ * long numbers, missing values, a stock with a short history and a day that ends at 13:00. Lets every state of the Stocks page be checked at any hour;
  * `--stocks-mock n` turns the stocks job off and publishes one for the list in the settings. */
 #ifndef STOCKS_PRESETS_H
 #define STOCKS_PRESETS_H
@@ -7,7 +7,7 @@
 #include "hal.h"
 #include "stocks/stocks.h"
 
-constexpr int STOCKS_PRESET_COUNT = 8;
+constexpr int STOCKS_PRESET_COUNT = 9;
 
 const char *stocks_preset_name(int index);
 

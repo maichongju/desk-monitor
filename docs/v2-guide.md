@@ -245,6 +245,7 @@ The left block is always there: clock, date, temperature, **feels-like (always)*
 ### The Stocks page **(proposed where the mockup shows nothing)**
 
 - **Refresh**, a 24 px reload icon in the top right corner of the stock's block; the market word stands 38 px to its left (see "The refresh icon"). It reads every stock in the list and the shown stock's chart.
+- The market word is "Open", "Pre-market", "After hours", "Overnight" or "Closed". On a day that ends early it is "Open, closes 13:00" while the market is open, and the chart of the day ends with that day's hours. Weekends, holidays and short days: `core/stocks/market_days.c` and [design.md](design.md), "Market hours".
 - The tiles are today, 5 days, 3 months, 6 months and 52 weeks. The first and the last show a range, the others a change. Today opens first; a chosen period stays when the stock changes.
 - A period's change runs from its first close to the live price, so the tile, the line and its colour always agree.
 - A stock without past prices says so in the chart: "No past prices yet", or "No prices for today yet" on today.

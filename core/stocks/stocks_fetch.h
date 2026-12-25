@@ -30,6 +30,7 @@ constexpr uint32_t STOCKS_REFRESH_DEFAULT_MS = 60'000;
 /* A closed market is asked again when its next session starts, but never later than this: it must stay
  * below STOCKS_MAX_AGE_MS or the page would show the data as old. */
 constexpr uint32_t STOCKS_CLOSED_MAX_MS = 15 * 60'000;
+constexpr int64_t  STOCKS_QUIET_S = 30 * 60;                 /* no trade in a whole market for this long: it is closed (prices may come 15 min late) */
 constexpr uint32_t STOCKS_FAILED_RETRY_MS = 60'000;          /* how long a symbol whose call failed waits */
 
 typedef struct {
@@ -76,12 +77,6 @@ void stocks_fetch_force(stocks_fetch_t *f);
 
 /* True while a call that is due at once (after stocks_fetch_force(), or for a new symbol) has not been answered. */
 bool stocks_fetch_pending(stocks_fetch_t *f);
-
-/* The session table of a market for the provider this build uses, for stocks_axis() and stocks_session_at(). */
-const session_row_t *stocks_sessions(stock_market_t market, size_t *count);
-
-/* The sessions the provider draws on the trend for a market, for stocks_axis(). */
-uint8_t stocks_trend_sessions(stock_market_t market);
 
 /* One run, for sched_spec_t.run_net with `user` = the stocks_fetch_t. NET_OK or NET_NOT_FOUND when the symbol asked about was
  * answered, whatever the answer; anything else is the network or the service. */

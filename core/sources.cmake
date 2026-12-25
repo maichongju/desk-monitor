@@ -43,6 +43,7 @@ set(DASH_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/stocks/yahoo.c
     ${CMAKE_CURRENT_LIST_DIR}/stocks/stocks_fetch.c
     ${CMAKE_CURRENT_LIST_DIR}/stocks/stock_search.c
+    ${CMAKE_CURRENT_LIST_DIR}/stocks/market_days.c
     ${CMAKE_CURRENT_LIST_DIR}/stocks/stock_view.c
     ${CMAKE_CURRENT_LIST_DIR}/stocks/stock_edit.c
     ${CMAKE_CURRENT_LIST_DIR}/flights/flights.c

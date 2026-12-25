@@ -56,7 +56,7 @@ Inside `core/`, modules sit in folders by what they are about, and include each 
 | --- | --- | --- |
 | `base/` | `json`, `logger`, `rec`, `scheduler`, `store` | nothing outside `base/` |
 | `place/` | `place`, `geocode`, `ipgeo`, `city_search` | `base/` |
-| `stocks/` | `stocks`, `yahoo`, `stocks_fetch`, `stock_search`, `stock_view`, `stock_edit` | `base/`, `place/` |
+| `stocks/` | `stocks`, `market_days`, `yahoo`, `stocks_fetch`, `stock_search`, `stock_view`, `stock_edit` | `base/`, `place/` |
 | `system/` | `telemetry`, `pclink`, `sysview`, `usage` | `base/` |
 | `weather/` | `weather`, `openmeteo`, `weather_view`, `weather_draw`, `weather_fetch` | `base/`, `place/`, `settings` |
 | top level | `settings`, `records`, `clockfmt`, `home_rows`, `home_text`, `bedside`, `focus`, `top_bar`, `wifi`, `keys`, `settings_view` | any folder |

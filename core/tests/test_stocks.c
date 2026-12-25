@@ -105,38 +105,6 @@ int main(void)
     strcpy(sym, "TOOLONGSYMBOLX");
     assert(!stocks_symbol_normalize(sym));
 
-    /* Sessions and the axis, from the Yahoo table. */
-    size_t n;
-    const session_row_t *us = yahoo_sessions(MARKET_US, &n);
-    int tue = 2, sat = 6, sun = 0;
-    assert(stocks_session_at(us, n, tue, 3 * 60 + 59) == STOCK_OVERNIGHT);
-    assert(stocks_session_at(us, n, tue, 4 * 60) == STOCK_PRE);
-    assert(stocks_session_at(us, n, tue, 9 * 60 + 29) == STOCK_PRE);
-    assert(stocks_session_at(us, n, tue, 9 * 60 + 30) == STOCK_REGULAR);
-    assert(stocks_session_at(us, n, tue, 16 * 60) == STOCK_AFTER);
-    assert(stocks_session_at(us, n, tue, 20 * 60) == STOCK_OVERNIGHT);
-    assert(stocks_session_at(us, n, sat, 12 * 60) == STOCK_CLOSED);
-    assert(stocks_session_at(us, n, sat, 22 * 60) == STOCK_CLOSED);   /* Friday and Saturday nights have no overnight */
-    assert(stocks_session_at(us, n, sun, 21 * 60) == STOCK_OVERNIGHT);
-    assert(stocks_session_at(us, n, sun, 2 * 60) == STOCK_CLOSED);
-
-    uint8_t us_trend = yahoo_trend_sessions(MARKET_US), to_trend = yahoo_trend_sessions(MARKET_TORONTO);
-    stock_axis_t ax = stocks_axis(us, n, us_trend, true);
-    assert(ax.from_min == 4 * 60 && ax.to_min == 20 * 60);   /* overnight has a price but no history: not on the trend */
-    ax = stocks_axis(us, n, us_trend, false);
-    assert(ax.from_min == 9 * 60 + 30 && ax.to_min == 16 * 60);
-    const session_row_t *to = yahoo_sessions(MARKET_TORONTO, &n);
-    ax = stocks_axis(to, n, to_trend, true);
-    assert(ax.from_min == 9 * 60 + 30 && ax.to_min == 16 * 60);   /* Toronto has no extended hours */
-    ax = stocks_axis(nullptr, 0, us_trend, true);
-    assert(ax.from_min == 9 * 60 + 30 && ax.to_min == 16 * 60);
-
-    /* A provider that later has overnight history adds the session to its list and the axis follows. */
-    n = 0;
-    us = yahoo_sessions(MARKET_US, &n);
-    ax = stocks_axis(us, n, us_trend | STOCK_SESSION_BIT(STOCK_OVERNIGHT), true);
-    assert(ax.from_min == 0 && ax.to_min == 24 * 60);
-
     assert(strcmp(stocks_session_word(STOCK_REGULAR), "Open") == 0);
     assert(strcmp(stocks_session_word(STOCK_AFTER), "After hours") == 0);
     assert(strcmp(stocks_session_word(STOCK_CLOSED), "Closed") == 0);

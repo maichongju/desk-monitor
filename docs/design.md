@@ -161,7 +161,7 @@ provider_yahoo
 | `SEARCH` | Symbol search, used by the web page and PC agent when adding a symbol |
 | `MARKET_STATUS` | Open, closed, holiday reported by the source |
 
-Capabilities are declared per market, not just per provider. Yahoo's `EXTENDED_HOURS` and `OVERNIGHT` apply to US stocks only; its Toronto listings have regular-session prices only, so the same provider can answer "yes" for one symbol and "no" for another. The session table in "Chart axis from provider sessions" is where this is stated.
+Capabilities are declared per market, not just per provider. Yahoo's `EXTENDED_HOURS` and `OVERNIGHT` apply to US stocks only; its Toronto listings have regular-session prices only, so the same provider can answer "yes" for one symbol and "no" for another. The hours are in "Market hours" below.
 
 Besides capabilities, each provider declares its limits and requirements: whether it needs an API key and where to get one, which markets it covers, its calls-per-minute budget, whether data is delayed, and a one-line caveat. These are constants in the provider's code.
 
@@ -200,28 +200,30 @@ Besides capabilities, each provider declares its limits and requirements: whethe
 
 **Other exchanges.** The symbol suffix (`.TO`) marks a Toronto listing. Yahoo gives each listing its own symbol (`RY` on the NYSE, `RY.TO` in Toronto), so the stored full symbol identifies the listing. Prices are in the stock's own currency with no conversion; the code (USD or CAD) comes from the quote reply's currency field, with the suffix as fallback. The provider declares its markets, and search offers only symbols it covers. Toronto has no extended-hours prices in this app: Yahoo's metadata lists 8:00 to 9:30 and 16:00 to 17:00 windows for `RY.TO`, but its 5-minute series for the day and the last five days has only regular-session points (78 or 79 per day), so a Toronto stock shows only Open or Closed.
 
-### Chart axis from provider sessions
+### Market hours
 
-Each provider declares, per market, a table of sessions. For every session it states the hours, whether it can give a **price**, and whether it can give a **series** (points to draw). The firmware builds the chart from this table, with no special cases for a market or a provider.
+`core/stocks/market_days.c` works out the hours of any day from the rules of the two exchanges: weekends, holidays, short days, and from them each session. Nothing is fetched for it and there is no list of dates to keep up; a test compares every day with the calendars the exchanges have published (New York to 2028, Toronto to 2027). A changed rule, such as a new holiday, needs new firmware.
 
-| Provider and market | Pre-market | Regular | After hours | Overnight |
+| | Pre-market | Regular | After hours | Overnight |
 | --- | --- | --- | --- | --- |
-| Yahoo, US | price and series (4:00 to 9:30) | price and series (9:30 to 16:00) | price and series (16:00 to 20:00) | price only (about 20:00 to 4:00), not on the trend |
-| Yahoo, Toronto | none | price and series (9:30 to 16:00) | none | none |
+| US | 4:00 to 9:30 | 9:30 to 16:00, on a short day 13:00 | four hours from the close: to 20:00, on a short day 17:00 | 20:00 to 4:00 on the evening before a trading day; a price only, not on the chart |
+| Toronto | none | 9:30 to 16:00, on 24 December 13:00 | none | none |
 
-Rules:
+US short days: the Friday after Thanksgiving, 3 July and 24 December, unless that day is a holiday itself.
 
-- **Which sessions the trend draws is the provider's choice:** the session times (pre-market, regular, after hours, overnight) are the market's own and the same for every provider. Each provider then lists, per market, the sessions it draws on the trend (`yahoo_trend_sessions()`): Yahoo US draws pre-market, regular and after hours (4:00 to 20:00); Yahoo Toronto draws regular only. Overnight is not on the trend because Yahoo gives only a price for it, but the stock still shows its live overnight price and percent as the big number. If a source with overnight history turns up, adding the session to that provider's list extends the axis to 0:00 to 24:00 with no other change. There is no Settings entry and no device sampling for the overnight line.
-- **Axis:** the day window spans the day rows that have a price and are switched on. Turning pre-market and after-hours off in Settings removes those sessions from the table before the axis is worked out, so the chart shrinks by itself.
-- **Line source:** a session with a series is drawn from the provider's points. A session with only a price is drawn from samples the device takes (about one a minute while it is on, so it has gaps when the device was off). A session with neither is not on the chart.
-- **Axis labels** come from the same table, so they follow it.
-- **Future change:** a longer trading day (for example Nasdaq's planned near 24-hour plan) means a change to the table and nothing else.
+- **Yahoo's hours are the second word.** Each reply has the regular hours of its day. The earlier close counts, and a day the reply does not call a trading day is none, so a closure nobody planned is noticed. Its other hours are not used: on 24 December 2026 it let after hours run to 20:00 and said 16:00 for Toronto, which had closed at 13:00.
+- **The last trade is the third.** When no stock on the list that trades in a market has traded for 30 minutes while it should be open, it reads "Closed".
+- **Other listings** (London, or a coin that trades around the clock) have only the hours of the reply. The exchange is known by the time zone in the reply.
+- **The chart** spans the sessions of the day it draws, so on a short day it ends at 17:00 with the close at 13:00. With pre-market and after hours off in Settings it spans the regular hours. Its times are the ends of the sessions.
+- **Overnight is not drawn**, because Yahoo gives only a price for it; the stock still shows that live price and percent as the big number.
+- **The word** beside the stock is "Open", "Pre-market", "After hours", "Overnight" or "Closed"; on a short day "Open, closes 13:00". Times are the exchange's own.
+- **Refreshing:** a closed market is asked every 15 minutes, and at once when a session starts.
 
 **How the US sessions work (all times Eastern, which is also Toronto time).**
 - Pre-market about 4:00 to 9:30, regular 9:30 to 16:00 (Mon to Fri), after hours about 16:00 to 20:00. Some brokers open pre-market later (7:00 is common), so the available hours depend on the broker, not only the market.
 - Overnight is roughly 20:00 to 4:00 on Sunday to Thursday evenings. It is run by brokers through alternative venues (Blue Ocean ATS is the main one, also Bruce Markets and Moon ATS), not by NYSE or Nasdaq. Its price data is a separate feed that free quote APIs may not carry.
 - This is changing (as read in November 2026; check again before relying on it). Nasdaq has filed for near 24-hour weekday trading with a target of Sunday 6 December 2026, if the SEC approves and the consolidated data feed is ready. NYSE has initial SEC approval for a 22-hour weekday schedule. Sources disagree on exact start times (20:00 or 21:00 for overnight), and the status of the SEC approval was not confirmed.
-- So session windows must not be hard-coded in the UI. They are a small table in the firmware (start and end per session and weekday) that can be updated by firmware, and where the provider reports its own trading periods (Yahoo's chart does) those win. If the exchanges move to around 22 to 23 hours a day, the "closed" band on the axis shrinks and the page needs no redesign.
+- So session hours must not be hard-coded in the UI. They are in `core/stocks/market_days.c` alone.
 - Extended-hours prices are thinner, so they move more; the grey tag is there so nobody reads them as a regular-session price.
 
 **Rate budget.** Yahoo publishes none, so requests run one at a time: one request per run, a day call on each refresh and a year call daily for returns. On a failure or HTTP 429 the provider backs off (30 s up to 15 min) and the page shows its stale state. A failure that may be about one symbol (server error, timeout, unusable reply) also makes that symbol wait a minute, so it cannot keep the others from being fetched.

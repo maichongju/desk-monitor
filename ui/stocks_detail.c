@@ -5,7 +5,6 @@
 #include <stdio.h>
 
 #include "chart.h"
-#include "clockfmt.h"
 #include "reload_icon.h"
 #include "stock_line.h"
 #include "text.h"
@@ -252,15 +251,10 @@ static void fill_numbers(const stock_t *s)
 
 static void axis_words(char *buf, size_t cap, const stock_chart_label_t *label, bool use24)
 {
-    int hour = label->minute / 60, minute = label->minute % 60;
     if (label->minute < 0) {
         snprintf(buf, cap, "%s", label->text);
-    } else if (use24) {
-        snprintf(buf, cap, "%d:%02d", hour, minute);
     } else {
-        char time[8], half[4];
-        clockfmt_time(time, sizeof time, half, sizeof half, hour, minute, false);
-        snprintf(buf, cap, "%s %s", time, half);
+        stock_clock_text(buf, cap, label->minute, use24);
     }
 }
 
@@ -309,7 +303,11 @@ void stocks_detail_refresh(const char *symbol, const stock_t *s, const stock_his
         return;
     }
     static stock_t none;   /* a stock without a quote: everything unknown */
-    fill_name(symbol, s != nullptr ? s->name : "", s != nullptr ? stocks_session_word(s->session) : "");
+    char state[32] = "";
+    if (s != nullptr) {
+        stock_state_text(state, sizeof state, s, use24);
+    }
+    fill_name(symbol, s != nullptr ? s->name : "", state);
     if (s == nullptr) {
         snprintf(none.symbol, sizeof none.symbol, "%s", symbol);
         s = &none;

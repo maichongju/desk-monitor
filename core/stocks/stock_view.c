@@ -4,7 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "stocks/stocks_fetch.h"   /* the sessions of the provider */
+#include "clockfmt.h"
+#include "stocks/market_days.h"
 #include "stocks/yahoo.h"          /* the calendar helpers */
 
 constexpr int DAY_MIN = 24 * 60;
@@ -49,6 +50,10 @@ static int8_t direction_of(opt_i32_t change)
     return !change.valid ? 0 : change.v < 0 ? -1 : 1;
 }
 
+typedef struct {
+    int from_min, to_min;   /* the hours drawn, minutes after midnight */
+} stock_axis_t;
+
 /* Adds a time where a session starts or ends, in order and once. Midnight is no such time. */
 static void add_minute(stock_chart_t *c, int minute, stock_axis_t axis)
 {
@@ -83,27 +88,47 @@ static void bridge_gaps(stock_chart_t *c)
     }
 }
 
+void stock_clock_text(char *buf, size_t cap, int minute, bool use24)
+{
+    if (use24) {
+        snprintf(buf, cap, "%d:%02d", minute / 60, minute % 60);
+        return;
+    }
+    char time[8], half[4];
+    clockfmt_time(time, sizeof time, half, sizeof half, minute / 60, minute % 60, false);
+    snprintf(buf, cap, "%s %s", time, half);
+}
+
+void stock_state_text(char *buf, size_t cap, const stock_t *s, bool use24)
+{
+    const char *word = stocks_session_word(s->session);
+    if (s->session != STOCK_REGULAR || !s->hours.early) {
+        snprintf(buf, cap, "%s", word);
+        return;
+    }
+    char at[12];
+    stock_clock_text(at, sizeof at, s->hours.close, use24);
+    snprintf(buf, cap, "%s, closes %s", word, at);
+}
+
 void stock_chart_day(const stock_t *s, bool extended, stock_chart_t *c)
 {
     start_chart(c);
-    stock_market_t market = stocks_market(s->symbol);
-    size_t n = 0;
-    const session_row_t *rows = stocks_sessions(market, &n);
-    uint8_t trend = stocks_trend_sessions(market);
-    stock_axis_t axis = stocks_axis(rows, n, trend, extended);
-    float span = (float)(axis.to_min - axis.from_min);
-    for (size_t i = 0; i < n; i++) {
-        bool regular = rows[i].session == STOCK_REGULAR;
-        if (!(trend & STOCK_SESSION_BIT(rows[i].session)) || (!regular && !extended)) {
-            continue;
-        }
-        add_minute(c, rows[i].from_min, axis);
-        add_minute(c, rows[i].to_min, axis);
-        if (regular) {
-            c->open = (float)(rows[i].from_min - axis.from_min) / span;
-            c->close = rows[i].to_min < axis.to_min ? (float)(rows[i].to_min - axis.from_min) / span : 0;
-        }
+    market_hours_t h = s->hours.close > s->hours.open ? s->hours : market_hours_until(stocks_market(s->symbol), MARKET_CLOSES);
+    if (!extended) {
+        h.pre = h.open;
+        h.after = h.close;
     }
+    /* On whole slots: a market elsewhere may keep other hours. */
+    stock_axis_t axis = {.from_min = h.pre / STOCK_SLOT_MIN * STOCK_SLOT_MIN,
+                         .to_min = (h.after + STOCK_SLOT_MIN - 1) / STOCK_SLOT_MIN * STOCK_SLOT_MIN};
+    float span = (float)(axis.to_min - axis.from_min);
+    const int TIMES[] = {h.pre, h.open, h.close, h.after};
+    for (size_t i = 0; i < sizeof TIMES / sizeof TIMES[0]; i++) {
+        add_minute(c, TIMES[i], axis);
+    }
+    c->open = (float)(h.open - axis.from_min) / span;
+    c->close = h.close < h.after ? (float)(h.close - axis.from_min) / span : 0;
     int first = axis.from_min / STOCK_SLOT_MIN;
     c->count = (uint16_t)((axis.to_min - axis.from_min) / STOCK_SLOT_MIN);
     for (int i = 0; i < c->count; i++) {

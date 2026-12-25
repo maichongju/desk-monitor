@@ -79,6 +79,31 @@ static void test_day(void)
     assert(c.direction == -1);
 }
 
+static void test_short_day(void)
+{
+    char b[32];
+    s = (stock_t){.symbol = "AAPL", .have = true, .session = STOCK_REGULAR, .hours = {240, 570, 780, 1020, true}};
+    stock_chart_day(&s, true, &c);
+    assert(c.count == 13 * 12 && near(c.open, 5.5f / 13) && near(c.close, 9.f / 13));
+    assert(c.labels == 4 && c.label[2].minute == 780 && c.label[3].minute == 1020);
+    stock_chart_day(&s, false, &c);
+    assert(c.count == 42 && c.labels == 2 && c.label[1].minute == 780 && c.close == 0);
+    stock_state_text(b, sizeof b, &s, true);
+    assert(strcmp(b, "Open, closes 13:00") == 0);
+    stock_state_text(b, sizeof b, &s, false);
+    assert(strcmp(b, "Open, closes 1:00 PM") == 0);
+    s.session = STOCK_AFTER;
+    stock_state_text(b, sizeof b, &s, true);
+    assert(strcmp(b, "After hours") == 0);
+    s = (stock_t){.symbol = "AAPL", .session = STOCK_REGULAR, .hours = {240, 570, 960, 1200, false}};
+    stock_state_text(b, sizeof b, &s, true);
+    assert(strcmp(b, "Open") == 0);
+
+    s.hours = (market_hours_t){0, 0, 1439, 1439, false};   /* around the clock */
+    stock_chart_day(&s, true, &c);
+    assert(c.count == STOCK_SLOTS);
+}
+
 static void test_periods(void)
 {
     s = (stock_t){.symbol = "AAPL", .have = true, .price = v(30500)};
@@ -156,6 +181,7 @@ int main(void)
 {
     test_state();
     test_day();
+    test_short_day();
     test_periods();
     test_short_history();
     test_ranges();

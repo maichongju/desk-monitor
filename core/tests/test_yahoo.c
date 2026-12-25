@@ -139,6 +139,57 @@ static void check_sessions(void)
     }
 }
 
+/* A day reply with the regular hours and exchange given; one price at 10:00 of that day and one at `last`. */
+static stock_session_t special(const char *symbol, const char *zone, int64_t open, int64_t close, int64_t last, int64_t now, stock_t *s)
+{
+    int n = snprintf(reply, sizeof reply,
+                     "{\"chart\":{\"result\":[{\"meta\":{\"hasPrePostMarketData\":true,\"gmtoffset\":-18000,\"exchangeTimezoneName\":\"%s\","
+                     "\"regularMarketTime\":%lld,\"regularMarketPrice\":100,\"fulldayPrice\":100,\"previousClose\":99,"
+                     "\"currentTradingPeriod\":{\"regular\":{\"start\":%lld,\"end\":%lld,\"gmtoffset\":-18000}}},"
+                     "\"timestamp\":[%lld,%lld],\"indicators\":{\"quote\":[{\"close\":[99.5,101]}]}}],\"error\":null}}",
+                     zone, (long long)last, (long long)open, (long long)close, (long long)open + 1800, (long long)last);
+    *s = (stock_t){};
+    snprintf(s->symbol, sizeof s->symbol, "%s", symbol);
+    assert(yahoo_parse_day(reply, (size_t)n, now, true, s) == YAHOO_OK);
+    return s->session;
+}
+
+static void check_special_days(void)
+{
+    static const char NEW_YORK[] = "America/New_York", TORONTO[] = "America/Toronto";
+    constexpr int64_t HOUR = 3600;
+    const int64_t eve = (int64_t)yahoo_days_from_civil(2026, 12, 24) * 86400 + 5 * HOUR;   /* midnight in New York */
+    const int64_t open = eve + 9 * HOUR + 1800, one = eve + 13 * HOUR, four = eve + 16 * HOUR;
+    stock_t s;
+
+    /* 24 December 2026 as Yahoo gave it: the right close for New York, 16:00 for Toronto. */
+    assert(special("AAPL", NEW_YORK, open, one, one - 1, one - 60, &s) == STOCK_REGULAR);
+    assert(s.hours.early && s.hours.close == 13 * 60 && s.hours.after == 17 * 60 && s.traded_at == one - 1);
+    assert(special("AAPL", NEW_YORK, open, one, one, one + 60, &s) == STOCK_AFTER);
+    assert(special("AAPL", NEW_YORK, open, one, one, eve + 18 * HOUR, &s) == STOCK_CLOSED);
+    assert(special("AAPL", NEW_YORK, open, one, one, eve + 21 * HOUR, &s) == STOCK_CLOSED);   /* no overnight before Christmas */
+    assert(special("RY.TO", TORONTO, open, four, one - 1, one - 60, &s) == STOCK_REGULAR && s.hours.early);
+    assert(special("RY.TO", TORONTO, open, four, one, one + 60, &s) == STOCK_CLOSED && s.hours.close == 13 * 60);
+
+    /* A holiday, also when the reply takes it for a trading day; the chart keeps the hours of the day it draws. */
+    const int64_t day = 24 * HOUR;
+    assert(special("AAPL", NEW_YORK, open, one, one, eve + day + 12 * HOUR, &s) == STOCK_CLOSED && s.hours.close == 13 * 60);
+    assert(special("RY.TO", TORONTO, open + 4 * day, four + 4 * day, one, eve + 4 * day + 12 * HOUR, &s) == STOCK_CLOSED);
+    assert(special("AAPL", NEW_YORK, open + 4 * day, four + 4 * day, eve + 4 * day + 11 * HOUR, eve + 4 * day + 12 * HOUR, &s) == STOCK_REGULAR);
+    assert(!s.hours.early && s.hours.close == 16 * 60 && s.hours.after == 20 * 60);
+
+    /* A closure only the reply knows: no trading that day, or an earlier close than usual (Tuesday 5 January 2027). */
+    const int64_t tue = eve + 12 * day;
+    assert(special("AAPL", NEW_YORK, open + 11 * day, four + 11 * day, four + 11 * day, tue + 12 * HOUR, &s) == STOCK_CLOSED);
+    assert(special("AAPL", NEW_YORK, open + 12 * day, tue + 14 * HOUR, tue + 11 * HOUR, tue + 12 * HOUR, &s) == STOCK_REGULAR);
+    assert(s.hours.early && s.hours.close == 14 * 60);
+
+    /* A listing elsewhere has the hours of the reply, and no others. */
+    assert(special("VOD.L", "Europe/London", tue + 3 * HOUR, tue + 11 * HOUR + 1800, tue + 10 * HOUR, tue + 10 * HOUR, &s) == STOCK_REGULAR);
+    assert(s.hours.open == 3 * 60 && s.hours.close == 11 * 60 + 30 && !s.hours.early);
+    assert(special("VOD.L", "Europe/London", tue + 3 * HOUR, tue + 11 * HOUR + 1800, tue + 11 * HOUR, tue + 21 * HOUR, &s) == STOCK_CLOSED);
+}
+
 static void check_errors(void)
 {
     stock_t s = {.symbol = "AAPL", .have = true};
@@ -267,15 +318,13 @@ int main(void)
     check_urls();
     check_calendar();
     check_sessions();
+    check_special_days();
     check_errors();
     check_year();
 
     yahoo_caps_t us = yahoo_caps(MARKET_US), ca = yahoo_caps(MARKET_TORONTO);
     assert(us.extended_hours && us.overnight && us.intraday_series && us.returns);
     assert(!ca.extended_hours && !ca.overnight && ca.intraday_series && ca.returns);
-
-    assert(yahoo_trend_sessions(MARKET_US) == (STOCK_SESSION_BIT(STOCK_PRE) | STOCK_SESSION_BIT(STOCK_REGULAR) | STOCK_SESSION_BIT(STOCK_AFTER)));
-    assert(yahoo_trend_sessions(MARKET_TORONTO) == STOCK_SESSION_BIT(STOCK_REGULAR));
 
     printf("test_yahoo: ok\n");
     return 0;
